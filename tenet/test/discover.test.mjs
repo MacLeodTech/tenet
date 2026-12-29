@@ -140,3 +140,41 @@ test('a line that only names where a secret is kept can be quoted', () => {
   assert.match(r.stdout, /Dropped 1 of 2/);
   assert.match(r.stdout, /gateway\.tf:2: the line holds a secret/);
 });
+
+test('a link to a part that was refused does not bring it back', () => {
+  const dir = repo(SECRETIVE);
+  tenet(dir, 'discover');
+  const before = draftOf(dir);
+  const r = add(dir, {add: [{...link, to: 'ghost'}, {kind: 'part', id: 'ghost', type: 'service', file: 'app/main.rb', line: 1, quote: 'not there'}]});
+  assert.match(r.stdout, /Dropped 2 of 2/);
+  assert.equal(draftOf(dir), before);
+});
+
+test('a second quote for a part, in a later run, does not add another part', () => {
+  const dir = repo(SECRETIVE);
+  tenet(dir, 'discover');
+  const mailer = {kind: 'part', id: 'mailer', type: 'service', file: 'app/main.rb', line: 1, quote: 'send_to("queue")'};
+  add(dir, {add: [mailer]});
+  add(dir, {add: [{...mailer, file: 'compose.yaml', quote: 'services:'}]});
+  assert.match(draftOf(dir), /^ {2}mailer:/m);
+  assert.doesNotMatch(draftOf(dir), /mailer-2/);
+});
+
+test('discover writes over none of the files it makes', () => {
+  for (const name of ['draft.svg', 'draft.architecture.json', 'discover.json']) {
+    const dir = repo();
+    writeFileSync(join(dir, name), 'mine');
+    const r = tenet(dir, 'discover');
+    assert.equal(r.status, 2, name);
+    assert.match(r.stderr, /already exists/);
+    assert.equal(readFileSync(join(dir, name), 'utf8'), 'mine');
+    assert.ok(!existsSync(join(dir, 'draft.tenet.yaml')));
+  }
+});
+
+test('a run that takes too long is stopped and says so', async () => {
+  const {discover} = await import('../src/discover.mjs');
+  const dir = repo();
+  await assert.rejects(discover({repo: dir, out: join(dir, 'draft.tenet.yaml')}, {timeout: 1}), /longer than/);
+  assert.ok(!existsSync(join(dir, 'draft.tenet.yaml')));
+});

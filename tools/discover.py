@@ -30,7 +30,7 @@ def discover(repo, files, plan=None, claims=()):
     founds = [compose(repo, files), kubernetes(repo, files), terraform(repo, files, plan),
               dockerfiles(repo, files), code(repo, files)]
     founds.append(config(repo, files, merge(founds).parts))
-    return merge([*founds, added(claims)])
+    return merge(founds, added(claims))
 
 
 def comment(text):

@@ -3,7 +3,7 @@
 Python is parsed, never imported; JavaScript and TypeScript are matched as text."""
 import ast, json, posixpath, re
 
-from discover_model import Found, Link, Part, address, chosen, elsewhere, protocol
+from discover_model import Found, Link, Part, address, chosen, elsewhere, protocol, reading, unique
 
 MANIFEST = re.compile(r"(^|/)(package\.json|pyproject\.toml|requirements[\w.-]*\.txt)$")
 SOURCE = re.compile(r"\.(py|js|mjs|cjs|jsx|ts|tsx)$")
@@ -15,11 +15,12 @@ CLIENTS = {"psycopg": "postgres", "psycopg2": "postgres", "psycopg2-binary": "po
            "amqplib": "rabbitmq", "kafka": "kafka", "kafka-python": "kafka", "confluent_kafka": "kafka",
            "confluent-kafka": "kafka", "kafkajs": "kafka"}
 IMPORT = re.compile(r"""(?:\bfrom\s+|\brequire\(\s*|\bimport\(\s*|^\s*import\s+)["']([^"'\n]+)["']""")
-URL = re.compile(r"""["'`]((?:https?|wss?|amqps?|rediss?|postgres(?:ql)?|mongodb(?:\+srv)?|mysql|kafka)://[^"'`\s]+)""")
+# To the end of its string, not of what looks like a URL: a password can hold a space or a quote.
+URL = re.compile(r"""(["'`])((?:https?|wss?|amqps?|rediss?|postgres(?:ql)?|mongodb(?:\+srv)?|mysql|kafka)://(?:(?!\1).)+)""")
 
 
 def declared(repo, file, found):
-    """[(library, line)] a manifest asks for."""
+    """[(library, line)] of the client libraries a manifest asks for."""
     text = (repo / file).read_text(encoding="utf-8", errors="replace")
     name = posixpath.basename(file)
     try:
@@ -31,15 +32,12 @@ def declared(repo, file, found):
             names = [*data.get("project", {}).get("dependencies", []), *data.get("tool", {}).get("poetry", {}).get("dependencies", {})]
         else:
             names = [line for line in text.splitlines() if line[:1].isalnum()]
-    except (ValueError, AttributeError, TypeError, ImportError):
+    except Exception:   # not only ValueError: deep nesting raises others
         found.unread.append((file, "not read as a manifest"))
         return []
     lines = text.splitlines()
-    result = []
-    for wanted in names:
-        short = re.split(r"[\s\[=<>~!;@]", str(wanted), 1)[0].lower()
-        result.append((short, next((n for n, l in enumerate(lines, 1) if short in l.lower()), 1)))
-    return result
+    wanted = dict.fromkeys(re.split(r"[\s\[=<>~!;@]", str(name), maxsplit=1)[0].lower() for name in names)
+    return [(library, next((n for n, l in enumerate(lines, 1) if library in l.lower()), 1)) for library in wanted if library in CLIENTS]
 
 
 def imported(file, text):
@@ -49,7 +47,7 @@ def imported(file, text):
                 for n, line in enumerate(text.splitlines(), 1) for m in IMPORT.finditer(line)]
     try:
         tree = ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError):
+    except Exception:   # not only SyntaxError: deep nesting raises others
         return None
     result = []
     for node in ast.walk(tree):
@@ -72,10 +70,9 @@ def code(repo, files):
         if root in manifests: sources.setdefault(root, []).append(file)
     taken = set()
     for root in sorted(sources):
-        key = posixpath.basename(root) if root != "." else "app"
-        if key in taken: key = root.replace("/", "-")
-        taken.add(key)
-        found.parts.append(Part(key, "service", manifests[root][0], 1, "source code", "guess", root=root))
+        name = posixpath.basename(root) if root != "." else "app"
+        key = unique(name, posixpath.dirname(root), taken)
+        found.parts.append(Part(key, "service", manifests[root][0], 1, "source code", "guess", root=root, name=name))
         clients, urls = {}, {}
         for file in sources[root]:
             text = (repo / file).read_text(encoding="utf-8", errors="replace")
@@ -87,12 +84,12 @@ def code(repo, files):
                 if library in CLIENTS: clients.setdefault(CLIENTS[library], (file, line, f"imports {library}"))
             for n, line in enumerate(text.splitlines(), 1):
                 for match in URL.finditer(line):
-                    where = address(match[1])
+                    where = address(match[2])
                     if where and elsewhere(where[1]):
                         urls.setdefault(where[1], (protocol(where[0]), file, n))
         for file in manifests[root]:
             for library, line in declared(repo, file, found):
-                if library in CLIENTS: clients.setdefault(CLIENTS[library], (file, line, f"depends on {library}"))
+                clients.setdefault(CLIENTS[library], (file, line, f"depends on {library}"))
         for kind, (file, line, rule) in sorted(clients.items()):
             found.links.append(Link(key, f"@{kind}", "AMQP" if kind == "rabbitmq" else "TCP", file, line, rule, "guess"))
         for host, (scheme, file, line) in sorted(urls.items()):

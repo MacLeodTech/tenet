@@ -1,7 +1,8 @@
 """What the discover readers find: parts and links, each with the file and line it came from.
 
 A fact is something a file deploys or states. A guess is anything inferred, and stays a comment in the draft."""
-import re
+import posixpath, re
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 
@@ -20,6 +21,19 @@ class Part:
     hosts: set = field(default_factory=set)   # names other parts reach it by
     root: str | None = None                   # the folder it is built from
     family: str | None = None                 # the kind of store it is: postgres, redis, ...
+    name: str = ""                            # what its file calls it; the key can say more, to tell two apart
+    build: str | None = None                  # the Dockerfile it is built with
+    ids: set = field(default_factory=set)     # where it is declared: (compose, folder, name), (kubernetes, namespace, name, kind)
+
+    def __post_init__(self):
+        self.name = self.name or self.key
+
+    def folders(self):
+        """The folders its code can be in."""
+        return {f for f in (self.root, self.build and (posixpath.dirname(self.build) or ".")) if f}
+
+    def names(self):
+        return {n.lower() for n in (self.name, *self.hosts)}
 
 
 @dataclass
@@ -50,6 +64,15 @@ def chosen(found, files, wanted):
             yield file
 
 
+@contextmanager
+def reading(found, file):
+    """Whatever one file does to its reader, the rest are still read; this one is named."""
+    try:
+        yield
+    except Exception:   # never shown: its text can quote the file
+        found.unread.append((file, "could not be read"))
+
+
 PROTOCOLS = {"http": "HTTP", "https": "HTTPS", "ws": "WebSocket", "wss": "WebSocket", "amqp": "AMQP", "ldap": "LDAP",
              "rediss": "TLS", "amqps": "TLS", "ldaps": "TLS"}
 FAMILIES = (("postgres", "postgres|postgis"), ("mysql", "mysql|mariadb"), ("mongo", "mongo"), ("redis", "redis|valkey"),
@@ -68,6 +91,9 @@ def protocol(scheme):
 
 def address(url):
     """(scheme, host, port) of a URL and nothing else: the rest of one often holds a password. None if it has no host."""
+    netloc = re.split(r"[/?#]", url.partition("://")[2], maxsplit=1)
+    # An @ further on: a password holding one of those has cut the address short, and what looks like a host is part of it.
+    if "@" in "".join(netloc[1:]) or re.search(r"[\s'\"`\\]", netloc[0]): return None
     try:
         parts = urlsplit(url)
         host, port = parts.hostname, parts.port
@@ -92,63 +118,145 @@ def identifier(key, taken):
     return choice
 
 
-def same(a, b):
-    """Two readers' views of one part: built from the same folder, or answering to the same name."""
-    if a.root and b.root and a.root == b.root: return True
-    return a.key == b.key or bool(a.hosts & b.hosts)
+def unique(name, prefix, taken):
+    """The name, or one saying where it is from if another part has it."""
+    key, n = name, 2
+    if key in taken and prefix: key = f"{prefix}/{name}"
+    while key in taken:
+        key, n = f"{name}-{n}", n + 1
+    taken.add(key)
+    return key
 
 
-def merge(founds):
-    """One set of parts and links. The order of `founds` decides whose evidence a part keeps."""
-    groups, renamed, unread = [], [], []
-    for found in founds:
-        unread += found.unread
-        earlier, names = len(groups), {}
-        for part in found.parts:
-            # Parts from one reader are distinct already: only those of earlier readers can be the same.
-            mine = next((p for p in groups[:earlier] if same(p, part)), None)
-            if mine is None:
-                groups.append(replace(part, runtime=dict(part.runtime), hosts=set(part.hosts)))
-            else:
-                if mine.certainty == "guess" and part.certainty == "fact":
-                    mine.file, mine.line, mine.rule, mine.certainty = part.file, part.line, part.rule, part.certainty
-                if part.type == "database": mine.type = "database"
-                mine.runtime = {**part.runtime, **mine.runtime}
-                mine.hosts |= part.hosts
-                mine.root = mine.root or part.root
-                mine.family = mine.family or part.family
-            names[part.key] = mine or groups[-1]
-        renamed.append(names)
+def same(parts, part):
+    """The one of `parts`, from other readers, that is this part as another file shows it; None if that is not clear."""
+    if part.build:
+        for p in parts:
+            if p.build and built(p.build) == built(part.build): return p
+    elif part.root:
+        for has in (lambda p: p.build and (posixpath.dirname(p.build) or ".") == part.root, lambda p: p.root == part.root):
+            here = [p for p in parts if has(p)]
+            if here: return next((p for p in here if p.name == part.name), here[0])
 
-    taken = set()
-    for part in groups:
-        part.key = identifier(part.key, taken)
-        taken.add(part.key)
-    hosts = {}
-    for part in groups:
-        for host in (part.key, *sorted(part.hosts)):
-            hosts.setdefault(host.lower(), part)
+    def place(p):
+        return next((f for f in (p.root, p.build and posixpath.dirname(p.build)) if f and f != "."), None)
 
-    def added(name, type, link, kind=None):
-        part = Part(identifier(name, taken), type, link.file, link.line, link.rule, "guess", family=kind, hosts={name})
+    def alike(p):
+        if (p.type == "database") != (part.type == "database"): return False   # a queue and the service that reads it
+        if place(p) and place(part) and place(p) != place(part): return False
+        if p.build and part.build: return False
+        return bool(p.names() & part.names())
+
+    found = [p for p in parts if alike(p)]
+    # One Dockerfile can be deployed several times; several deployments are not one part.
+    return found[0] if len(found) == 1 or found and part.root else None
+
+
+# A Dockerfile named for one of these is another way to build the same program.
+VARIANTS = {"dev", "development", "prod", "production", "test", "tests", "ci", "local", "debug", "release", "staging",
+            "alpine", "slim", "debian", "ubuntu", "arm64", "amd64", "base"}
+
+
+def built(dockerfile):
+    """(folder, program) a Dockerfile builds; the program is "" unless its name says one."""
+    folder, name = posixpath.split(dockerfile)
+    program = re.sub(r"(^|\.)dockerfile(\.|$)", "", name.lower())
+    return folder, "" if program in VARIANTS else program
+
+
+class Names:
+    """Which part a host name reaches."""
+
+    def __init__(self, parts=()):
+        self.parts = list(parts)
+
+    def find(self, host, near=None):
+        """(part, whether it can be no other). Parts declared beside `near` come first, and a part's own name before
+        a host name it was given."""
+        host = host.lower()
+        beside = {i[:2] for i in near.ids} if near else set()
+        named = sorted((p for p in self.parts if host in (p.name.lower(), p.key)), key=lambda p: p.key != host)
+        hosted = [p for p in self.parts if host in p.names()]
+        local = lambda pool: [p for p in pool if beside & {i[:2] for i in p.ids}]
+        for pool in (local(named), local(hosted), named, hosted):
+            if pool: return pool[0], len(pool) == 1
+        return None, False
+
+
+def merge(founds, agent=None):
+    """One set of parts and links. The order of `founds` decides whose evidence a part keeps. `agent` holds what was
+    claimed after an earlier run, so its names are the ids of that run."""
+    groups, renamed, unread, taken = [], [], {}, set()
+
+    def join(mine, part):
+        if mine.certainty == "guess" and part.certainty == "fact":
+            mine.file, mine.line, mine.rule, mine.certainty = part.file, part.line, part.rule, part.certainty
+        mine.runtime = {**part.runtime, **mine.runtime}
+        mine.hosts |= part.hosts
+        mine.ids |= part.ids
+        mine.root = mine.root or part.root
+        mine.build = mine.build or part.build
+        mine.family = mine.family or part.family
+
+    def new(part):
+        part = replace(part, key=identifier(part.key, taken), runtime=dict(part.runtime), hosts=set(part.hosts), ids=set(part.ids))
         taken.add(part.key)
         groups.append(part)
-        hosts[name.lower()] = part
         return part
 
-    def resolve(end, names, link):
-        if end in names: return names[end]
-        if end.startswith("@"):   # a client library: the only store of that kind, else one that must be somewhere
-            stores = [p for p in groups if p.family == end[1:]]
-            return stores[0] if len(stores) == 1 else hosts.get(end[1:]) or added(end[1:], "database", link, end[1:])
-        return hosts.get(end.lower()) or added(end, "service", link)
+    for found in founds:
+        for file, why in found.unread: unread.setdefault(file, why)
+        # Parts from one reader are distinct already: each can only be one that an earlier reader found, and no two the
+        # same one, except that a program can have code in several folders.
+        earlier, names = list(groups), {}
+        for part in found.parts:
+            mine = same(earlier, part)
+            if mine is None:
+                mine = new(part)
+            else:
+                join(mine, part)
+                if not part.root: earlier = [p for p in earlier if p is not mine]
+            names[part.key] = mine
+        renamed.append(names)
+    for part in agent.parts if agent else ():
+        mine = next((p for p in groups if p.key == part.key), None)
+        if mine: join(mine, part)
+        else: new(part)
+    known = Names(groups)
+
+    def added(name, type, link, kind=None):
+        part = new(Part(name, type, link.file, link.line, link.rule, "guess", family=kind, hosts={name}))
+        known.parts.append(part)
+        return part
+
+    def resolve(end, names, link, near=None):
+        """(part, whether it is certain)"""
+        if end in names: return names[end], True
+        exact = next((p for p in groups if p.key == end), None)
+        if exact and not names: return exact, True   # settings and the agent use the ids of the merged parts
+        kind = end[1:] if end.startswith("@") else None
+        if kind:   # a client library: the only store of that kind, else one that must be somewhere
+            stores = [p for p in groups if p.family == kind and p.certainty == "fact"]
+            if len(stores) == 1: return stores[0], True
+        part, sure = known.find(kind or end, near)
+        if part is None: part = next((p for p in groups if p.key == identifier(kind or end, ())), None)
+        return (part, sure) if part else (added(kind or end, "database" if kind else "service", link, kind), False)
 
     links = {}
+
+    def connect(source, target, link, sure=True):
+        if source is target: return
+        link = replace(link, source=source.key, target=target.key, certainty=link.certainty if sure else "guess")
+        before = links.get((source.key, target.key))
+        if before is None or before.certainty == "guess" and link.certainty == "fact":
+            links[source.key, target.key] = link
+
     for found, names in zip(founds, renamed):
         for link in found.links:
-            source, target = resolve(link.source, names, link), resolve(link.target, names, link)
-            if source is target: continue
-            known = links.get((source.key, target.key))
-            if known is None or known.certainty == "guess" and link.certainty == "fact":
-                links[source.key, target.key] = replace(link, source=source.key, target=target.key)
-    return Found(sorted(groups, key=lambda p: p.key), [links[k] for k in sorted(links)], sorted(set(unread)))
+            source, one = resolve(link.source, names, link)
+            target, other = resolve(link.target, names, link, source)
+            connect(source, target, link, one and other)
+    for link in agent.links if agent else ():
+        ends = [next((p for p in groups if p.key == end), None) for end in (link.source, link.target)]
+        if all(ends): connect(*ends, link)
+    return Found(sorted(groups, key=lambda p: p.key), [links[k] for k in sorted(links)], sorted(unread.items()))

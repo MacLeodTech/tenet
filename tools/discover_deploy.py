@@ -3,7 +3,7 @@ import json, posixpath, re
 
 import yaml
 
-from discover_model import Found, Link, Part, chosen, family
+from discover_model import Found, Link, Part, built, chosen, family, reading, unique
 
 COMPOSE = re.compile(r"(^|/)(docker-)?compose([.-][\w.-]+)?\.ya?ml$")
 # Images whose container holds data.
@@ -15,21 +15,26 @@ def documents(repo, file):
     """The YAML documents of a file as nodes, which know their lines; None if it does not parse."""
     try:
         return [d for d in yaml.compose_all((repo / file).read_text(encoding="utf-8"), Loader=yaml.SafeLoader) if d]
-    except (yaml.YAMLError, UnicodeDecodeError, RecursionError):
+    except Exception:   # not only YAMLError: a bad escape or deep nesting raises others
         return None
 
 
 def entries(node):
     """{key: (line of the key, value node)} of a mapping node, merge keys applied; {} for anything else."""
-    if not isinstance(node, yaml.MappingNode): return {}
-    merged, own = {}, {}
-    for key, value in node.value:
-        if key.tag == "tag:yaml.org,2002:merge":
-            for source in value.value if isinstance(value, yaml.SequenceNode) else [value]:
-                merged = {**entries(source), **merged}
-        elif isinstance(key, yaml.ScalarNode):
-            own[key.value] = (key.start_mark.line + 1, value)
-    return {**merged, **own}
+    result, seen, waiting = {}, set(), [node]
+    while waiting:   # each map once, however often it is merged in: a few lines of merges can stand for billions
+        node = waiting.pop()
+        if id(node) in seen or not isinstance(node, yaml.MappingNode): continue
+        seen.add(id(node))
+        own, sources = {}, []
+        for key, value in node.value:
+            if key.tag == "tag:yaml.org,2002:merge":
+                sources += value.value if isinstance(value, yaml.SequenceNode) else [value]
+            elif isinstance(key, yaml.ScalarNode):
+                own[key.value] = (key.start_mark.line + 1, value)
+        for name, value in own.items(): result.setdefault(name, value)   # a map's own keys, then the first merged
+        waiting += reversed(sources)
+    return result
 
 
 def at(node, *path):
@@ -59,50 +64,67 @@ def folder(file, relative):
 
 
 def compose(repo, files):
-    found, parts, seen = Found(), {}, set()
+    """The files of one folder are one project; a service of the same name in another folder is another service."""
+    found, parts, keys, needs = Found(), {}, set(), {}
     for file in chosen(found, files, COMPOSE.search):
-        docs = documents(repo, file)
+        docs, project = documents(repo, file), posixpath.dirname(file)
         if docs is None:
             found.unread.append((file, "not YAML"))
             continue
-        for doc in docs:
-            for name, (line, service) in entries(at(doc, "services")).items():
-                image = text(at(service, "image"))
-                build = at(service, "build")
-                context = text(build) or text(at(build, "context")) or ("." if build is not None else None)
-                part = parts.get(name)
-                if part is None:
-                    part = parts[name] = Part(name, "service", file, line, "compose service", hosts={name})
-                    found.parts.append(part)
-                if image and kind_of(image) == "database": part.type = "database"
-                if image and part.type == "database": part.family = part.family or family(image)
-                if context and "://" not in context: part.root = folder(file, context)
-                part.hosts.update(filter(None, (text(at(service, k)) for k in ("container_name", "hostname"))))
-                depends = at(service, "depends_on")
-                needed = [(n.start_mark.line + 1, n.value) for n in items(depends) if text(n)]
-                needed += [(line, other) for other, (line, _) in entries(depends).items()]
-                for line, other in needed:
-                    if (name, other) not in seen:
-                        seen.add((name, other))
-                        found.links.append(Link(name, other, "TCP", file, line, "compose depends_on", "guess"))
+        with reading(found, file):
+            for doc in docs:
+                for name, (line, service) in entries(at(doc, "services")).items():
+                    image = text(at(service, "image"))
+                    build = at(service, "build")
+                    context = text(build) or text(at(build, "context")) or ("." if build is not None else None)
+                    if context and "://" in context: context = None
+                    root = folder(file, context) if context else None
+                    dockerfile = posixpath.normpath(posixpath.join(root, text(at(build, "dockerfile")) or "Dockerfile")) if root else None
+                    part = parts.get((project, name)) or dockerfile and next(
+                        (p for p in found.parts if p.name == name and p.build == dockerfile), None)
+                    if not part:
+                        part = Part(unique(name, project, keys), "service", file, line, "compose service", hosts={name}, name=name)
+                        found.parts.append(part)
+                    parts[project, name] = part
+                    part.ids.add(("compose", project, name))
+                    if image and kind_of(image) == "database": part.type = "database"
+                    if image and part.type == "database": part.family = part.family or family(image)
+                    if root: part.root, part.build = root, dockerfile
+                    part.hosts.update(filter(None, (text(at(service, k)) for k in ("container_name", "hostname"))))
+                    depends = at(service, "depends_on")
+                    needed = [(n.start_mark.line + 1, n.value) for n in items(depends) if text(n)]
+                    needed += [(line, other) for other, (line, _) in entries(depends).items()]
+                    for line, other in needed:
+                        needs.setdefault((project, name, other), (file, line))
+    for (project, name, other), (file, line) in needs.items():
+        target = parts.get((project, other))
+        found.links.append(Link(parts[project, name].key, target.key if target else other, "TCP", file, line,
+                                "compose depends_on", "guess"))
     return found
 
 
 DOCKERFILE = re.compile(r"(^|/)([\w.-]+\.)?Dockerfile(\.[\w.-]+)?$", re.IGNORECASE)
-TEMPLATED = re.compile(r"^\s*(-\s+)?([\w.-]+:\s+)?\{\{", re.MULTILINE)
+TEMPLATED = re.compile(r"^[ \t]*(-[ \t]+)?([\w.-]+:[ \t]+)?\{\{", re.MULTILINE)
 WORKLOADS = ("Deployment", "StatefulSet", "DaemonSet", "CronJob", "Job")
 
 
 def dockerfiles(repo, files):
-    found, seen = Found(), set()
+    """A part for each program: Dockerfile.worker is one of its own, Dockerfile.dev another way to build the same."""
+    found, folders, keys = Found(), {}, set()
     for file in chosen(found, files, DOCKERFILE.search):
-        root = posixpath.dirname(file) or "."
-        if root in seen: continue
-        lines = (repo / file).read_text(encoding="utf-8", errors="replace").splitlines()
-        line = next((n for n, l in enumerate(lines, 1) if l.lstrip().upper().startswith("FROM ")), None)
-        if line is None: continue
-        seen.add(root)
-        found.parts.append(Part(posixpath.basename(root) if root != "." else "app", "service", file, line, "dockerfile", root=root))
+        with reading(found, file):
+            lines = (repo / file).read_text(encoding="utf-8", errors="replace").splitlines()
+            line = next((n for n, l in enumerate(lines, 1) if l.lstrip().upper().startswith("FROM ")), None)
+            if line: folders.setdefault(posixpath.dirname(file) or ".", {}).setdefault(built(file)[1], []).append((file, line))
+    for root, programs in folders.items():
+        for program, same in programs.items():
+            # The plain name first, then by name.
+            same.sort(key=lambda f: (posixpath.basename(f[0]).lower() != "dockerfile", f[0]))
+            (file, line), *others = same
+            found.unread += [(other, f"another build of {file}") for other, _ in others]
+            name = program if program and len(programs) > 1 else posixpath.basename(root) if root != "." else "app"
+            found.parts.append(Part(unique(name, posixpath.dirname(root), keys), "service", file, line, "dockerfile",
+                                    root=root, name=name, build=file))
     return found
 
 
@@ -135,8 +157,34 @@ def allowed(found, file, policy, pods):
                                                 "network policy allows", "guess"))
 
 
+def namespace_of(doc):
+    return text(at(doc, "metadata", "namespace")) or ""
+
+
 def kubernetes(repo, files):
-    found, parts, services, pods, policies = Found(), {}, [], [], []
+    found, parts, keys, services, pods, policies = Found(), {}, set(), [], [], []
+
+    def workload(doc, file, kind, name, spec):
+        space = namespace_of(doc)
+        # A base says no namespace and its overlay does: the same workload.
+        part = parts.get((space, name, kind)) or next(
+            (p for (other, *rest), p in parts.items() if rest == [name, kind] and not (space and other)), None)
+        if part:
+            parts[space, name, kind] = part
+            part.ids.add(("kubernetes", space, name, kind))
+            return
+        images = [text(at(c, "image")) or "" for c in containers(spec)]
+        twin = any(n == name and s == space for s, n, _ in parts)
+        key = unique(f"{name}-{kind.lower()}" if twin else name, space, keys)
+        part = Part(key, "service", file, entries(doc)["kind"][0], "kubernetes workload", hosts={name}, name=name,
+                    runtime={"kubernetes-workload": f"{kind}/{name}"}, ids={("kubernetes", space, name, kind)})
+        if any(kind_of(i) == "database" for i in images): part.type = "database"
+        if part.type == "database": part.family = next(filter(None, map(family, images)), None)
+        parts[space, name, kind] = part
+        pods.append((part, labels(at(spec, "template", "metadata", "labels")
+                                  or at(spec, "jobTemplate", "spec", "template", "metadata", "labels"))))
+        found.parts.append(part)
+
     wanted = lambda f: f.endswith((".yaml", ".yml")) and not COMPOSE.search(f)
     for file in chosen(found, files, wanted):
         raw = (repo / file).read_text(encoding="utf-8", errors="replace")
@@ -146,29 +194,25 @@ def kubernetes(repo, files):
         if docs is None:
             found.unread.append((file, "templated" if "{{" in raw else "not YAML"))
             continue
-        for doc in docs:
-            kind, name = text(at(doc, "kind")), text(at(doc, "metadata", "name"))
-            spec = at(doc, "spec")
-            if kind == "NetworkPolicy":
-                policies.append((file, doc))
-            if kind == "Service" and name:
-                services.append((name, labels(at(spec, "selector"))))
-            if kind not in WORKLOADS or not name or name in parts: continue
-            images = [text(at(c, "image")) or "" for c in containers(spec)]
-            line = entries(doc)["kind"][0]
-            parts[name] = part = Part(name, "service", file, line, "kubernetes workload", hosts={name},
-                                      runtime={"kubernetes-workload": f"{kind}/{name}"})
-            if any(kind_of(i) == "database" for i in images): part.type = "database"
-            if part.type == "database": part.family = next(filter(None, map(family, images)), None)
-            part_labels = labels(at(spec, "template", "metadata", "labels")
-                                 or at(spec, "jobTemplate", "spec", "template", "metadata", "labels"))
-            pods.append((part, part_labels))
-            found.parts.append(part)
-    for name, selector in services:
-        for part, its_labels in pods:
+        with reading(found, file):
+            for doc in docs:
+                kind, name = text(at(doc, "kind")), text(at(doc, "metadata", "name"))
+                spec = at(doc, "spec")
+                if kind == "NetworkPolicy":
+                    policies.append((file, doc))
+                if kind == "Service" and name:
+                    services.append((name, namespace_of(doc), labels(at(spec, "selector"))))
+                if kind in WORKLOADS and name: workload(doc, file, kind, name, spec)
+
+    def reachable(space):
+        return [(p, has) for p, has in pods if not space or {space, ""} & {i[1] for i in p.ids}]
+
+    for name, space, selector in services:
+        for part, its_labels in reachable(space):
             if selector and selector.items() <= its_labels.items(): part.hosts.add(name)
     for file, doc in policies:
-        allowed(found, file, doc, pods)
+        with reading(found, file):
+            allowed(found, file, doc, reachable(namespace_of(doc)))
     return found
 
 
@@ -177,9 +221,10 @@ EXTRA_SERVICES = ("azurerm_api_management", "aws_api_gateway_rest_api", "aws_api
 EXTRA_STORES = ("azurerm_servicebus_namespace", "azurerm_eventhub_namespace", "azurerm_key_vault",
                 "aws_sqs_queue", "aws_sns_topic", "aws_secretsmanager_secret", "google_pubsub_topic",
                 "google_secret_manager_secret")
-RESOURCE = re.compile(r'^\s*resource\s+"([^"]+)"\s+"([^"]+)"\s*\{', re.MULTILINE)
-# A string, a comment or a heredoc: braces inside them open nothing.
-OPAQUE = re.compile(r'"(?:\\.|[^"\\\n])*"|#[^\n]*|//[^\n]*|/\*.*?\*/|<<-?(\w+)\n.*?^\s*\1\s*$', re.DOTALL | re.MULTILINE)
+RESOURCE = re.compile(r'^[ \t]*resource[ \t]+"([^"\n]+)"[ \t]+"([^"\n]+)"[ \t]*\{', re.MULTILINE)
+# A string, a comment or a heredoc: braces inside them open nothing. One left open runs to the end of its line or the file.
+OPAQUE = re.compile(r'"(?:\\.|[^"\\\n])*(?:"|$)|#[^\n]*|//[^\n]*|/\*.*?(?:\*/|\Z)|<<-?(\w+)\n.*?(?:^[ \t]*\1[ \t]*$|\Z)', re.DOTALL | re.MULTILINE)
+REFERENCED = re.compile(r"(?<![\w.])[a-z]\w*\.[\w-]+")
 
 
 def blocks(source):
@@ -189,14 +234,17 @@ def blocks(source):
         return re.sub(r"[^\n]", " ", match[0])
     code = OPAQUE.sub(lambda m: blank(m, True), source)     # comments and heredocs gone, names still readable
     shape = OPAQUE.sub(lambda m: blank(m, False), source)   # strings gone too, to count braces
-    result = []
+    closes, opened = {}, []
+    for brace in re.finditer(r"[{}]", shape):
+        if brace[0] == "{": opened.append(brace.start())
+        elif opened: closes[opened.pop()] = brace.start()
+    result, line, counted, past = [], 1, 0, 0
     for match in RESOURCE.finditer(code):
-        depth, end = 0, match.end() - 1
-        for end in range(match.end() - 1, len(shape)):
-            depth += {"{": 1, "}": -1}.get(shape[end], 0)
-            if not depth: break
-        line = code.count("\n", 0, match.start(1)) + 1
+        if match.start() < past: continue   # inside the last one
+        line, counted = line + code.count("\n", counted, match.start(1)), match.start(1)
+        end = closes.get(match.end() - 1, match.end())   # one that never closes has no body to trust
         result.append((match[1], match[2], line, code[match.end():end]))
+        past = end
     return result
 
 
@@ -207,23 +255,28 @@ def terraform(repo, files, plan):
     if plan: return planned(plan)
     found, used, folders = Found(), set(), {}
     for file in chosen(found, files, lambda f: f.endswith(".tf")):
-        source = (repo / file).read_text(encoding="utf-8", errors="replace")
-        for kind, name, line, body in blocks(source):
+        found_blocks = []
+        with reading(found, file):
+            found_blocks = blocks((repo / file).read_text(encoding="utf-8", errors="replace"))
+        for kind, name, line, body in found_blocks:
             if kind not in (*TF_TYPES, *EXTRA_SERVICES, *EXTRA_STORES): continue
             address = f"{kind}.{name}"
+            members = folders.setdefault(posixpath.dirname(file), {})
+            if address in members: continue
             store = kind in (*STORE_CLUSTERS, *EXTRA_STORES) or kind not in EXTRA_SERVICES and not SERVICES.search(kind)
-            given = re.search(r'^\s*name\s*=\s*"([^"$]+)"', body, re.MULTILINE)
+            given = re.search(r'^[ \t]*name[ \t]*=[ \t]*"([^"$\n]+)"', body, re.MULTILINE)
             # Inside a module the address has a prefix that only a plan tells.
             inside_module = "modules" in file.split("/")[:-1]
             part = Part(identifier(address, kind, used), "database" if store else "service", file, line,
                         "terraform resource", runtime={} if inside_module else {"terraform-address": address},
                         hosts={given[1]} if given else set(), family=family(kind) if store else None)
             found.parts.append(part)
-            folders.setdefault(posixpath.dirname(file), []).append((address, part, body))
+            members[address] = (part, body)
     for members in folders.values():
-        for address, part, body in members:
-            for other_address, other, _ in members:
-                if other is not part and re.search(rf"(?<![\w.]){re.escape(other_address)}(?!\w)", body):
+        for part, body in members.values():
+            for address in dict.fromkeys(REFERENCED.findall(body)):
+                other = members.get(address, (None,))[0]
+                if other and other is not part:
                     found.links.append(Link(part.key, other.key, "TCP", part.file, part.line, "terraform reference", "guess"))
     return found
 
@@ -235,7 +288,9 @@ def planned(path):
     try:
         plan = json.loads(path.read_text(encoding="utf-8"))
         inventory = draft.inventory_of(plan)
-    except (ValueError, UnicodeDecodeError):
+    except OSError as error:
+        raise InputError(f"{name}: cannot be read ({error.strerror})") from None
+    except (ValueError, RecursionError):
         raise InputError(f"{name}: not the output of `terraform show -json` or `tofu show -json`") from None
     configuration = draft.configured(plan)
     links, _ = draft.followed(plan, draft.arguments(plan), inventory, None)

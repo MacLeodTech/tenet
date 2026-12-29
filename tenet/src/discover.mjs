@@ -4,7 +4,7 @@ import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {run, writeArch, writeSvg} from './pipeline.mjs';
+import {outputsFor, run, writeArch, writeSvg} from './pipeline.mjs';
 import {findPython} from './python.mjs';
 import {cleaner} from './redact.mjs';
 import {quoted, scanFiles} from './scan.mjs';
@@ -13,7 +13,7 @@ import {isLink} from './write.mjs';
 const DISCOVER = fileURLToPath(new URL('../../tools/discover.py', import.meta.url));
 
 /** What tools/discover.py finds in these files of a repository. Throws with its message if it cannot. */
-async function found(repo, files, {tfshow, claims = [], python}) {
+async function found(repo, files, {tfshow, claims = [], python, timeout}) {
   const scratch = mkdtempSync(join(tmpdir(), 'tenet-discover-'));
   try {
     const list = join(scratch, 'files.json');
@@ -23,9 +23,10 @@ async function found(repo, files, {tfshow, claims = [], python}) {
     return await new Promise((done, fail) => execFile(python,
       ['-X', 'utf8', '-B', DISCOVER, '--repo', repo, '--files', list, '--add', added,
         ...(tfshow ? ['--tfshow', resolve(tfshow)] : [])],
-      {maxBuffer: 64 * 1024 * 1024}, (error, stdout, stderr) =>
+      {maxBuffer: 64 * 1024 * 1024, timeout, killSignal: 'SIGKILL'}, (error, stdout, stderr) =>
         // Exit 2 carries a message written to be shown. A crash does not: its text can quote a file.
-        error ? fail(new Error(error.code === 2 ? stderr.trim() : `tools/discover.py failed (${error.code})`)) : done(JSON.parse(stdout))));
+        error ? fail(new Error(error.killed ? `reading the files took longer than ${Math.ceil(timeout / 1000)} seconds, so it was stopped`
+          : error.code === 2 ? stderr.trim() : `tools/discover.py failed (${error.code})`)) : done(JSON.parse(stdout))));
   } finally {
     rmSync(scratch, {recursive: true, force: true});
   }
@@ -66,7 +67,7 @@ function checked(additions, ids, repo, files, hidden) {
       !REFERENCE.test(line) && clean(line).includes('[redacted]');
     return span.some(secret) ? 'the line holds a secret' : null;
   };
-  const known = new Set([...ids, ...add.filter(c => c?.kind === 'part' && typeof c.id === 'string').map(c => c.id)]);
+  const known = new Set(ids);
   const wrong = c => {
     if (c.kind === 'part')
       return ID.test(c.id) && !RESERVED.includes(c.id) && TYPES.includes(c.type) ? null : 'not an id and a part type';
@@ -76,8 +77,12 @@ function checked(additions, ids, repo, files, hidden) {
   };
   const accepted = [];
   const rejected = [];
-  for (const [i, c] of add.entries()) {
+  // Parts first: a link may name one added beside it, but not one that was refused.
+  const isPart = ([, c]) => c?.kind === 'part';
+  const claims = [...add.entries()];
+  for (const [i, c] of [...claims.filter(isPart), ...claims.filter(e => !isPart(e))]) {
     const why = unproven(c) ?? wrong(c);
+    if (!why && c.kind === 'part') known.add(c.id);
     if (why) rejected.push(`add[${i}] ${clean(String(c?.file ?? ''))}:${Number(c?.line) || '?'}: ${why}`);
     // Only these fields go on: nothing else the agent wrote reaches the design.
     else accepted.push(c.kind === 'part' ? {kind: 'part', id: c.id, type: c.type, file: c.file, line: c.line}
@@ -110,10 +115,10 @@ const unreadList = (shown, unread) => [
  * `tenet discover`: a draft design, its diagram and discover.json beside it. The design is a person's from the
  * first edit, so only one still as discover wrote it is written again, to take in the agent's checked claims.
  */
-export async function discover({repo = '.', tfshow, out = 'draft.tenet.yaml', add} = {}, {python = findPython()} = {}) {
+export async function discover({repo = '.', tfshow, out = 'draft.tenet.yaml', add} = {}, {python = findPython(), timeout = 120000} = {}) {
   const evidence = join(dirname(out), 'discover.json');
   const record = add ? earlier(out, evidence, tfshow) : null;
-  const taken = !add && [out, evidence].find(existsSync);
+  const taken = !add && [out, evidence, outputsFor(out).svg, outputsFor(out).json].find(existsSync);
   if (taken) throw new Error(`${taken} already exists; move it, or name another design with --out in another folder`);
   const {shown, hidden} = await scanFiles(repo);
   const claims = record?.claims ?? [];
@@ -123,7 +128,7 @@ export async function discover({repo = '.', tfshow, out = 'draft.tenet.yaml', ad
     const seen = new Set(claims.map(c => JSON.stringify(c)));
     claims.push(...report.accepted.filter(c => !seen.has(JSON.stringify(c))));
   }
-  const {yaml, items, unread} = await found(repo, shown.files, {tfshow, claims, python});
+  const {yaml, items, unread} = await found(repo, shown.files, {tfshow, claims, python, timeout});
   writeFileSync(out, yaml, {flag: add ? 'w' : 'wx'});
   writeFileSync(evidence, `${JSON.stringify({design: sha256(yaml), plan: Boolean(tfshow), items, claims}, null, 2)}\n`,
     {flag: add ? 'w' : 'wx'});
