@@ -112,6 +112,12 @@ export function install({from, root, binDir, node, platform, rename = renameSync
   return {version, shim, editor: [node, join(root, 'launch.mjs'), 'lsp']};
 }
 
+/** Whether `file` is inside `dir`, however either is spelled: Windows has short names, and ignores case. */
+function inside(dir, file) {
+  const real = path => existsSync(path) ? realpathSync.native(path).toLowerCase() : path.toLowerCase();
+  return real(file).startsWith(real(dir) + sep);
+}
+
 /** Removes only what an install makes: anything else under these folders stays. */
 export function uninstall({root, binDir, platform, running = process.execPath}) {
   const shim = shimPath(binDir, platform);
@@ -126,7 +132,7 @@ export function uninstall({root, binDir, platform, running = process.execPath}) 
       for (const name of readdirSync(path)) {
         // Windows will not delete a program that is running: install.ps1 removes that Node afterwards.
         const dir = join(path, name);
-        if (owned(dir) && !(platform === 'win32' && running.startsWith(dir + sep))) remove(dir);
+        if (owned(dir) && !(platform === 'win32' && inside(dir, running))) remove(dir);
       }
       if (!readdirSync(path).length) rmdirSync(path);
     }

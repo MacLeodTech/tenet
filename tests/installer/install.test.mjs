@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync} from 'node:fs';
 import {delimiter, dirname, join} from 'node:path';
 import {temp, unpacked, version} from './dist.mjs';
 import {install, uninstall} from '../../installer/install.mjs';
@@ -161,4 +161,17 @@ test('a reinstall that cannot be moved into place leaves the old one running', (
   };
   assert.throws(() => install({from, ...where, rename}), /held by a scanner/);
   assert.equal(run(shim, ['doctor']).status, 0);
+});
+
+test('the running Node is left even when its path is spelled another way', () => {
+  const root = join(temp(), 'tenet');
+  const dir = join(root, 'node/node-v1');
+  mkdirSync(dir, {recursive: true});
+  writeFileSync(join(root, 'launch.mjs'), '// tenet-installer\n');
+  writeFileSync(join(dir, '.tenet-installer'), '');
+  writeFileSync(join(dir, 'node.exe'), '');
+  const alias = join(temp(), 'alias');   // as RUNNER~1 is to the long name on Windows
+  symlinkSync(root, alias, 'junction');
+  uninstall({root, binDir: join(root, 'bin'), platform: 'win32', running: join(alias, 'node/node-v1/node.exe')});
+  assert.ok(existsSync(join(dir, 'node.exe')));
 });
