@@ -14,7 +14,7 @@ impl zed::Extension for Tenet {
         let binary = LspSettings::for_worktree(id.as_ref(), worktree)?.binary;
         match binary.and_then(|b| b.path.map(|path| (path, b.arguments.unwrap_or_default()))) {
             Some((command, args)) => Ok(zed::Command { command, args, env: Default::default() }),
-            None => Err("set lsp.tenet.binary in your Zed settings: path (Node 26.15.1+) and arguments \
+            None => Err("set lsp.tenet.binary in your Zed settings: path (Node 24+) and arguments \
                          [\"/path/to/tenet/bin/tenet.mjs\", \"lsp\"]".into()),
         }
     }

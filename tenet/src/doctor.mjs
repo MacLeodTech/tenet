@@ -15,10 +15,11 @@ function output(command, args) {
   }
 }
 
-/** Whether a Node version is one tenet and the calm CLI ask for: 26.15.1 or later. */
+/** Whether a Node version will do: 24 or later, but not 26.0.0 to 26.15.0, which the calm CLI refuses. */
 export function supportedNode(version) {
   const [major, minor, patch] = version.split('.').map(Number);
-  return major > 26 || major === 26 && (minor > 15 || minor === 15 && patch >= 1);
+  if (major === 26) return minor > 15 || minor === 15 && patch >= 1;
+  return major >= 24;
 }
 
 /** What tenet needs on this machine, each as {state: 'ok' | 'warning' | 'missing', name, detail}. */
@@ -30,7 +31,7 @@ export function diagnose({node = process.versions.node, python = findPython(), r
   const gitleaks = process.env.TENET_GITLEAKS === 'off' ? null : run(process.env.TENET_GITLEAKS || 'gitleaks', ['version']);
   const has = module => version !== null && run(python, ['-c', `import ${module}; print("yes")`]) === 'yes';
   return [
-    item('Node', supportedNode(node), node, `${node}: 26.15.1 or later is asked for`, 'warning'),
+    item('Node', supportedNode(node), node, `${node}: 24 or later is asked for (not 26.0 to 26.15.0)`, 'warning'),
     item('calm CLI', calm, 'installed', 'not installed: run `npm install` in the tenet folder'),
     item('Python', version !== null, `${version} (${python})`, `"${python}" does not run: install Python 3, or set PY to its path`),
     item('PyYAML', has('yaml'), 'installed', `not installed: ${python} -m pip install pyyaml`),

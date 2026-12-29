@@ -38,7 +38,7 @@ This is an independent guide. It is not part of, or endorsed by, FINOS.
 
 ## Quick start
 
-To check a project of your own against a design written in YAML, you need Node 26.15.1+, Python 3 and PyYAML:
+To check a project of your own against a design written in YAML, you need Node 24 or later, Python 3 and PyYAML:
 
 ```
 git clone https://github.com/MacLeodTech/tenet && cd tenet/tenet
@@ -51,7 +51,7 @@ tenet check architecture/design.tenet.yaml --compose compose.yaml
 
 ### On Windows
 
-Install [Git](https://git-scm.com/download/win), Node 26.15.1 or later and Python 3, then in PowerShell 7:
+Install [Git](https://git-scm.com/download/win), Node 24 or later and Python 3, then in PowerShell 7:
 
 ```powershell
 git clone https://github.com/MacLeodTech/tenet; cd tenet\tenet
