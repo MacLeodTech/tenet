@@ -6,6 +6,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from discover_deploy import compose, dockerfiles, kubernetes, terraform
 from discover_code import code
 from discover_model import merge
+from discover_config import config, endpoint
 
 FIXTURE = ROOT / "tests" / "discover" / "fixture"
 
@@ -113,6 +114,37 @@ class Merge(unittest.TestCase):
         pairs = [(l.source, l.target) for l in self.merged().links]
         self.assertEqual(pairs.count(("api", "db")), 1)
         self.assertNotIn(("api", "postgres"), pairs)
+
+class Config(unittest.TestCase):
+    def test_only_scheme_host_and_port_are_kept(self):
+        self.assertEqual(endpoint("postgres://app:hunter2@db:5432/app"), ("postgres", "db", 5432))
+        self.assertEqual(endpoint("jdbc:postgresql://db/app?password=hunter2"), ("postgresql", "db", None))
+        self.assertEqual(endpoint("Server=tcp:sql.example.net,1433;Password=hunter2"), ("sqlserver", "sql.example.net", 1433))
+        self.assertEqual(endpoint("Host=db;Port=5432;Password=hunter2"), ("tcp", "db", 5432))
+        self.assertIsNone(endpoint("hunter2"))
+
+    def test_a_password_with_a_slash_is_not_taken_for_a_host(self):
+        self.assertIsNone(endpoint("https://hunter2/more@db.example.com/x"))
+
+    def found(self, files=("api/appsettings.json", "compose.yaml", "k8s/api.yaml")):
+        known = merge([compose(FIXTURE, ["compose.yaml"]), kubernetes(FIXTURE, ["k8s/api.yaml"])])
+        return config(FIXTURE, list(files), known.parts)
+
+    def test_a_setting_that_names_a_part_is_a_fact(self):
+        links = {(l.source, l.target, l.protocol, l.file, l.line, l.certainty) for l in self.found().links}
+        self.assertEqual(links, {("api", "db", "TCP", "api/appsettings.json", 4, "fact"),
+                                 ("api", "db", "TCP", "compose.yaml", 9, "fact"),
+                                 ("web", "api", "HTTP", "compose.yaml", 5, "fact"),
+                                 ("api", "db", "TCP", "k8s/api.yaml", 13, "fact")})
+
+    def test_no_value_is_kept(self):
+        self.assertNotIn("hunter2", repr(self.found()))
+
+    def test_an_unknown_host_is_a_guess(self):
+        with repo(**{"compose.yaml": "services:\n  api:\n    environment:\n      - PAY_URL=https://pay.example.com/x\n"}) as d:
+            parts = compose(Path(d), ["compose.yaml"]).parts
+            [link] = config(Path(d), ["compose.yaml"], parts).links
+            self.assertEqual((link.target, link.protocol, link.certainty, link.line), ("pay.example.com", "HTTPS", "guess", 4))
 
 
 if __name__ == "__main__":
