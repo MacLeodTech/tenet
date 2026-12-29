@@ -1,0 +1,196 @@
+import {existsSync, statSync} from 'node:fs';
+import {basename, resolve} from 'node:path';
+import {parseArgs} from 'node:util';
+import {compare} from './compare.mjs';
+import {diff} from './diff.mjs';
+import {doctor} from './doctor.mjs';
+import {draftFile} from './draft.mjs';
+import {withBanner} from './diagram.mjs';
+import {lastSvg, run, writeArch, writeSvg} from './pipeline.mjs';
+import {format} from './report.mjs';
+import {collapse, scanContext, scanVerify} from './scan.mjs';
+import {bannerViews, tryViews} from './views.mjs';
+import {watch} from './watch.mjs';
+import {explain} from './errors.mjs';
+
+const USAGE = `Usage:
+  tenet render <file.yaml>   check the design, write <name>.svg and <name>.architecture.json
+  tenet watch  <file.yaml>   the same as render, again on each save (Ctrl+C to stop)
+                           render and watch --views: also <name>.overview.svg and one <name>.view-<group>.svg each
+  tenet check  <file.yaml>   the same, plus repository, Compose and Terraform plan checks
+  tenet compare <file.yaml>  how a deployment differs from the design, drawn in <name>.compare.svg;
+                           takes exactly one of --compose, --tfshow or --kubernetes
+  tenet diff <approved.yaml> <as-built.yaml>
+                           parts, connections and controls that differ, drawn in <as-built>.diff.svg
+  tenet draft --tfshow <file> [--out <file.yaml>] [--tf-dir <dir>]
+                           write a first design from a Terraform plan (default draft.tenet.yaml);
+                           --tf-dir (also compare --tfshow): the folder of its .tf files, to read how references are written (needs python-hcl2)
+  tenet doctor               whether this machine has what tenet needs
+  tenet lsp [--preview]      language server for editors: underlines findings in *.tenet.yaml files
+  tenet scan-context <file.yaml>   for the tenet-scan skill: the files of --repo a scan may read
+  tenet scan-verify <findings.json>  keep the findings whose quoted evidence is really in --repo
+Options:
+  --library <dir>     add a control library (repeatable; not with "standards" in the design)
+  --update-standards  accept a moved standards tag and rewrite tenet.lock (not with watch)
+  --locked            for CI: fail instead of adding a pin to tenet.lock
+  --strict            check, compare: fail when a control's check is not verified
+  --format <style>    text (default), json or markdown
+  --design <file>     scan-verify: apply the design's "accepted" list
+  --repo <dir>        check, compare, scan-*: repository (default: current directory)
+  --compose <file>    check, compare: Compose file, relative to --repo (check default compose.yaml)
+  --tfshow <file>     check, compare: output of 'tofu show -json' or 'terraform show -json'
+  --kubernetes <path> compare, check: rendered manifests, a file or a folder, relative to --repo`;
+
+const OPTIONS = {
+  library: {type: 'string', multiple: true}, format: {type: 'string', default: 'text'},
+  design: {type: 'string'}, repo: {type: 'string'}, compose: {type: 'string'}, tfshow: {type: 'string'}, kubernetes: {type: 'string'},
+  'update-standards': {type: 'boolean'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'},
+  stdio: {type: 'boolean'},   // lsp: some editors name the transport
+  views: {type: 'boolean'},   // render, watch
+  preview: {type: 'boolean'},   // lsp: draw <name>.preview.svg while typing
+};
+
+/** The two steps of a repository scan. They only read and print, tenet.lock included: the scan is advice and never fails a build. */
+async function scan(command, file, values) {
+  try {
+    if (command === 'scan-context') {
+      console.log(JSON.stringify(await scanContext(file, {...values, locked: true}), null, 2));
+    } else {
+      const result = await scanVerify(file, values);
+      const {coverage, skipped, withheld, secretScanner, rejected, dropped} = result;
+      const read = coverage ? `read ${coverage.read} of ${coverage.listed} files (the scanner's own account)` +
+        (coverage.unread.length ? `; not read, by folder: ${coverage.unread.map(u => `${u.folder} (${u.files})`).join(', ')}` : '')
+        : 'files read: not reported';
+      const unseen = skipped.length ? `\nskipped, so not scanned: ${skipped.map(s => `${s.file} (${s.why})`).join(', ')}` : '';
+      const held = withheld.length ? `\nwithheld as secret: ${withheld.map(w => w.file).join(', ')}` : '';
+      const checked = secretScanner.used ? '\nsecrets: checked by gitleaks'
+        : `\ngitleaks: ${secretScanner.why}, so only file names and patterns were checked for secrets. Install it to add a check.`;
+      const lost = rejected.map(r => `\n  ${r.file}:${r.line} ${r.why}`).join('');
+      console.log(values.format === 'json' ? JSON.stringify(result, null, 2)
+        : `${format(collapse(result.groups), values.format)}\n\n${read}${unseen}${held}${checked}\ndropped: ${dropped}${lost}`);
+    }
+    return 0;
+  } catch (error) {
+    console.error(explain(error));
+    return 2;
+  }
+}
+
+async function draft(values) {
+  const out = values.out ?? 'draft.tenet.yaml';
+  try {
+    const result = await draftFile(values.tfshow, out, {library: values.library, tfDir: values['tf-dir']});
+    console.log(`Wrote ${out}, a draft to correct. Then: tenet compare ${out} --tfshow ${values.tfshow}`);
+    if (result.findings.length) console.log(format(result.findings, values.format));
+    return result.ran && !result.findings.some(f => f.severity === 'error') ? 0 : 1;
+  } catch (error) {
+    console.error(explain(error));
+    return 2;
+  }
+}
+
+export async function main(argv) {
+  let args;
+  try {
+    args = parseArgs({args: argv, options: OPTIONS, allowPositionals: true});
+  } catch (error) {
+    console.error(`${error.message}\n\n${USAGE}`);
+    return 2;
+  }
+  const {values, positionals: [command, file, ...extra]} = args;
+  if (command === 'doctor' && !file) return doctor();
+  if (command === 'lsp' && !file) {
+    (await import('./lsp.mjs')).serve({preview: values.preview});
+    return 0;
+  }
+  if (values['tf-dir'] && !statSync(values['tf-dir'], {throwIfNoEntry: false})?.isDirectory()) {
+    console.error(`--tf-dir is not a directory: ${values['tf-dir']}`);
+    return 2;
+  }
+  if (command === 'draft') {
+    if (file || !values.tfshow || (values.out && !/\.ya?ml$/i.test(values.out))) {
+      console.error(USAGE);
+      return 2;
+    }
+    return draft(values);
+  }
+  if (!['render', 'watch', 'check', 'compare', 'diff', 'scan-context', 'scan-verify'].includes(command) || !file
+      || extra.length !== (command === 'diff' ? 1 : 0)
+      || (command === 'compare' && [values.compose, values.tfshow, values.kubernetes].filter(Boolean).length !== 1)
+      || (values.kubernetes && !['check', 'compare'].includes(command))
+      || !['text', 'json', 'markdown'].includes(values.format) || (command === 'watch' && values['update-standards'])
+      || (values.views && !['render', 'watch'].includes(command))
+      || (values['tf-dir'] && !(command === 'compare' && values.tfshow))
+      || (values.locked && values['update-standards']) || (values.strict && !['check', 'compare'].includes(command))) {
+    console.error(USAGE);
+    return 2;
+  }
+  for (const input of [file, ...extra]) {
+    if (command !== 'scan-verify' && !/\.ya?ml$/i.test(input)) {
+      console.error('the input must be a .yaml or .yml file');
+      return 2;
+    }
+    if (!existsSync(input)) {
+      console.error(`no such file: ${input}`);
+      return 2;
+    }
+  }
+  if (command === 'check' && values.kubernetes && !existsSync(resolve(values.repo ?? '.', values.kubernetes))) {
+    console.error(`no such file or folder: ${values.kubernetes}`);
+    return 2;
+  }
+  if (['check', 'compare', 'scan-context', 'scan-verify'].includes(command) && !statSync(values.repo ?? '.', {throwIfNoEntry: false})?.isDirectory()) {
+    console.error(`--repo is not a directory: ${values.repo}`);
+    return 2;
+  }
+  if (values.design && !existsSync(values.design)) {
+    console.error(`no such file: ${values.design}`);
+    return 2;
+  }
+  if (command.startsWith('scan-')) return scan(command, file, values);
+  if (command === 'watch') {
+    console.log(`Watching ${file}. Ctrl+C to stop.`);
+    watch(file, values, {onDone: ({findings, ran, error}) =>
+      console.log(`[${new Date().toLocaleTimeString()}] ${error ?? (ran || findings.length ? format(findings, values.format) : 'checks did not run')}`)});
+    return 0;
+  }
+  const comparing = command === 'compare';
+  const diffing = command === 'diff';
+  const output = comparing ? 'compareSvg' : diffing ? 'diffSvg' : 'svg';
+  const drawn = diffing ? extra[0] : file;   // the file the diagram is named after
+  const options = {...values, updateStandards: values['update-standards']};
+  try {
+    const result = comparing ? await compare(file, options)
+      : diffing ? await diff(file, extra[0], options)
+        : await run(file, {...options, repoChecks: command === 'check'});
+    if (!comparing && !diffing) writeArch(file, result.arch);
+    writeSvg(drawn, result.svg, output);
+    if (result.findings.length || result.ran) console.log(format(result.findings, values.format));
+    // After the findings: a view that cannot be made must not hide them.
+    if (values.views) {
+      const {written, error} = await tryViews(file, result);
+      if (error) {
+        console.error(error);
+        return 2;
+      }
+      if (!written.length) console.error('--views: the design has no groups (no "contains"), so there are no views');
+    }
+    if (!result.ran) return 2;
+    const unverified = values.strict ? result.findings.filter(f => f.unverified).length : 0;
+    if (unverified) console.error(`--strict: ${unverified} not verified`);
+    return unverified || result.findings.some(f => f.severity === 'error') ? 1 : 0;
+  } catch (error) {
+    // Whatever went wrong, an earlier diagram must not be left looking like the result of this run.
+    const design = error.name === 'DesignError';
+    const message = `${basename(error.file ?? file)}${design && error.line ? `:${error.line}` : ''}: ${explain(error)}`;
+    (design ? console.log : console.error)(message);
+    try {
+      writeSvg(drawn, withBanner(lastSvg(drawn, output), [message]), output);
+      if (values.views) bannerViews(file, [message]);
+    } catch (failed) {
+      console.error(explain(failed));
+      return 2;
+    }
+    return design ? 1 : 2;
+  }
+}

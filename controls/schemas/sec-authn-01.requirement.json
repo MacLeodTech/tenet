@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://controls.example.invalid/security/sec-authn-01.requirement.json",
+  "title": "SEC-AUTHN-01 Authentication required",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.2/meta/control-requirement.json"
+    }
+  ],
+  "properties": {
+    "control-id": {
+      "const": "SEC-AUTHN-01"
+    },
+    "name": {
+      "const": "Authentication required"
+    },
+    "description": {
+      "type": "string"
+    },
+    "method": {
+      "enum": [
+        "oidc",
+        "mtls",
+        "saml",
+        "api-key"
+      ]
+    },
+    "code": {
+      "description": "The folder, or folders, of this part's code, from the top of the repository",
+      "oneOf": [
+        {"type": "string", "minLength": 1},
+        {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1}
+      ]
+    },
+    "handlers": {
+      "description": "Patterns, from the code folder, of the files that must each hold the marker",
+      "oneOf": [
+        {"type": "string", "minLength": 1},
+        {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1}
+      ]
+    },
+    "routes": {
+      "description": "Texts that start a route; each route must then hold the marker",
+      "oneOf": [
+        {"type": "string", "minLength": 1},
+        {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1}
+      ]
+    },
+    "marker": {
+      "description": "Text that the code holds when it is protected",
+      "type": "string",
+      "minLength": 1
+    },
+    "enforcement": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "https://controls.example.invalid/security/enforcement.defs.json#/$defs/check"
+      },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "check": {
+                "const": "require-pattern"
+              }
+            },
+            "required": [
+              "check"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "required": [
+    "control-id",
+    "name",
+    "description",
+    "method",
+    "enforcement"
+  ]
+}

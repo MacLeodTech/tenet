@@ -1,0 +1,392 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "tenet design",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "description": "The design's name."
+    },
+    "description": {
+      "description": "What the system does."
+    },
+    "name": {},
+    "unique-id": {},
+    "$schema": {},
+    "$id": {},
+    "metadata": {
+      "description": "CALM metadata."
+    },
+    "flows": {
+      "description": "CALM flows."
+    },
+    "adrs": {
+      "description": "CALM links to decision records."
+    },
+    "timelines": {
+      "description": "CALM timelines."
+    },
+    "standards": {
+      "description": "The standards this design must meet.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "sets"
+      ],
+      "properties": {
+        "source": {
+          "description": "A directory, or the Git address of the standards repository.",
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "description": "The version to use, in quotes.",
+          "type": "string"
+        },
+        "sets": {
+          "description": "Names of the requirement sets to apply.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "nodes": {
+      "description": "The parts of the system, by id.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/node"
+      }
+    },
+    "connects": {
+      "description": "Connections, written \"a -> b\", \"a -> b: PROTOCOL\" or with settings indented under them.",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^\\s*.+?\\s*->\\s*.+?\\s*$"
+          },
+          {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "propertyNames": {
+              "pattern": "->"
+            },
+            "additionalProperties": {
+              "$ref": "#/definitions/connection"
+            }
+          }
+        ]
+      }
+    },
+    "relationships": {
+      "description": "Relationships in CALM's full form.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "required": [
+          "unique-id",
+          "relationship-type"
+        ],
+        "properties": {
+          "relationship-type": {
+            "type": "object"
+          },
+          "controls": {
+            "$ref": "#/definitions/controls"
+          }
+        }
+      }
+    },
+    "controls": {
+      "$ref": "#/definitions/controls"
+    },
+    "pattern": {
+      "description": "A CALM pattern file the design must match, relative to this file.",
+      "type": "string"
+    },
+    "waivers": {
+      "description": "Findings set aside until a date, with who approved it.",
+      "type": "array",
+      "items": {
+        "properties": {
+          "control": {
+            "description": "The control whose finding is waived."
+          },
+          "element": {
+            "description": "The part or connection it is on."
+          },
+          "scope": {
+            "description": "\"design\" for a finding on the design as a whole."
+          },
+          "reason": {
+            "description": "Why."
+          },
+          "approved-by": {
+            "description": "Who approved it."
+          },
+          "only": {
+            "description": "\"not-verified\": leave violations failing.",
+            "enum": [
+              "not-verified"
+            ]
+          },
+          "expires": {
+            "description": "The date it ends, YYYY-MM-DD."
+          }
+        }
+      }
+    },
+    "accepted": {
+      "description": "Lines the project has accepted: of a repository scan, or of a check of the code.",
+      "type": "array",
+      "items": {
+        "properties": {
+          "file": {
+            "description": "The file the finding is in."
+          },
+          "control": {
+            "description": "The control."
+          },
+          "quote": {
+            "description": "The quoted line."
+          },
+          "reason": {
+            "description": "Why."
+          },
+          "approved-by": {
+            "description": "Who approved it."
+          },
+          "expires": {
+            "description": "The date it ends, YYYY-MM-DD."
+          }
+        }
+      }
+    },
+    "blocks": {
+      "description": "Where reusable blocks are.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source"
+      ],
+      "properties": {
+        "source": {
+          "description": "A folder starting with \"./\", or the Git address of a blocks repository.",
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "description": "The Git tag to use, in quotes.",
+          "type": "string"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "node": {
+      "type": "object",
+      "anyOf": [
+        {
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "required": [
+            "node-type"
+          ]
+        },
+        {
+          "required": [
+            "use"
+          ]
+        }
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/nodeType"
+        },
+        "node-type": {
+          "$ref": "#/definitions/nodeType"
+        },
+        "name": {
+          "description": "Shown in the diagram. Defaults to the node's id."
+        },
+        "description": {
+          "description": "What this part is for."
+        },
+        "controls": {
+          "$ref": "#/definitions/controls"
+        },
+        "contains": {
+          "description": "Ids of the nodes inside this one.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "runtime": {
+          "description": "How to find this part in a deployment.",
+          "type": "object",
+          "properties": {
+            "terraform-address": {
+              "description": "The Terraform or OpenTofu resource address, or a list of them."
+            },
+            "allowed-sources": {
+              "description": "The IP ranges a Kubernetes NetworkPolicy may let in to this part, as a list of CIDRs."
+            },
+            "kubernetes-workload": {
+              "description": "The workload this part is deployed as, as name or namespace/name, or a list of them."
+            }
+          }
+        },
+        "use": {
+          "description": "The block this node stands for: a file in \"blocks\", without .yaml.",
+          "type": "string"
+        },
+        "parts": {
+          "description": "Settings for the parts of the block, for this use only.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "connection": {
+      "type": [
+        "object",
+        "string",
+        "null"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/definitions/protocol"
+        },
+        "description": {
+          "description": "What goes over this connection."
+        },
+        "unique-id": {
+          "description": "An id for this connection, to refer to it elsewhere.",
+          "type": "string"
+        },
+        "controls": {
+          "$ref": "#/definitions/controls"
+        }
+      }
+    },
+    "controls": {
+      "description": "Controls that apply: names from the library, each with optional settings; or CALM's own map form.",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/controlId"
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 1,
+                "additionalProperties": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "controlId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "SEC-AUTHN-01",
+            "SEC-DATA-01",
+            "SEC-EXPOSE-01",
+            "SEC-LAYER-01",
+            "SEC-LOG-01",
+            "SEC-NET-01",
+            "SEC-PIN-01",
+            "SEC-PORT-01",
+            "SEC-SECRET-01",
+            "SEC-TLS-01"
+          ]
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "nodeType": {
+      "description": "The kind of part. CALM's kinds are offered; your own are allowed.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "actor",
+            "data-asset",
+            "database",
+            "ecosystem",
+            "ldap",
+            "network",
+            "service",
+            "system",
+            "webclient"
+          ]
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "protocol": {
+      "description": "How the two sides talk.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "AMQP",
+            "FTP",
+            "HTTP",
+            "HTTPS",
+            "JDBC",
+            "LDAP",
+            "SFTP",
+            "SocketIO",
+            "TCP",
+            "TLS",
+            "WebSocket",
+            "mTLS"
+          ]
+        },
+        {
+          "type": "string"
+        }
+      ]
+    }
+  }
+}

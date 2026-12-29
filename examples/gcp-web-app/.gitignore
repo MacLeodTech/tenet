@@ -1,0 +1,7 @@
+# Plans and state hold passwords in clear text.
+.terraform/
+*.tfstate*
+tfplan
+plan.json
+*.svg
+*.architecture.json

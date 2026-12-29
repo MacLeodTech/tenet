@@ -1,0 +1,64 @@
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    # GitHub's runners, unless the repository variable RUNNER names others (JSON).
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with: { node-version: 26, check-latest: true }   # not the runner's cached, older 26
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: { python-version: '3.x' }
+      - run: pip install pyyaml python-hcl2==8.3.0   # python-hcl2: optional, for the locals tests of tenet draft
+      - name: Install gitleaks, for the secret detection tests
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/bin"
+          tar xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: npm ci --prefix tenet
+      - run: npm ci --prefix cli   # the calm CLI the control tests use
+      - run: npm test --prefix tenet
+      - if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -s tests
+      - if: ${{ !cancelled() }}
+        run: bash controls/tests/run.sh
+  # The Windows job is off until a self-hosted Windows runner exists. Uncomment it then.
+  # windows:
+  #   # A self-hosted runner, never one of GitHub's, unless the repository variable WINDOWS_RUNNER names others (JSON).
+  #   runs-on: ${{ fromJSON(vars.WINDOWS_RUNNER || '["self-hosted","Windows"]') }}
+  #   timeout-minutes: 30
+  #   defaults:
+  #     run:
+  #       shell: bash
+  #   steps:
+  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+  #       with: { persist-credentials: false }
+  #     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+  #       with: { node-version: 26, check-latest: true }
+  #     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+  #       with: { python-version: '3.x' }
+  #     - run: pip install pyyaml python-hcl2==8.3.0
+  #     - name: Install gitleaks, for the secret detection tests
+  #       run: |
+  #         curl -sSfL -o "$RUNNER_TEMP/gitleaks.zip" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip
+  #         echo "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e  $(cygpath -u "$RUNNER_TEMP")/gitleaks.zip" | sha256sum -c
+  #         unzip -q "$RUNNER_TEMP/gitleaks.zip" gitleaks.exe -d "$RUNNER_TEMP/bin"
+  #         cygpath -w "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+  #     - run: npm ci --prefix tenet
+  #     - run: npm ci --prefix cli
+  #     - run: node tenet/bin/tenet.mjs doctor
+  #     - run: npm test --prefix tenet
+  #     - if: ${{ !cancelled() }}
+  #       run: python -m unittest discover -s tests
+  #     - if: ${{ !cancelled() }}
+  #       run: bash controls/tests/run.sh

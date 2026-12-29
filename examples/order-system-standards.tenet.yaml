@@ -1,0 +1,13 @@
+title: Order system
+description: The order system, held to the organisation standards
+standards: {source: ../standards, sets: [baseline, internet-facing, personal-data]}
+nodes:
+  shop: {type: system, name: Order system, contains: [web, api, db], controls: [SEC-SECRET-01]}
+  customer: {type: actor, name: Customer}
+  web: {type: webclient, name: Web app}
+  api: {type: service, name: Orders API, controls: [SEC-AUTHN-01, SEC-LOG-01]}
+  db: {type: database, name: Orders database, controls: [SEC-DATA-01]}
+connects:
+  - customer -> web: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - web -> api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - api -> db: {protocol: JDBC, controls: [SEC-TLS-01]}

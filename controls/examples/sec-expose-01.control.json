@@ -1,0 +1,142 @@
+{
+  "requirement-url": "https://controls.example.invalid/security/sec-expose-01.requirement.json",
+  "config": {
+    "control-id": "SEC-EXPOSE-01",
+    "name": "Only entry points are public",
+    "description": "Apps, key vaults and message namespaces that no actor connects to are not reachable from the internet",
+    "enforcement": [
+      {
+        "check": "tf-exposure",
+        "message": "Only parts that outside actors connect to may be reachable from the internet",
+        "resources": [
+          {
+            "resource-type": "azurerm_key_vault"
+          },
+          {
+            "resource-type": "azurerm_servicebus_namespace"
+          },
+          {
+            "resource-type": "azurerm_linux_web_app"
+          },
+          {
+            "resource-type": "azurerm_windows_web_app"
+          },
+          {
+            "resource-type": "azurerm_linux_function_app"
+          },
+          {
+            "resource-type": "azurerm_windows_function_app"
+          },
+          {
+            "resource-type": "azurerm_function_app_flex_consumption"
+          },
+          {
+            "resource-type": "azurerm_linux_web_app_slot"
+          },
+          {
+            "resource-type": "azurerm_windows_web_app_slot"
+          },
+          {
+            "resource-type": "azurerm_linux_function_app_slot"
+          },
+          {
+            "resource-type": "azurerm_windows_function_app_slot"
+          },
+          {
+            "resource-type": "azurerm_container_app"
+          },
+          {
+            "resource-type": "google_cloud_run_v2_service"
+          },
+          {
+            "resource-type": "google_cloud_run_v2_instance"
+          },
+          {
+            "resource-type": "google_cloud_run_service"
+          },
+          {
+            "resource-type": "google_cloudfunctions2_function"
+          },
+          {
+            "resource-type": "google_cloudfunctions_function"
+          },
+          {
+            "resource-type": "aws_lb"
+          },
+          {
+            "resource-type": "aws_alb"
+          },
+          {
+            "resource-type": "aws_elb"
+          },
+          {
+            "resource-type": "aws_ecs_service"
+          },
+          {
+            "resource-type": "aws_lambda_function_url"
+          },
+          {
+            "resource-type": "aws_apprunner_service"
+          },
+          {
+            "resource-type": "aws_apigatewayv2_api"
+          },
+          {
+            "resource-type": "aws_api_gateway_rest_api"
+          },
+          {
+            "resource-type": "aws_instance"
+          },
+          {
+            "resource-type": "aws_spot_instance_request"
+          },
+          {
+            "resource-type": "azurerm_application_gateway"
+          },
+          {
+            "resource-type": "azurerm_lb"
+          },
+          {
+            "resource-type": "azurerm_api_management"
+          },
+          {
+            "resource-type": "azurerm_cdn_frontdoor_endpoint"
+          },
+          {
+            "resource-type": "azurerm_frontdoor"
+          },
+          {
+            "resource-type": "azurerm_network_interface"
+          },
+          {
+            "resource-type": "azurerm_linux_virtual_machine_scale_set"
+          },
+          {
+            "resource-type": "azurerm_windows_virtual_machine_scale_set"
+          },
+          {
+            "resource-type": "azurerm_orchestrated_virtual_machine_scale_set"
+          },
+          {
+            "resource-type": "google_compute_forwarding_rule"
+          },
+          {
+            "resource-type": "google_compute_global_forwarding_rule"
+          },
+          {
+            "resource-type": "google_api_gateway_gateway"
+          },
+          {
+            "resource-type": "google_compute_instance"
+          },
+          {
+            "resource-type": "google_compute_instance_template"
+          },
+          {
+            "resource-type": "google_compute_region_instance_template"
+          }
+        ]
+      }
+    ]
+  }
+}

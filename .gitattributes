@@ -1,0 +1,2 @@
+# Tests and walkthroughs compare text line by line, so check out with LF on every platform.
+* text=auto eol=lf

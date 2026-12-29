@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://controls.example.invalid/security/sec-data-01.requirement.json",
+  "title": "SEC-DATA-01 No publicly reachable data store",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.2/meta/control-requirement.json"
+    }
+  ],
+  "properties": {
+    "control-id": {
+      "const": "SEC-DATA-01"
+    },
+    "name": {
+      "const": "No publicly reachable data store"
+    },
+    "description": {
+      "type": "string"
+    },
+    "public-network-access": {
+      "const": false
+    },
+    "encryption-at-rest": {
+      "const": true
+    },
+    "enforcement": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "https://controls.example.invalid/security/enforcement.defs.json#/$defs/check"
+      },
+      "allOf": [
+        {
+          "contains": {
+          "type": "object",
+          "properties": {
+            "check": {
+              "const": "tf-settings"
+            },
+            "resources": {
+              "const": [
+                {"resource-type": "azurerm_postgresql_flexible_server", "attribute": "public_network_access_enabled", "equals": false},
+                {"resource-type": "azurerm_mysql_flexible_server", "attribute": "public_network_access", "equals": "Disabled"},
+                {"resource-type": "azurerm_mssql_server", "attribute": "public_network_access_enabled", "equals": false},
+                {"resource-type": "azurerm_mssql_managed_instance", "attribute": "public_data_endpoint_enabled", "equals": false},
+                {"resource-type": "azurerm_cosmosdb_account", "attribute": "public_network_access_enabled", "equals": false},
+                {"resource-type": "azurerm_cosmosdb_postgresql_cluster", "attribute": "coordinator_public_ip_access_enabled", "equals": false},
+                {"resource-type": "azurerm_cosmosdb_postgresql_cluster", "attribute": "node_public_ip_access_enabled", "equals": false},
+                {"resource-type": "azurerm_mongo_cluster", "attribute": "public_network_access", "equals": "Disabled"},
+                {"resource-type": "azurerm_redis_cache", "attribute": "public_network_access_enabled", "equals": false},
+                {"resource-type": "azurerm_managed_redis", "attribute": "public_network_access", "equals": "Disabled"},
+                {"resource-type": "azurerm_storage_account", "attribute": "public_network_access_enabled", "equals": false, "one-of": true},
+                {"resource-type": "azurerm_storage_account", "attribute": "public_network_access", "equals": "Disabled", "one-of": true},
+                {"resource-type": "azurerm_search_service", "attribute": "public_network_access_enabled", "equals": false},
+                {"resource-type": "azurerm_kusto_cluster", "attribute": "public_network_access_enabled", "equals": false},
+                {"resource-type": "azurerm_synapse_workspace", "attribute": "public_network_access_enabled", "equals": false},
+                {"resource-type": "google_sql_database_instance", "attribute": "settings.ip_configuration.ipv4_enabled", "equals": false},
+                {"resource-type": "google_alloydb_instance", "attribute": "network_config.enable_public_ip", "equals": false, "absent-ok": true},
+                {"resource-type": "google_alloydb_instance", "attribute": "network_config.enable_outbound_public_ip", "equals": false, "absent-ok": true},
+                {"resource-type": "google_storage_bucket", "attribute": "public_access_prevention", "equals": "enforced"},
+                {"resource-type": "google_redis_instance"},
+                {"resource-type": "google_redis_cluster"},
+                {"resource-type": "google_memcache_instance"},
+                {"resource-type": "google_memorystore_instance"},
+                {"resource-type": "aws_db_instance", "attribute": "publicly_accessible", "equals": false},
+                {"resource-type": "aws_rds_cluster_instance", "attribute": "publicly_accessible", "equals": false},
+                {"resource-type": "aws_redshift_cluster", "attribute": "publicly_accessible", "equals": false},
+                {"resource-type": "aws_redshiftserverless_workgroup", "attribute": "publicly_accessible", "equals": false},
+                {"resource-type": "aws_neptune_cluster_instance", "attribute": "publicly_accessible", "equals": false},
+                {"resource-type": "aws_opensearch_domain", "attribute": "vpc_options", "present": true},
+                {"resource-type": "aws_lightsail_database", "attribute": "publicly_accessible", "equals": false},
+                {"resource-type": "aws_timestreaminfluxdb_db_instance", "attribute": "publicly_accessible", "equals": false},
+                {"resource-type": "aws_s3_bucket_public_access_block", "attribute": "block_public_acls", "equals": true},
+                {"resource-type": "aws_s3_bucket_public_access_block", "attribute": "block_public_policy", "equals": true},
+                {"resource-type": "aws_s3_bucket_public_access_block", "attribute": "ignore_public_acls", "equals": true},
+                {"resource-type": "aws_s3_bucket_public_access_block", "attribute": "restrict_public_buckets", "equals": true},
+                {"resource-type": "aws_docdb_cluster_instance"},
+                {"resource-type": "aws_elasticache_cluster"},
+                {"resource-type": "aws_elasticache_replication_group"},
+                {"resource-type": "aws_memorydb_cluster"}
+              ]
+            }
+          },
+          "required": [
+            "check",
+            "resources"
+          ]
+        }
+      },
+      {
+        "contains": {
+          "type": "object",
+          "properties": {
+            "check": {
+              "const": "tf-encrypted"
+            },
+            "resources": {
+              "const": [
+                {"resource-type": "azurerm_postgresql_flexible_server"},
+                {"resource-type": "azurerm_mysql_flexible_server"},
+                {"resource-type": "azurerm_cosmosdb_account"},
+                {"resource-type": "azurerm_cosmosdb_postgresql_cluster"},
+                {"resource-type": "azurerm_mongo_cluster"},
+                {"resource-type": "azurerm_storage_account"},
+                {"resource-type": "azurerm_mssql_database", "attribute": "transparent_data_encryption_enabled", "equals": true},
+                {"resource-type": "google_sql_database_instance"},
+                {"resource-type": "google_alloydb_instance"},
+                {"resource-type": "google_storage_bucket"},
+                {"resource-type": "google_spanner_database"},
+                {"resource-type": "google_bigquery_dataset"},
+                {"resource-type": "google_bigtable_instance"},
+                {"resource-type": "google_firestore_database"},
+                {"resource-type": "google_redis_instance"},
+                {"resource-type": "google_redis_cluster"},
+                {"resource-type": "google_memcache_instance"},
+                {"resource-type": "google_memorystore_instance"},
+                {"resource-type": "aws_db_instance", "attribute": "storage_encrypted", "equals": true, "inherits": "replicate_source_db"},
+                {"resource-type": "aws_rds_cluster", "attribute": "storage_encrypted", "equals": true},
+                {"resource-type": "aws_docdb_cluster", "attribute": "storage_encrypted", "equals": true},
+                {"resource-type": "aws_neptune_cluster", "attribute": "storage_encrypted", "equals": true},
+                {"resource-type": "aws_redshift_cluster", "attribute": "encrypted", "in": ["true", true]},
+                {"resource-type": "aws_opensearch_domain", "attribute": "encrypt_at_rest.enabled", "equals": true},
+                {"resource-type": "aws_elasticache_replication_group", "attribute": "at_rest_encryption_enabled", "in": ["true", true], "inherits": "global_replication_group_id"},
+                {"resource-type": "aws_s3_bucket"},
+                {"resource-type": "aws_dynamodb_table"},
+                {"resource-type": "aws_memorydb_cluster"},
+                {"resource-type": "azurerm_redis_cache", "unverifiable": true},
+                {"resource-type": "azurerm_managed_redis", "unverifiable": true},
+                {"resource-type": "azurerm_search_service", "unverifiable": true},
+                {"resource-type": "azurerm_mssql_managed_instance", "unverifiable": true},
+                {"resource-type": "azurerm_kusto_cluster", "unverifiable": true},
+                {"resource-type": "azurerm_synapse_workspace", "unverifiable": true},
+                {"resource-type": "aws_elasticache_cluster", "unverifiable": true},
+                {"resource-type": "aws_lightsail_database", "unverifiable": true},
+                {"resource-type": "aws_timestreaminfluxdb_db_instance", "unverifiable": true},
+                {"resource-type": "aws_redshiftserverless_workgroup", "unverifiable": true}
+              ]
+            }
+          },
+          "required": [
+            "check",
+            "resources"
+          ]
+        }
+      },
+      {
+        "contains": {
+          "type": "object",
+          "properties": {
+            "check": {
+              "const": "compose-not-published"
+            }
+          },
+          "required": [
+            "check"
+          ]
+        }
+      }
+    ]
+    }
+  },
+  "required": [
+    "control-id",
+    "name",
+    "description",
+    "public-network-access",
+    "encryption-at-rest",
+    "enforcement"
+  ]
+}

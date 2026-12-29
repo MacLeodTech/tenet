@@ -1,0 +1,91 @@
+{
+  "requirement-url": "https://controls.example.invalid/security/sec-port-01.requirement.json",
+  "config": {
+    "control-id": "SEC-PORT-01",
+    "name": "No database or admin port open to the internet",
+    "description": "Firewall rules, security groups and Kubernetes manifests do not let the whole internet reach a database or admin port",
+    "enforcement": [
+      {
+        "check": "tf-ports",
+        "message": "No database or admin port may be open to the whole internet",
+        "resources": [
+          {
+            "resource-type": "aws_security_group"
+          },
+          {
+            "resource-type": "aws_default_security_group"
+          },
+          {
+            "resource-type": "aws_security_group_rule"
+          },
+          {
+            "resource-type": "aws_vpc_security_group_ingress_rule"
+          },
+          {
+            "resource-type": "aws_network_acl"
+          },
+          {
+            "resource-type": "aws_default_network_acl"
+          },
+          {
+            "resource-type": "aws_network_acl_rule"
+          },
+          {
+            "resource-type": "azurerm_network_security_group"
+          },
+          {
+            "resource-type": "azurerm_network_security_rule"
+          },
+          {
+            "resource-type": "azurerm_postgresql_flexible_server_firewall_rule"
+          },
+          {
+            "resource-type": "azurerm_mysql_flexible_server_firewall_rule"
+          },
+          {
+            "resource-type": "azurerm_postgresql_firewall_rule"
+          },
+          {
+            "resource-type": "azurerm_mysql_firewall_rule"
+          },
+          {
+            "resource-type": "azurerm_mariadb_firewall_rule"
+          },
+          {
+            "resource-type": "azurerm_mssql_firewall_rule"
+          },
+          {
+            "resource-type": "azurerm_sql_firewall_rule"
+          },
+          {
+            "resource-type": "azurerm_redis_firewall_rule"
+          },
+          {
+            "resource-type": "google_compute_firewall"
+          },
+          {
+            "resource-type": "google_sql_database_instance"
+          },
+          {
+            "resource-type": "azurerm_cosmosdb_postgresql_firewall_rule"
+          },
+          {
+            "resource-type": "azurerm_mongo_cluster_firewall_rule"
+          },
+          {
+            "resource-type": "azurerm_horizondb_firewall_rule"
+          },
+          {
+            "resource-type": "azurerm_synapse_firewall_rule"
+          },
+          {
+            "resource-type": "azurerm_firewall_nat_rule_collection"
+          },
+          {
+            "resource-type": "azurerm_firewall_policy_rule_collection_group"
+          }
+        ]
+      }
+    ]
+  }
+}

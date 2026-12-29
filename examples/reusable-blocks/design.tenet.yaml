@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../../tenet/schema/tenet-design.schema.json
+title: Shop with two databases from one block
+blocks: {source: ./blocks}
+nodes:
+  customer: {type: actor, name: Customer}
+  api: {type: service, name: Shop API}
+  orders-db: {use: private-postgres, name: Orders database}
+  billing-db:
+    use: private-postgres
+    name: Billing database
+    parts:
+      server: {description: Holds card references}
+connects:
+  - customer -> api: HTTPS
+  - api -> orders-db: TLS
+  - api -> billing-db: TLS

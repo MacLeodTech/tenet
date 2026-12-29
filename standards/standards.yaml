@@ -1,0 +1,13 @@
+# The organisation standards: which parts must carry which controls.
+# A directory of this project, so that everything can be tried in one place, using the control library
+# beside it. To give an organisation's standards their own repository, see docs/16-standards-repository.md.
+library: ../controls
+sets:
+  baseline:
+    - {control: SEC-SECRET-01, on: {node-type: system}}
+  internet-facing:
+    - {control: SEC-TLS-01, on: {relationship: connects}}
+  personal-data:
+    - {control: SEC-DATA-01, on: {node-type: database}}
+    - {control: SEC-LOG-01, on: {node-type: service}}
+    - {pattern: ../templates/starter/baseline.pattern.json}

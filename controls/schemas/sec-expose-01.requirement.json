@@ -1,0 +1,331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://controls.example.invalid/security/sec-expose-01.requirement.json",
+  "title": "SEC-EXPOSE-01 Only entry points are public",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.2/meta/control-requirement.json"
+    }
+  ],
+  "properties": {
+    "control-id": {
+      "const": "SEC-EXPOSE-01"
+    },
+    "name": {
+      "const": "Only entry points are public"
+    },
+    "description": {
+      "type": "string"
+    },
+    "enforcement": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "https://controls.example.invalid/security/enforcement.defs.json#/$defs/check"
+      },
+      "contains": {
+        "type": "object",
+        "required": [
+          "check",
+          "resources"
+        ],
+        "properties": {
+          "check": {
+            "const": "tf-exposure"
+          },
+          "resources": {
+            "allOf": [
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_linux_web_app"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_windows_web_app"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_linux_function_app"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_windows_function_app"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_function_app_flex_consumption"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_linux_web_app_slot"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_windows_web_app_slot"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_linux_function_app_slot"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_windows_function_app_slot"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_container_app"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "google_cloud_run_v2_service"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "google_cloud_run_service"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "google_cloud_run_v2_instance"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "google_cloudfunctions2_function"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "google_cloudfunctions_function"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "aws_lb"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "aws_alb"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "aws_elb"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "aws_ecs_service"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "aws_lambda_function_url"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "aws_apprunner_service"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "aws_apigatewayv2_api"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "aws_api_gateway_rest_api"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "aws_instance"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "aws_spot_instance_request"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_application_gateway"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_lb"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_api_management"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_cdn_frontdoor_endpoint"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_frontdoor"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_network_interface"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_linux_virtual_machine_scale_set"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_windows_virtual_machine_scale_set"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "azurerm_orchestrated_virtual_machine_scale_set"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "google_compute_forwarding_rule"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "google_compute_global_forwarding_rule"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "google_api_gateway_gateway"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "google_compute_instance"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "google_compute_instance_template"
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "const": {
+                    "resource-type": "google_compute_region_instance_template"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "control-id",
+    "name",
+    "description",
+    "enforcement"
+  ]
+}

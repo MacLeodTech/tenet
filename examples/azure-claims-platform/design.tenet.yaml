@@ -1,0 +1,132 @@
+# The approved design of the claims platform. See README.md.
+title: Insurance claims platform
+description: Customers file claims; handlers and fraud analysts work them; payments go to an outside provider.
+standards: {source: ./standards, sets: [claims-data]}
+# Judged on the design as a whole: what may face the internet, open ports, secrets in the code, and image tags.
+controls: [SEC-EXPOSE-01, SEC-PORT-01, SEC-SECRET-01, SEC-PIN-01]
+# A service in the cluster is named by the identity it signs in as, so `compare` follows the role grants made to it.
+nodes:
+  customer: {type: actor, name: Customer}
+  claims-handler: {type: actor, name: Claims handler}
+  fraud-analyst: {type: actor, name: Fraud analyst}
+  payment-provider: {type: system, name: Payment provider, runtime: {external: true}}
+
+  edge: {type: system, name: Edge, contains: [gateway, apim]}
+  channels: {type: system, name: Channels, contains: [portal, backoffice]}
+  claims: {type: system, name: Claims, contains: [claims-api, claims-db]}
+  policies: {type: system, name: Policies, contains: [policy-api, policy-db]}
+  documents: {type: system, name: Documents, contains: [document-api, document-store]}
+  payments: {type: system, name: Payments, contains: [payment-api, ledger-db]}
+  fraud: {type: system, name: Fraud, contains: [fraud-api, fraud-db]}
+  notifications: {type: system, name: Notifications, contains: [notifier]}
+  platform: {type: system, name: Platform, contains: [aks, bus, vault, logs]}
+
+  gateway: {type: network, name: Application Gateway, runtime: {terraform-address: azurerm_application_gateway.edge}}
+  apim:
+    type: network
+    name: API Management
+    runtime: {terraform-address: azurerm_api_management.apim, virtual_network_type: Internal}
+  portal: {type: webclient, name: Customer portal, runtime: {allowed-sources: [10.40.0.0/24]}}
+  backoffice: {type: webclient, name: Back office, runtime: {allowed-sources: [10.40.0.0/24]}}
+  claims-api:
+    type: service
+    name: Claims service
+    runtime: {terraform-address: 'azurerm_user_assigned_identity.service["claims-api"]', allowed-sources: [10.40.1.0/24]}
+    controls:
+      - SEC-AUTHN-01: {code: services/claims-api, handlers: "routes/*.js", marker: "requireAuth(", routes: ["app.get(", "app.post(", "app.put(", "app.patch(", "app.delete("]}
+      - SEC-LOG-01: {code: services/claims-api, handlers: "routes/*.js", marker: "auditLog(", routes: ["app.get(", "app.post(", "app.put(", "app.patch(", "app.delete("]}
+  claims-db:
+    type: database
+    name: Claims database
+    controls: [SEC-DATA-01]
+    runtime: {terraform-address: 'azurerm_postgresql_flexible_server.db["claims"]', public_network_access_enabled: false}
+  policy-api:
+    type: service
+    name: Policy service
+    runtime: {terraform-address: 'azurerm_user_assigned_identity.service["policy-api"]', allowed-sources: [10.40.1.0/24]}
+    controls:
+      - SEC-AUTHN-01: {code: services/policy-api, handlers: "routes/*.js", marker: "requireAuth(", routes: ["app.get(", "app.post(", "app.put(", "app.patch(", "app.delete("]}
+      - SEC-LOG-01: {code: services/policy-api, handlers: "routes/*.js", marker: "auditLog(", routes: ["app.get(", "app.post(", "app.put(", "app.patch(", "app.delete("]}
+  policy-db:
+    type: database
+    name: Policy database
+    controls: [SEC-DATA-01]
+    runtime: {terraform-address: 'azurerm_postgresql_flexible_server.db["policy"]', public_network_access_enabled: false}
+  document-api:
+    type: service
+    name: Document service
+    runtime: {terraform-address: 'azurerm_user_assigned_identity.service["document-api"]', allowed-sources: [10.40.1.0/24]}
+    controls:
+      - SEC-AUTHN-01: {code: services/document-api, handlers: "routes/*.js", marker: "requireAuth(", routes: ["app.get(", "app.post(", "app.put(", "app.patch(", "app.delete("]}
+      - SEC-LOG-01: {code: services/document-api, handlers: "routes/*.js", marker: "auditLog(", routes: ["app.get(", "app.post(", "app.put(", "app.patch(", "app.delete("]}
+  document-store:
+    type: database
+    name: Claim documents
+    controls: [SEC-DATA-01]
+    runtime: {terraform-address: azurerm_storage_account.documents, public_network_access: Disabled}
+  payment-api:
+    type: service
+    name: Payment service
+    runtime: {terraform-address: 'azurerm_user_assigned_identity.service["payment-api"]', allowed-sources: [10.40.1.0/24]}
+    controls:
+      - SEC-AUTHN-01: {code: services/payment-api, handlers: "routes/*.js", marker: "requireAuth(", routes: ["app.get(", "app.post(", "app.put(", "app.patch(", "app.delete("]}
+      - SEC-LOG-01: {code: services/payment-api, handlers: "routes/*.js", marker: "auditLog(", routes: ["app.get(", "app.post(", "app.put(", "app.patch(", "app.delete("]}
+  ledger-db:
+    type: database
+    name: Ledger database
+    controls: [SEC-DATA-01]
+    runtime: {terraform-address: 'azurerm_postgresql_flexible_server.db["ledger"]', public_network_access_enabled: false}
+  fraud-api:
+    type: service
+    name: Fraud service
+    runtime: {terraform-address: 'azurerm_user_assigned_identity.service["fraud-api"]', allowed-sources: [10.40.1.0/24]}
+    controls:
+      - SEC-AUTHN-01: {code: services/fraud-api, handlers: "routes/*.js", marker: "requireAuth(", routes: ["app.get(", "app.post(", "app.put(", "app.patch(", "app.delete("]}
+      - SEC-LOG-01: {code: services/fraud-api, handlers: "routes/*.js", marker: "auditLog(", routes: ["app.get(", "app.post(", "app.put(", "app.patch(", "app.delete("]}
+  fraud-db:
+    type: database
+    name: Fraud database
+    controls: [SEC-DATA-01]
+    runtime: {terraform-address: 'azurerm_postgresql_flexible_server.db["fraud"]', public_network_access_enabled: false}
+  notifier:
+    type: service
+    name: Notification worker
+    runtime: {terraform-address: 'azurerm_user_assigned_identity.service["notifier"]'}
+    controls:
+      - SEC-AUTHN-01: {code: services/notifier, handlers: "routes/*.js", marker: "requireAuth("}
+      - SEC-LOG-01: {code: services/notifier, handlers: "routes/*.js", marker: "auditLog("}
+  aks: {type: system, name: AKS cluster, runtime: {terraform-address: azurerm_kubernetes_cluster.aks, private_cluster_enabled: true}}
+  bus: {type: network, name: Service Bus, runtime: {terraform-address: azurerm_servicebus_namespace.bus}}
+  vault: {type: system, name: Key Vault, runtime: {terraform-address: azurerm_key_vault.vault}}
+  logs: {type: system, name: Log Analytics, runtime: {terraform-address: azurerm_log_analytics_workspace.logs}}
+connects:
+  - customer -> gateway: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - claims-handler -> gateway: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - fraud-analyst -> gateway: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - gateway -> portal: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - gateway -> backoffice: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - gateway -> vault: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - portal -> apim: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - backoffice -> apim: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - apim -> claims-api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - apim -> policy-api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - apim -> document-api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - apim -> payment-api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - apim -> fraud-api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - claims-api -> claims-db: {protocol: TLS, controls: [SEC-TLS-01]}
+  - claims-api -> policy-api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - claims-api -> document-api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - claims-api -> bus: {protocol: TLS, controls: [SEC-TLS-01]}
+  - policy-api -> policy-db: {protocol: TLS, controls: [SEC-TLS-01]}
+  - document-api -> document-store: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - payment-api -> ledger-db: {protocol: TLS, controls: [SEC-TLS-01]}
+  - payment-api -> payment-provider: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - payment-api -> vault: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - payment-api -> bus: {protocol: TLS, controls: [SEC-TLS-01]}
+  - fraud-api -> fraud-db: {protocol: TLS, controls: [SEC-TLS-01]}
+  - fraud-api -> bus: {protocol: TLS, controls: [SEC-TLS-01]}
+  - notifier -> bus: {protocol: TLS, controls: [SEC-TLS-01]}
+  - aks -> logs: {protocol: HTTPS, controls: [SEC-TLS-01]}
+waivers:
+  # The worker only reads the queue: it has no request handlers for requireAuth to wrap.
+  - {control: SEC-AUTHN-01, element: notifier, reason: "takes no requests, it reads a queue", approved-by: security team, expires: 2099-01-01}

@@ -1,0 +1,7 @@
+title: Private PostgreSQL
+expose: server
+nodes:
+  server: {type: database, controls: [SEC-TLS-01]}
+  endpoint: {type: network, name: Private endpoint}
+connects:
+  - endpoint -> server: TLS

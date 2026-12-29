@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="756.5999999999999" height="749" viewBox="0 0 756.5999999999999 749">
+<rect width="100%" height="100%" fill="#fff"/>
+<style>
+.calm-node { transition: opacity 0.15s; }
+.calm-node:hover { opacity: 0.85; }
+</style>
+<defs>
+<marker id="calm-arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse">
+  <path d="M 0 0 L 10 5 L 0 10 z" fill="#555"/>
+</marker>
+<marker id="calm-arrow-dashed" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse">
+  <path d="M 0 0 L 10 5 L 0 10 z" fill="#888"/>
+</marker>
+</defs>
+<g class="calm-container" data-container-id="orders-db" data-node-id="orders-db" data-description="Orders database" data-bounds="12,317,242,220">
+  <rect x="12" y="317" width="242" height="220" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="24" y="337" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Orders database</text>
+  <text x="24" y="351" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="billing-db" data-node-id="billing-db" data-description="Billing database" data-bounds="314,317,242,220">
+  <rect x="314" y="317" width="242" height="220" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="326" y="337" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Billing database</text>
+  <text x="326" y="351" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<polyline points="248,82 248,162" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="218,232 218,441 178,441 178,451" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="278,232 278,242 520,242 520,441 480,441 480,451" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="118,431 118,451" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="420,431 420,451" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<g class="calm-node" data-node-id="customer" data-description="Customer" style="cursor:pointer">
+<rect x="158" y="12" width="180" height="70" rx="6" ry="6" fill="#4A90D9" stroke="#333" stroke-width="1.5"/>
+<text x="248" y="39" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Customer</text>
+<text x="248" y="55" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">actor</text>
+</g>
+<g class="calm-node" data-node-id="api" data-description="Shop API" style="cursor:pointer">
+<rect x="158" y="162" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
+<text x="248" y="189" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Shop API</text>
+<text x="248" y="205" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
+</g>
+<g class="calm-node" data-node-id="orders-db.server" data-description="orders-db.server" style="cursor:pointer">
+<rect x="58" y="451" width="180" height="70" rx="6" ry="6" fill="#9B59B6" stroke="#333" stroke-width="1.5"/>
+<text x="148" y="478" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">orders-db.server</text>
+<text x="148" y="494" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">database</text>
+</g>
+<g class="calm-node" data-node-id="orders-db.endpoint" data-description="Private endpoint" style="cursor:pointer">
+<rect x="28" y="361" width="180" height="70" rx="6" ry="6" fill="#1ABC9C" stroke="#333" stroke-width="1.5"/>
+<text x="118" y="388" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Private endpoint</text>
+<text x="118" y="404" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">network</text>
+</g>
+<g class="calm-node" data-node-id="billing-db.server" data-description="Holds card references" style="cursor:pointer">
+<rect x="360" y="451" width="180" height="70" rx="6" ry="6" fill="#9B59B6" stroke="#333" stroke-width="1.5"/>
+<text x="450" y="478" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">billing-db.server</text>
+<text x="450" y="494" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">database</text>
+</g>
+<g class="calm-node" data-node-id="billing-db.endpoint" data-description="Private endpoint" style="cursor:pointer">
+<rect x="330" y="361" width="180" height="70" rx="6" ry="6" fill="#1ABC9C" stroke="#333" stroke-width="1.5"/>
+<text x="420" y="388" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Private endpoint</text>
+<text x="420" y="404" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">network</text>
+</g>
+<rect x="58" y="505" width="66" height="13" rx="3" fill="#fff" stroke="#888"/>
+<text class="tenet-badge" data-for="orders-db.server" x="62" y="515" font-family="sans-serif" font-size="9" fill="#222">SEC-TLS-01</text>
+<rect x="360" y="505" width="66" height="13" rx="3" fill="#fff" stroke="#888"/>
+<text class="tenet-badge" data-for="billing-db.server" x="364" y="515" font-family="sans-serif" font-size="9" fill="#222">SEC-TLS-01</text>
+<text x="12" y="589" font-family="sans-serif" font-size="11" fill="#8a6d00">⚠ blocks read from the directory ./blocks: not pinned to a version</text>
+<text x="12" y="605" font-family="sans-serif" font-size="11" fill="#8a6d00">⚠ orders-db.server: SEC-TLS-01 TLS certificate verification must not be disabled [not verified: no source </text>
+<text x="12" y="621" font-family="sans-serif" font-size="11" fill="#8a6d00">files to search] (from block private-postgres)</text>
+<text x="12" y="637" font-family="sans-serif" font-size="11" fill="#8a6d00">⚠ orders-db.server: SEC-TLS-01 TLS 1.2 or higher must be enforced [not verified: no --tfshow plan JSON given] </text>
+<text x="12" y="653" font-family="sans-serif" font-size="11" fill="#8a6d00">(from block private-postgres)</text>
+<text x="12" y="669" font-family="sans-serif" font-size="11" fill="#8a6d00">⚠ billing-db.server: SEC-TLS-01 TLS certificate verification must not be disabled [not verified: no source </text>
+<text x="12" y="685" font-family="sans-serif" font-size="11" fill="#8a6d00">files to search] (from block private-postgres)</text>
+<text x="12" y="701" font-family="sans-serif" font-size="11" fill="#8a6d00">⚠ billing-db.server: SEC-TLS-01 TLS 1.2 or higher must be enforced [not verified: no --tfshow plan JSON given] </text>
+<text x="12" y="717" font-family="sans-serif" font-size="11" fill="#8a6d00">(from block private-postgres)</text>
+<text x="12" y="733" font-family="sans-serif" font-size="11" fill="#1E7B34" class="tenet-pass">✔ All design checks pass</text>
+</svg>

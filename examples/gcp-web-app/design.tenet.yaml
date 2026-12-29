@@ -1,0 +1,42 @@
+# The approved design of the Terraform in this folder. See README.md.
+title: Shop on Google Cloud
+description: A web frontend, its API, a private database and file storage, a worker and a notifier
+# Only the parts that an actor connects to may be reachable from the internet.
+controls: [SEC-EXPOSE-01, SEC-PORT-01]
+nodes:
+  shop: {type: system, name: Shop, contains: [web, api, db, files, worker, notifier]}
+  customer: {type: actor, name: Customer}
+  web:
+    type: webclient
+    name: Web frontend
+    runtime: {terraform-address: google_cloud_run_v2_service.web, ingress: INGRESS_TRAFFIC_ALL}
+  api:
+    type: service
+    name: API backend
+    runtime: {terraform-address: google_cloud_run_v2_service.api, ingress: INGRESS_TRAFFIC_INTERNAL_ONLY}
+  db:
+    type: database
+    name: Shop database
+    controls: [SEC-DATA-01]
+    runtime: {terraform-address: google_sql_database_instance.db}
+  files:
+    type: database
+    name: Uploaded files
+    controls: [SEC-DATA-01]
+    runtime: {terraform-address: [google_storage_bucket.files, google_storage_bucket.source], public_access_prevention: enforced}
+  worker:
+    type: service
+    name: Upload processor
+    runtime: {terraform-address: google_cloudfunctions2_function.worker}
+  notifier:
+    type: service
+    name: Notification sender
+    runtime: {terraform-address: google_cloud_run_v2_service.notifier}
+connects:
+  - customer -> web: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - web -> api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - api -> db: {protocol: JDBC, controls: [SEC-TLS-01]}
+  - api -> files: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - worker -> files: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - api -> worker: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - api -> notifier: {protocol: HTTPS, controls: [SEC-TLS-01]}

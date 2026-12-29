@@ -1,0 +1,12 @@
+upstream/
+node_modules/
+__pycache__/
+*.pyc
+.codegraph/
+*.vsix
+editors/zed/target/
+*.preview.svg
+
+# Working notes, kept out of the repository.
+docs/STATUS.md
+docs/ROADMAP.md

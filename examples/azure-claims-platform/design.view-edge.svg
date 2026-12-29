@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1624" height="919" viewBox="0 0 1624 919">
+<rect width="100%" height="100%" fill="#fff"/>
+<style>
+.calm-node { transition: opacity 0.15s; }
+.calm-node:hover { opacity: 0.85; }
+</style>
+<defs>
+<marker id="calm-arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse">
+  <path d="M 0 0 L 10 5 L 0 10 z" fill="#555"/>
+</marker>
+<marker id="calm-arrow-dashed" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse">
+  <path d="M 0 0 L 10 5 L 0 10 z" fill="#888"/>
+</marker>
+</defs>
+<g class="calm-container" data-container-id="edge" data-node-id="edge" data-description="Edge" data-bounds="386,257,412,150">
+  <rect x="386" y="257" width="412" height="150" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="398" y="277" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Edge</text>
+  <text x="398" y="291" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="channels" data-node-id="channels" data-description="Channels" data-bounds="837,37,412,130">
+  <rect x="837" y="37" width="412" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="849" y="57" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Channels</text>
+  <text x="849" y="71" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="claims" data-node-id="claims" data-description="Claims" data-bounds="828,497,212,130">
+  <rect x="828" y="497" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="840" y="517" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Claims</text>
+  <text x="840" y="531" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="policies" data-node-id="policies" data-description="Policies" data-bounds="284,497,212,130">
+  <rect x="284" y="497" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="296" y="517" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Policies</text>
+  <text x="296" y="531" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="documents" data-node-id="documents" data-description="Documents" data-bounds="1372,497,212,130">
+  <rect x="1372" y="497" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="1384" y="517" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Documents</text>
+  <text x="1384" y="531" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="payments" data-node-id="payments" data-description="Payments" data-bounds="556,497,212,130">
+  <rect x="556" y="497" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="568" y="517" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Payments</text>
+  <text x="568" y="531" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="fraud" data-node-id="fraud" data-description="Fraud" data-bounds="1100,497,212,130">
+  <rect x="1100" y="497" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="1112" y="517" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Fraud</text>
+  <text x="1112" y="531" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="platform" data-node-id="platform" data-description="Platform" data-bounds="12,497,212,130">
+  <rect x="12" y="497" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="24" y="517" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Platform</text>
+  <text x="24" y="531" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<polyline points="1399,167 1399,212 732,212 732,311 537,311 537,321" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="447,167 447,321" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="687,167 687,182 492,182 492,321" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="447,391 447,422 347,422 347,22 943,22 943,81" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="492,391 492,432 337,432 337,12 1143,12 1143,81" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="537,391 537,442 118,442 118,541" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="943,151 943,192 662,192 662,321" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="1143,151 1143,202 722,202 722,321" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="692,391 692,442 934,442 934,541" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="632,391 632,452 390,452 390,541" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="752,391 752,422 1478,422 1478,541" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="662,391 662,541" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="722,391 722,432 1206,432 1206,541" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<g class="calm-node" data-node-id="customer" data-description="Customer" style="cursor:pointer">
+<rect x="1309" y="97" width="180" height="70" rx="6" ry="6" fill="#4A90D9" stroke="#333" stroke-width="1.5"/>
+<text x="1399" y="124" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Customer</text>
+<text x="1399" y="140" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">actor</text>
+</g>
+<g class="calm-node" data-node-id="claims-handler" data-description="Claims handler" style="cursor:pointer">
+<rect x="357" y="97" width="180" height="70" rx="6" ry="6" fill="#4A90D9" stroke="#333" stroke-width="1.5"/>
+<text x="447" y="124" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Claims handler</text>
+<text x="447" y="140" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">actor</text>
+</g>
+<g class="calm-node" data-node-id="fraud-analyst" data-description="Fraud analyst" style="cursor:pointer">
+<rect x="597" y="97" width="180" height="70" rx="6" ry="6" fill="#4A90D9" stroke="#333" stroke-width="1.5"/>
+<text x="687" y="124" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Fraud analyst</text>
+<text x="687" y="140" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">actor</text>
+</g>
+<g class="calm-node" data-node-id="gateway" data-description="Application Gateway" style="cursor:pointer">
+<rect x="402" y="321" width="180" height="70" rx="6" ry="6" fill="#1ABC9C" stroke="#333" stroke-width="1.5"/>
+<text x="492" y="348" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Application Gateway</text>
+<text x="492" y="364" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">network</text>
+</g>
+<g class="calm-node" data-node-id="apim" data-description="API Management" style="cursor:pointer">
+<rect x="602" y="321" width="180" height="70" rx="6" ry="6" fill="#1ABC9C" stroke="#333" stroke-width="1.5"/>
+<text x="692" y="348" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">API Management</text>
+<text x="692" y="364" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">network</text>
+</g>
+<g class="calm-node" data-node-id="portal" data-description="Customer portal" style="cursor:pointer">
+<rect x="853" y="81" width="180" height="70" rx="6" ry="6" fill="#3498DB" stroke="#333" stroke-width="1.5"/>
+<text x="943" y="108" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Customer portal</text>
+<text x="943" y="124" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">webclient</text>
+</g>
+<g class="calm-node" data-node-id="backoffice" data-description="Back office" style="cursor:pointer">
+<rect x="1053" y="81" width="180" height="70" rx="6" ry="6" fill="#3498DB" stroke="#333" stroke-width="1.5"/>
+<text x="1143" y="108" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Back office</text>
+<text x="1143" y="124" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">webclient</text>
+</g>
+<g class="calm-node" data-node-id="claims-api" data-description="Claims service" style="cursor:pointer">
+<rect x="844" y="541" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
+<text x="934" y="568" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Claims service</text>
+<text x="934" y="584" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
+</g>
+<g class="calm-node" data-node-id="policy-api" data-description="Policy service" style="cursor:pointer">
+<rect x="300" y="541" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
+<text x="390" y="568" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Policy service</text>
+<text x="390" y="584" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
+</g>
+<g class="calm-node" data-node-id="document-api" data-description="Document service" style="cursor:pointer">
+<rect x="1388" y="541" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
+<text x="1478" y="568" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Document service</text>
+<text x="1478" y="584" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
+</g>
+<g class="calm-node" data-node-id="payment-api" data-description="Payment service" style="cursor:pointer">
+<rect x="572" y="541" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
+<text x="662" y="568" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Payment service</text>
+<text x="662" y="584" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
+</g>
+<g class="calm-node" data-node-id="fraud-api" data-description="Fraud service" style="cursor:pointer">
+<rect x="1116" y="541" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
+<text x="1206" y="568" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Fraud service</text>
+<text x="1206" y="584" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
+</g>
+<g class="calm-node" data-node-id="vault" data-description="Key Vault" style="cursor:pointer">
+<rect x="28" y="541" width="180" height="70" rx="6" ry="6" fill="#2ECC71" stroke="#333" stroke-width="1.5"/>
+<text x="118" y="568" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Key Vault</text>
+<text x="118" y="584" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">system</text>
+</g>
+<rect x="844" y="595" width="147.2" height="13" rx="3" fill="#fff" stroke="#888"/>
+<text class="tenet-badge" data-for="claims-api" x="848" y="605" font-family="sans-serif" font-size="9" fill="#222">SEC-AUTHN-01, SEC-LOG-01</text>
+<rect x="300" y="595" width="147.2" height="13" rx="3" fill="#fff" stroke="#888"/>
+<text class="tenet-badge" data-for="policy-api" x="304" y="605" font-family="sans-serif" font-size="9" fill="#222">SEC-AUTHN-01, SEC-LOG-01</text>
+<rect x="1388" y="595" width="147.2" height="13" rx="3" fill="#fff" stroke="#888"/>
+<text class="tenet-badge" data-for="document-api" x="1392" y="605" font-family="sans-serif" font-size="9" fill="#222">SEC-AUTHN-01, SEC-LOG-01</text>
+<rect x="572" y="595" width="147.2" height="13" rx="3" fill="#fff" stroke="#888"/>
+<text class="tenet-badge" data-for="payment-api" x="576" y="605" font-family="sans-serif" font-size="9" fill="#222">SEC-AUTHN-01, SEC-LOG-01</text>
+<rect x="1116" y="595" width="147.2" height="13" rx="3" fill="#fff" stroke="#888"/>
+<text class="tenet-badge" data-for="fraud-api" x="1120" y="605" font-family="sans-serif" font-size="9" fill="#222">SEC-AUTHN-01, SEC-LOG-01</text>
+<text x="12" y="679" font-family="sans-serif" font-size="11" fill="#222">customer → gateway: SEC-TLS-01</text>
+<text x="12" y="695" font-family="sans-serif" font-size="11" fill="#222">claims-handler → gateway: SEC-TLS-01</text>
+<text x="12" y="711" font-family="sans-serif" font-size="11" fill="#222">fraud-analyst → gateway: SEC-TLS-01</text>
+<text x="12" y="727" font-family="sans-serif" font-size="11" fill="#222">gateway → portal: SEC-TLS-01</text>
+<text x="12" y="743" font-family="sans-serif" font-size="11" fill="#222">gateway → backoffice: SEC-TLS-01</text>
+<text x="12" y="759" font-family="sans-serif" font-size="11" fill="#222">gateway → vault: SEC-TLS-01</text>
+<text x="12" y="775" font-family="sans-serif" font-size="11" fill="#222">portal → apim: SEC-TLS-01</text>
+<text x="12" y="791" font-family="sans-serif" font-size="11" fill="#222">backoffice → apim: SEC-TLS-01</text>
+<text x="12" y="807" font-family="sans-serif" font-size="11" fill="#222">apim → claims-api: SEC-TLS-01</text>
+<text x="12" y="823" font-family="sans-serif" font-size="11" fill="#222">apim → policy-api: SEC-TLS-01</text>
+<text x="12" y="839" font-family="sans-serif" font-size="11" fill="#222">apim → document-api: SEC-TLS-01</text>
+<text x="12" y="855" font-family="sans-serif" font-size="11" fill="#222">apim → payment-api: SEC-TLS-01</text>
+<text x="12" y="871" font-family="sans-serif" font-size="11" fill="#222">apim → fraud-api: SEC-TLS-01</text>
+<text x="12" y="887" font-family="sans-serif" font-size="11" fill="#8a6d00">⚠ standards read from the directory ./standards: not pinned to a version</text>
+<text x="12" y="903" font-family="sans-serif" font-size="11" fill="#1E7B34" class="tenet-pass">✔ All design checks pass</text>
+<!--tenet-view design view%2Dedge-->
+</svg>

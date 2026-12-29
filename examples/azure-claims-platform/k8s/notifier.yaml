@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: notifier
+  namespace: claims-platform
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifier
+  namespace: claims-platform
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: notifier}
+  template:
+    metadata:
+      labels: {app: notifier, azure.workload.identity/use: "true"}
+    spec:
+      serviceAccountName: notifier
+      containers:
+        - name: notifier
+          image: claimsregistry.azurecr.io/notifier:1.4.2

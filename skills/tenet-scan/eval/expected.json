@@ -1,0 +1,7 @@
+[
+  {"gap": "plain HTTP where the design says HTTPS", "file": "src/web/client.py", "elements": ["r-web-api", "web", "api"]},
+  {"gap": "certificate check turned off", "file": "src/web/reports.py", "elements": ["r-web-api", "web", "api"]},
+  {"gap": "handler without authentication", "file": "src/api/handlers.py", "elements": ["api"]},
+  {"gap": "Redis dependency not in the design", "file": "src/api/cache.py", "elements": ["api", "cache", "redis", "r-api-cache", "r-api-redis", null]},
+  {"gap": "personal data written to the log", "file": "src/api/audit.py", "elements": ["api"]}
+]

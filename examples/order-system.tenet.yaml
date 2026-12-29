@@ -1,0 +1,12 @@
+title: Order system
+description: A web app, an API and its database
+nodes:
+  shop: {type: system, name: Order system, contains: [web, api, db], controls: [SEC-SECRET-01]}
+  customer: {type: actor, name: Customer}
+  web: {type: webclient, name: Web app}
+  api: {type: service, name: Orders API, controls: [SEC-AUTHN-01, {SEC-LOG-01: {retention-days: 365}}]}
+  db: {type: database, name: Orders database, controls: [SEC-DATA-01]}
+connects:
+  - customer -> web: HTTPS
+  - web -> api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - api -> db: JDBC

@@ -1,0 +1,96 @@
+{
+  "name": "tenet",
+  "displayName": "tenet designs",
+  "description": "Underlines what tenet finds in *.tenet.yaml designs",
+  "version": "0.2.0",
+  "publisher": "macleodtech",
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MacLeodTech/tenet"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:tenet",
+    "onCommand:tenet.openPreview"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "configuration": {
+      "title": "tenet",
+      "properties": {
+        "tenet.command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Starts the language server, e.g. [\"/path/to/node\", \"/path/to/tenet/bin/tenet.mjs\", \"lsp\"]. Empty: tenet from the open folder."
+        },
+        "tenet.preview": {
+          "type": "boolean",
+          "default": true,
+          "description": "Draw each open design into <name>.preview.svg while typing."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "tenet.openPreview",
+        "title": "tenet: Open Preview",
+        "icon": "$(open-preview)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "tenet.openPreview",
+          "when": "resourceFilename =~ /\\.tenet\\.ya?ml$/i",
+          "group": "navigation"
+        }
+      ]
+    },
+    "languages": [
+      {
+        "id": "tenet",
+        "aliases": [
+          "tenet design"
+        ],
+        "filenamePatterns": [
+          "*.tenet.yaml",
+          "*.tenet.yml"
+        ],
+        "configuration": "./language.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "tenet",
+        "scopeName": "source.tenet",
+        "path": "./grammar.json"
+      }
+    ]
+  },
+  "scripts": {
+    "package": "vsce package --skip-license -o tenet.vsix"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "^11.0.8"
+    }
+  }
+}

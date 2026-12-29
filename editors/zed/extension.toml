@@ -1,0 +1,11 @@
+id = "tenet"
+name = "tenet designs"
+description = "Underlines what tenet finds in *.tenet.yaml designs"
+version = "0.1.0"
+schema_version = 1
+authors = ["MacLeodTech"]
+repository = "https://github.com/MacLeodTech/tenet"
+
+[language_servers.tenet]
+name = "tenet"
+languages = ["YAML"]

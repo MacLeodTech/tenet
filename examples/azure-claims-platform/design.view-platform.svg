@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1352" height="664" viewBox="0 0 1352 664">
+<rect width="100%" height="100%" fill="#fff"/>
+<style>
+.calm-node { transition: opacity 0.15s; }
+.calm-node:hover { opacity: 0.85; }
+</style>
+<defs>
+<marker id="calm-arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse">
+  <path d="M 0 0 L 10 5 L 0 10 z" fill="#555"/>
+</marker>
+<marker id="calm-arrow-dashed" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse">
+  <path d="M 0 0 L 10 5 L 0 10 z" fill="#888"/>
+</marker>
+</defs>
+<g class="calm-container" data-container-id="edge" data-node-id="edge" data-description="Edge" data-bounds="12,12,212,130">
+  <rect x="12" y="12" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="24" y="32" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Edge</text>
+  <text x="24" y="46" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="claims" data-node-id="claims" data-description="Claims" data-bounds="828,12,212,130">
+  <rect x="828" y="12" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="840" y="32" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Claims</text>
+  <text x="840" y="46" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="payments" data-node-id="payments" data-description="Payments" data-bounds="284,12,212,130">
+  <rect x="284" y="12" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="296" y="32" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Payments</text>
+  <text x="296" y="46" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="fraud" data-node-id="fraud" data-description="Fraud" data-bounds="1100,12,212,130">
+  <rect x="1100" y="12" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="1112" y="32" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Fraud</text>
+  <text x="1112" y="46" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="notifications" data-node-id="notifications" data-description="Notifications" data-bounds="556,12,212,130">
+  <rect x="556" y="12" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="568" y="32" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Notifications</text>
+  <text x="568" y="46" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<g class="calm-container" data-container-id="platform" data-node-id="platform" data-description="Platform" data-bounds="284,232,612,220">
+  <rect x="284" y="232" width="612" height="220" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
+  <text x="296" y="252" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Platform</text>
+  <text x="296" y="266" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+</g>
+<polyline points="118,126 118,167 420,167 420,276" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="934,126 934,177 572,177 572,276" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="360,126 360,276" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="420,126 420,157 608,157 608,276" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="1206,126 1206,187 644,187 644,276" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="662,126 662,167 536,167 536,276" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<polyline points="790,346 790,366" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
+<g class="calm-node" data-node-id="gateway" data-description="Application Gateway" style="cursor:pointer">
+<rect x="28" y="56" width="180" height="70" rx="6" ry="6" fill="#1ABC9C" stroke="#333" stroke-width="1.5"/>
+<text x="118" y="83" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Application Gateway</text>
+<text x="118" y="99" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">network</text>
+</g>
+<g class="calm-node" data-node-id="claims-api" data-description="Claims service" style="cursor:pointer">
+<rect x="844" y="56" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
+<text x="934" y="83" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Claims service</text>
+<text x="934" y="99" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
+</g>
+<g class="calm-node" data-node-id="payment-api" data-description="Payment service" style="cursor:pointer">
+<rect x="300" y="56" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
+<text x="390" y="83" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Payment service</text>
+<text x="390" y="99" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
+</g>
+<g class="calm-node" data-node-id="fraud-api" data-description="Fraud service" style="cursor:pointer">
+<rect x="1116" y="56" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
+<text x="1206" y="83" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Fraud service</text>
+<text x="1206" y="99" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
+</g>
+<g class="calm-node" data-node-id="notifier" data-description="Notification worker" style="cursor:pointer">
+<rect x="572" y="56" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
+<text x="662" y="83" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Notification worker</text>
+<text x="662" y="99" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
+</g>
+<g class="calm-node" data-node-id="aks" data-description="AKS cluster" style="cursor:pointer">
+<rect x="700" y="276" width="180" height="70" rx="6" ry="6" fill="#2ECC71" stroke="#333" stroke-width="1.5"/>
+<text x="790" y="303" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">AKS cluster</text>
+<text x="790" y="319" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">system</text>
+</g>
+<g class="calm-node" data-node-id="bus" data-description="Service Bus" style="cursor:pointer">
+<rect x="500" y="276" width="180" height="70" rx="6" ry="6" fill="#1ABC9C" stroke="#333" stroke-width="1.5"/>
+<text x="590" y="303" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Service Bus</text>
+<text x="590" y="319" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">network</text>
+</g>
+<g class="calm-node" data-node-id="vault" data-description="Key Vault" style="cursor:pointer">
+<rect x="300" y="276" width="180" height="70" rx="6" ry="6" fill="#2ECC71" stroke="#333" stroke-width="1.5"/>
+<text x="390" y="303" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Key Vault</text>
+<text x="390" y="319" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">system</text>
+</g>
+<g class="calm-node" data-node-id="logs" data-description="Log Analytics" style="cursor:pointer">
+<rect x="700" y="366" width="180" height="70" rx="6" ry="6" fill="#2ECC71" stroke="#333" stroke-width="1.5"/>
+<text x="790" y="393" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Log Analytics</text>
+<text x="790" y="409" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">system</text>
+</g>
+<rect x="844" y="110" width="147.2" height="13" rx="3" fill="#fff" stroke="#888"/>
+<text class="tenet-badge" data-for="claims-api" x="848" y="120" font-family="sans-serif" font-size="9" fill="#222">SEC-AUTHN-01, SEC-LOG-01</text>
+<rect x="300" y="110" width="147.2" height="13" rx="3" fill="#fff" stroke="#888"/>
+<text class="tenet-badge" data-for="payment-api" x="304" y="120" font-family="sans-serif" font-size="9" fill="#222">SEC-AUTHN-01, SEC-LOG-01</text>
+<rect x="1116" y="110" width="147.2" height="13" rx="3" fill="#fff" stroke="#888"/>
+<text class="tenet-badge" data-for="fraud-api" x="1120" y="120" font-family="sans-serif" font-size="9" fill="#222">SEC-AUTHN-01, SEC-LOG-01</text>
+<rect x="572" y="110" width="147.2" height="13" rx="3" fill="#fff" stroke="#888"/>
+<text class="tenet-badge" data-for="notifier" x="576" y="120" font-family="sans-serif" font-size="9" fill="#222">SEC-AUTHN-01, SEC-LOG-01</text>
+<text x="12" y="504" font-family="sans-serif" font-size="11" fill="#222">gateway → vault: SEC-TLS-01</text>
+<text x="12" y="520" font-family="sans-serif" font-size="11" fill="#222">claims-api → bus: SEC-TLS-01</text>
+<text x="12" y="536" font-family="sans-serif" font-size="11" fill="#222">payment-api → vault: SEC-TLS-01</text>
+<text x="12" y="552" font-family="sans-serif" font-size="11" fill="#222">payment-api → bus: SEC-TLS-01</text>
+<text x="12" y="568" font-family="sans-serif" font-size="11" fill="#222">fraud-api → bus: SEC-TLS-01</text>
+<text x="12" y="584" font-family="sans-serif" font-size="11" fill="#222">notifier → bus: SEC-TLS-01</text>
+<text x="12" y="600" font-family="sans-serif" font-size="11" fill="#222">aks → logs: SEC-TLS-01</text>
+<text x="12" y="616" font-family="sans-serif" font-size="11" fill="#8a6d00">⚠ standards read from the directory ./standards: not pinned to a version</text>
+<text x="12" y="632" font-family="sans-serif" font-size="11" fill="#8a6d00">⚠ notifier: SEC-AUTHN-01 waiver by security team until 2099-01-01 covers no error</text>
+<text x="12" y="648" font-family="sans-serif" font-size="11" fill="#1E7B34" class="tenet-pass">✔ All design checks pass</text>
+<!--tenet-view design view%2Dplatform-->
+</svg>

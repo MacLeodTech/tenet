@@ -1,0 +1,45 @@
+# Copy to .github/workflows/tenet.yml (GitHub) or .forgejo/workflows/tenet.yml (Forgejo).
+# Change DESIGN (and COMPOSE or TFSHOW to also compare with the deployment), and TENET_REF to the tag or commit of the tenet repository that your organisation approves.
+# Make the job a required status check on your main branch.
+# actions/setup-python has no build for Debian: on a Forgejo runner use an Ubuntu or RHEL image.
+name: design
+on: [pull_request]
+env:
+  DESIGN: architecture/design.tenet.yaml
+  TENET_REF: CHANGE-ME
+  COMPOSE: ''   # a Compose file to compare the design with, e.g. compose.yaml
+  # A `tofu show -json` or `terraform show -json` file, made by a step of yours before the compare step.
+  # It holds passwords in clear text: make it in the job, and do not commit or upload it.
+  TFSHOW: ''
+  STRICT: ''   # set to 1 to also fail when a check is not verified
+jobs:
+  check:
+    runs-on: ubuntu-latest        # or: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: MacLeodTech/tenet
+          ref: ${{ env.TENET_REF }}
+          path: .tenet
+      # Out of the workspace, or the checks of your code would also read tenet's own files.
+      - run: mv .tenet "$RUNNER_TEMP/tenet"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with: { node-version: 26, check-latest: true }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: { python-version: '3.x' }
+      - run: pip install pyyaml
+      - run: npm ci --omit=dev --prefix "$RUNNER_TEMP/tenet/tenet"
+        id: install
+      - if: env.STRICT == '1'
+        run: echo "STRICT_FLAG=--strict" >> "$GITHUB_ENV"
+      # A private standards repository also needs read access here: see docs/16-standards-repository.md.
+      # --locked fails if standards from Git have no committed pin in tenet.lock.
+      - run: node "$RUNNER_TEMP/tenet/tenet/bin/tenet.mjs" check "$DESIGN" --repo . ${COMPOSE:+--compose "$COMPOSE"} ${TFSHOW:+--tfshow "$TFSHOW"} $STRICT_FLAG --locked --format markdown | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash   # pipefail: the report is kept and a failure still fails the job
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && env.COMPOSE != '' }}
+        run: node "$RUNNER_TEMP/tenet/tenet/bin/tenet.mjs" compare "$DESIGN" --repo . --compose "$COMPOSE" $STRICT_FLAG --locked --format markdown | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && env.TFSHOW != '' }}
+        run: node "$RUNNER_TEMP/tenet/tenet/bin/tenet.mjs" compare "$DESIGN" --repo . --tfshow "$TFSHOW" $STRICT_FLAG --locked --format markdown | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

@@ -1,0 +1,14 @@
+title: Orders
+description: A web front end, an orders API and its database
+nodes:
+  shop: {type: system, name: Orders system, contains: [web, api, db]}
+  web: {type: webclient, name: Web front end}
+  api:
+    type: service
+    name: Orders API
+    description: Creates and deletes orders. Every handler needs a signed-in user. Personal data (email, address) is never written to logs.
+    controls: [SEC-AUTHN-01]
+  db: {type: database, name: Orders database}
+connects:
+  - web -> api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - api -> db: JDBC

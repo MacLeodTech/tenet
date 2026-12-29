@@ -1,0 +1,8 @@
+# What the security team requires of every part of this kind. A project cannot drop these by editing a part.
+library: ../../../controls
+sets:
+  claims-data:
+    - {control: SEC-TLS-01, on: {relationship: connects}}
+    - {control: SEC-DATA-01, on: {node-type: database}}
+    - {control: SEC-AUTHN-01, on: {node-type: service}}
+    - {control: SEC-LOG-01, on: {node-type: service}}

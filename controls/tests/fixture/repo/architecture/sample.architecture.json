@@ -1,0 +1,1290 @@
+{
+  "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+  "$id": "https://example.invalid/sample.architecture.json",
+  "title": "Sample: orders platform",
+  "description": "Uses every control in the library",
+  "nodes": [
+    {
+      "unique-id": "user",
+      "node-type": "actor",
+      "name": "Customer",
+      "description": "Browser user"
+    },
+    {
+      "unique-id": "waf",
+      "node-type": "net:waf",
+      "name": "WAF",
+      "description": "Edge web application firewall"
+    },
+    {
+      "unique-id": "web",
+      "node-type": "webclient",
+      "name": "Web UI",
+      "description": "Front end",
+      "controls": {
+        "layering": {
+          "description": "UI must not reach the data layer",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.invalid/security/sec-layer-01.requirement.json",
+              "config": {
+                "control-id": "SEC-LAYER-01",
+                "name": "Layer boundary",
+                "description": "UI code never touches the database layer",
+                "from-layer": "ui",
+                "must-not-depend-on": "db",
+                "enforcement": [
+                  {
+                    "check": "forbid-pattern",
+                    "paths": [
+                      "src/ui/**/*.py"
+                    ],
+                    "regex": "^\\s*(from|import)\\s+(src\\.)?db\\b",
+                    "message": "UI must not import the db layer"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "api",
+      "node-type": "service",
+      "name": "Orders API",
+      "description": "Business API",
+      "controls": {
+        "authn": {
+          "description": "Callers must authenticate",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.invalid/security/sec-authn-01.requirement.json",
+              "config": {
+                "control-id": "SEC-AUTHN-01",
+                "name": "Authentication required",
+                "description": "Every handler is wrapped",
+                "method": "oidc",
+                "enforcement": [
+                  {
+                    "check": "require-pattern",
+                    "paths": [
+                      "src/api/**/*.py"
+                    ],
+                    "regex": "@require_auth",
+                    "message": "API handlers must use @require_auth"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "audit": {
+          "description": "Audit trail",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.invalid/security/sec-log-01.requirement.json",
+              "config": {
+                "control-id": "SEC-LOG-01",
+                "name": "Audit logging",
+                "description": "Security events are logged",
+                "audit-events": [
+                  "login",
+                  "order-create",
+                  "order-delete"
+                ],
+                "retention-days": 90,
+                "log-destination": "siem",
+                "enforcement": [
+                  {
+                    "check": "require-pattern",
+                    "paths": [
+                      "src/api/**/*.py"
+                    ],
+                    "regex": "audit_log\\(",
+                    "message": "API must call audit_log() for security events"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "db",
+      "node-type": "database",
+      "name": "Orders DB",
+      "description": "PostgreSQL",
+      "controls": {
+        "data": {
+          "description": "Data store is private",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.invalid/security/sec-data-01.requirement.json",
+              "config": {
+                "control-id": "SEC-DATA-01",
+                "name": "No publicly reachable data store",
+                "description": "Private access only",
+                "public-network-access": false,
+                "encryption-at-rest": true,
+                "enforcement": [
+                  {
+                    "check": "tf-settings",
+                    "resources": [
+                      {
+                        "resource-type": "azurerm_postgresql_flexible_server",
+                        "attribute": "public_network_access_enabled",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "azurerm_mysql_flexible_server",
+                        "attribute": "public_network_access",
+                        "equals": "Disabled"
+                      },
+                      {
+                        "resource-type": "azurerm_mssql_server",
+                        "attribute": "public_network_access_enabled",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "azurerm_mssql_managed_instance",
+                        "attribute": "public_data_endpoint_enabled",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "azurerm_cosmosdb_account",
+                        "attribute": "public_network_access_enabled",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "azurerm_cosmosdb_postgresql_cluster",
+                        "attribute": "coordinator_public_ip_access_enabled",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "azurerm_cosmosdb_postgresql_cluster",
+                        "attribute": "node_public_ip_access_enabled",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "azurerm_mongo_cluster",
+                        "attribute": "public_network_access",
+                        "equals": "Disabled"
+                      },
+                      {
+                        "resource-type": "azurerm_redis_cache",
+                        "attribute": "public_network_access_enabled",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "azurerm_managed_redis",
+                        "attribute": "public_network_access",
+                        "equals": "Disabled"
+                      },
+                      {
+                        "resource-type": "azurerm_storage_account",
+                        "attribute": "public_network_access_enabled",
+                        "equals": false,
+                        "one-of": true
+                      },
+                      {
+                        "resource-type": "azurerm_storage_account",
+                        "attribute": "public_network_access",
+                        "equals": "Disabled",
+                        "one-of": true
+                      },
+                      {
+                        "resource-type": "azurerm_search_service",
+                        "attribute": "public_network_access_enabled",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "azurerm_kusto_cluster",
+                        "attribute": "public_network_access_enabled",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "azurerm_synapse_workspace",
+                        "attribute": "public_network_access_enabled",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "google_sql_database_instance",
+                        "attribute": "settings.ip_configuration.ipv4_enabled",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "google_alloydb_instance",
+                        "attribute": "network_config.enable_public_ip",
+                        "equals": false,
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "google_alloydb_instance",
+                        "attribute": "network_config.enable_outbound_public_ip",
+                        "equals": false,
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "google_storage_bucket",
+                        "attribute": "public_access_prevention",
+                        "equals": "enforced"
+                      },
+                      {
+                        "resource-type": "google_redis_instance"
+                      },
+                      {
+                        "resource-type": "google_redis_cluster"
+                      },
+                      {
+                        "resource-type": "google_memcache_instance"
+                      },
+                      {
+                        "resource-type": "google_memorystore_instance"
+                      },
+                      {
+                        "resource-type": "aws_db_instance",
+                        "attribute": "publicly_accessible",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "aws_rds_cluster_instance",
+                        "attribute": "publicly_accessible",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "aws_redshift_cluster",
+                        "attribute": "publicly_accessible",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "aws_redshiftserverless_workgroup",
+                        "attribute": "publicly_accessible",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "aws_neptune_cluster_instance",
+                        "attribute": "publicly_accessible",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "aws_opensearch_domain",
+                        "attribute": "vpc_options",
+                        "present": true
+                      },
+                      {
+                        "resource-type": "aws_lightsail_database",
+                        "attribute": "publicly_accessible",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "aws_timestreaminfluxdb_db_instance",
+                        "attribute": "publicly_accessible",
+                        "equals": false
+                      },
+                      {
+                        "resource-type": "aws_s3_bucket_public_access_block",
+                        "attribute": "block_public_acls",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "aws_s3_bucket_public_access_block",
+                        "attribute": "block_public_policy",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "aws_s3_bucket_public_access_block",
+                        "attribute": "ignore_public_acls",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "aws_s3_bucket_public_access_block",
+                        "attribute": "restrict_public_buckets",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "aws_docdb_cluster_instance"
+                      },
+                      {
+                        "resource-type": "aws_elasticache_cluster"
+                      },
+                      {
+                        "resource-type": "aws_elasticache_replication_group"
+                      },
+                      {
+                        "resource-type": "aws_memorydb_cluster"
+                      }
+                    ],
+                    "message": "Database must not allow public network access"
+                  },
+                  {
+                    "check": "tf-encrypted",
+                    "resources": [
+                      {
+                        "resource-type": "azurerm_postgresql_flexible_server"
+                      },
+                      {
+                        "resource-type": "azurerm_mysql_flexible_server"
+                      },
+                      {
+                        "resource-type": "azurerm_cosmosdb_account"
+                      },
+                      {
+                        "resource-type": "azurerm_cosmosdb_postgresql_cluster"
+                      },
+                      {
+                        "resource-type": "azurerm_mongo_cluster"
+                      },
+                      {
+                        "resource-type": "azurerm_storage_account"
+                      },
+                      {
+                        "resource-type": "azurerm_mssql_database",
+                        "attribute": "transparent_data_encryption_enabled",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "google_sql_database_instance"
+                      },
+                      {
+                        "resource-type": "google_alloydb_instance"
+                      },
+                      {
+                        "resource-type": "google_storage_bucket"
+                      },
+                      {
+                        "resource-type": "google_spanner_database"
+                      },
+                      {
+                        "resource-type": "google_bigquery_dataset"
+                      },
+                      {
+                        "resource-type": "google_bigtable_instance"
+                      },
+                      {
+                        "resource-type": "google_firestore_database"
+                      },
+                      {
+                        "resource-type": "google_redis_instance"
+                      },
+                      {
+                        "resource-type": "google_redis_cluster"
+                      },
+                      {
+                        "resource-type": "google_memcache_instance"
+                      },
+                      {
+                        "resource-type": "google_memorystore_instance"
+                      },
+                      {
+                        "resource-type": "aws_db_instance",
+                        "attribute": "storage_encrypted",
+                        "equals": true,
+                        "inherits": "replicate_source_db"
+                      },
+                      {
+                        "resource-type": "aws_rds_cluster",
+                        "attribute": "storage_encrypted",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "aws_docdb_cluster",
+                        "attribute": "storage_encrypted",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "aws_neptune_cluster",
+                        "attribute": "storage_encrypted",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "aws_redshift_cluster",
+                        "attribute": "encrypted",
+                        "in": [
+                          "true",
+                          true
+                        ]
+                      },
+                      {
+                        "resource-type": "aws_opensearch_domain",
+                        "attribute": "encrypt_at_rest.enabled",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "aws_elasticache_replication_group",
+                        "attribute": "at_rest_encryption_enabled",
+                        "in": [
+                          "true",
+                          true
+                        ],
+                        "inherits": "global_replication_group_id"
+                      },
+                      {
+                        "resource-type": "aws_s3_bucket"
+                      },
+                      {
+                        "resource-type": "aws_dynamodb_table"
+                      },
+                      {
+                        "resource-type": "aws_memorydb_cluster"
+                      },
+                      {
+                        "resource-type": "azurerm_redis_cache",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "azurerm_managed_redis",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "azurerm_search_service",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "azurerm_mssql_managed_instance",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "azurerm_kusto_cluster",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "azurerm_synapse_workspace",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_elasticache_cluster",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_lightsail_database",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_timestreaminfluxdb_db_instance",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_redshiftserverless_workgroup",
+                        "unverifiable": true
+                      }
+                    ],
+                    "message": "Data must be encrypted at rest"
+                  },
+                  {
+                    "check": "compose-not-published",
+                    "message": "Database must not allow public network access"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "orders-system",
+      "node-type": "system",
+      "name": "Orders platform",
+      "description": "The whole system",
+      "controls": {
+        "secrets": {
+          "description": "No secrets in source",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.invalid/security/sec-secret-01.requirement.json",
+              "config": {
+                "control-id": "SEC-SECRET-01",
+                "name": "No secrets in source",
+                "description": "Nothing sensitive is committed",
+                "enforcement": [
+                  {
+                    "check": "forbid-pattern",
+                    "paths": [
+                      "**/*"
+                    ],
+                    "exclude": [
+                      ".git/**",
+                      "architecture/**",
+                      "governance/**"
+                    ],
+                    "regex": "-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}",
+                    "message": "Private key or cloud access key committed"
+                  },
+                  {
+                    "check": "forbid-file",
+                    "paths": [
+                      "**/.env",
+                      "**/*.pem"
+                    ],
+                    "message": "Secret-bearing file committed"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "supply-chain": {
+          "description": "Images are pinned",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.invalid/security/sec-pin-01.requirement.json",
+              "config": {
+                "control-id": "SEC-PIN-01",
+                "name": "Pinned artifacts",
+                "description": "Images carry a tag or digest",
+                "require-digest": false,
+                "enforcement": [
+                  {
+                    "check": "compose-images-pinned",
+                    "message": "Image must have a version tag (not latest) or a digest"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "network": {
+          "description": "Internet traffic is inspected",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.invalid/security/sec-net-01.requirement.json",
+              "config": {
+                "control-id": "SEC-NET-01",
+                "name": "Mandatory inspection points",
+                "description": "Every path crosses the WAF",
+                "inspection-node-types": [
+                  "net:waf"
+                ],
+                "enforcement": [
+                  {
+                    "check": "paths-must-traverse",
+                    "from": "user",
+                    "to": "db",
+                    "must-pass-type": [
+                      "net:waf"
+                    ],
+                    "message": "Every path from the customer to the database must cross the WAF"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "r-user-waf",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "user"
+          },
+          "destination": {
+            "node": "waf"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "r-waf-web",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "waf"
+          },
+          "destination": {
+            "node": "web"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "r-web-api",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "web"
+          },
+          "destination": {
+            "node": "api"
+          }
+        }
+      },
+      "controls": {
+        "transport": {
+          "description": "Encrypted in transit",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.invalid/security/sec-tls-01.requirement.json",
+              "config": {
+                "control-id": "SEC-TLS-01",
+                "name": "Encryption in transit",
+                "description": "TLS 1.2 or higher, verification never disabled",
+                "minimum-tls-version": "1.2",
+                "mutual-tls": false,
+                "enforcement": [
+                  {
+                    "check": "forbid-pattern",
+                    "paths": [
+                      "src/**/*.py",
+                      "src/**/*.go",
+                      "src/**/*.js",
+                      "src/**/*.mjs",
+                      "src/**/*.cjs",
+                      "src/**/*.jsx",
+                      "src/**/*.ts",
+                      "src/**/*.tsx",
+                      "src/**/*.java",
+                      "src/**/*.kt",
+                      "src/**/*.cs",
+                      "src/**/*.rb",
+                      "src/**/*.php",
+                      "src/**/*.rs",
+                      "src/**/*.mts",
+                      "src/**/*.cts",
+                      "src/**/*.vue",
+                      "src/**/*.svelte",
+                      "src/**/*.kts",
+                      "src/**/*.scala",
+                      "src/**/*.swift",
+                      "src/**/*.yaml",
+                      "src/**/*.yml",
+                      "src/**/*.json",
+                      "src/**/*.toml",
+                      "src/**/*.properties",
+                      "src/**/*.conf",
+                      "src/**/*.ini",
+                      "src/**/*.xml",
+                      "compose*.y*ml",
+                      "docker-compose*.y*ml"
+                    ],
+                    "code-extensions": [".py", ".go", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".java", ".kt", ".cs", ".rb", ".php", ".rs", ".mts", ".cts", ".vue", ".svelte", ".kts", ".scala", ".swift"],
+                    "regex": "(?i)(?<![a-z0-9_])(ssl_?|tls_?)?verify(_ssl|_certs?)?[\\\"'\\]]*\\s*[:=]\\s*[\\\"']?false\\b|insecure_?skip_?(tls_?)?verify[\\\"'\\]]*\\s*[:=]\\s*[\\\"']?true\\b|rejectUnauthorized[\\\"'\\]]*\\s*[:=]\\s*[\\\"']?false\\b|NODE_TLS_REJECT_UNAUTHORIZED[\\\"'\\]]*\\s*[:=]\\s*[\\\"']?0|ssl[ _-]?mode[\\\"'\\]]*\\s*[:=]\\s*[\\\"']?disable|useSSL[\\\"'\\]]*\\s*[:=]\\s*[\\\"']?false\\b|Trust ?Server ?Certificate[\\\"'\\]]*\\s*[:=]\\s*[\\\"']?(true|yes)\\b|_create_unverified_context",
+                    "message": "TLS certificate verification must not be disabled"
+                  },
+                  {
+                    "check": "tf-tls",
+                    "resources": [
+                      {
+                        "resource-type": "azurerm_postgresql_flexible_server"
+                      },
+                      {
+                        "resource-type": "azurerm_mysql_flexible_server"
+                      },
+                      {
+                        "resource-type": "azurerm_cosmosdb_postgresql_cluster"
+                      },
+                      {
+                        "resource-type": "azurerm_mongo_cluster"
+                      },
+                      {
+                        "resource-type": "azurerm_search_service"
+                      },
+                      {
+                        "resource-type": "azurerm_kusto_cluster"
+                      },
+                      {
+                        "resource-type": "google_storage_bucket"
+                      },
+                      {
+                        "resource-type": "google_spanner_database"
+                      },
+                      {
+                        "resource-type": "google_bigquery_dataset"
+                      },
+                      {
+                        "resource-type": "google_bigtable_instance"
+                      },
+                      {
+                        "resource-type": "google_firestore_database"
+                      },
+                      {
+                        "resource-type": "azurerm_mssql_server",
+                        "attribute": "minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_mssql_managed_instance",
+                        "attribute": "minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_cosmosdb_account",
+                        "attribute": "minimal_tls_version",
+                        "in": [
+                          "Tls12",
+                          "Tls13"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_redis_cache",
+                        "attribute": "non_ssl_port_enabled",
+                        "equals": false,
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_redis_cache",
+                        "attribute": "minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ]
+                      },
+                      {
+                        "resource-type": "azurerm_managed_redis",
+                        "attribute": "default_database.client_protocol",
+                        "in": [
+                          "Encrypted"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_storage_account",
+                        "attribute": "https_traffic_only_enabled",
+                        "equals": true,
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_storage_account",
+                        "attribute": "min_tls_version",
+                        "in": [
+                          "TLS1_2",
+                          "TLS1_3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_linux_web_app",
+                        "attribute": "https_only",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "azurerm_linux_web_app",
+                        "attribute": "site_config.minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_windows_web_app",
+                        "attribute": "https_only",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "azurerm_windows_web_app",
+                        "attribute": "site_config.minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_linux_function_app",
+                        "attribute": "https_only",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "azurerm_linux_function_app",
+                        "attribute": "site_config.minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_windows_function_app",
+                        "attribute": "https_only",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "azurerm_windows_function_app",
+                        "attribute": "site_config.minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_function_app_flex_consumption",
+                        "attribute": "https_only",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "azurerm_function_app_flex_consumption",
+                        "attribute": "site_config.minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_container_app",
+                        "attribute": "ingress.allow_insecure_connections",
+                        "equals": false,
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "google_sql_database_instance",
+                        "attribute": "settings.ip_configuration.ssl_mode",
+                        "in": [
+                          "ENCRYPTED_ONLY",
+                          "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"
+                        ]
+                      },
+                      {
+                        "resource-type": "google_alloydb_instance",
+                        "attribute": "client_connection_config.ssl_config.ssl_mode",
+                        "in": [
+                          "ENCRYPTED_ONLY"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "google_redis_instance",
+                        "attribute": "transit_encryption_mode",
+                        "in": [
+                          "SERVER_AUTHENTICATION"
+                        ]
+                      },
+                      {
+                        "resource-type": "google_redis_cluster",
+                        "attribute": "transit_encryption_mode",
+                        "in": [
+                          "TRANSIT_ENCRYPTION_MODE_SERVER_AUTHENTICATION"
+                        ]
+                      },
+                      {
+                        "resource-type": "google_memorystore_instance",
+                        "attribute": "transit_encryption_mode",
+                        "in": [
+                          "SERVER_AUTHENTICATION"
+                        ]
+                      },
+                      {
+                        "resource-type": "aws_elasticache_cluster",
+                        "attribute": "transit_encryption_enabled",
+                        "equals": true,
+                        "inherits": "replication_group_id"
+                      },
+                      {
+                        "resource-type": "aws_elasticache_replication_group",
+                        "attribute": "transit_encryption_enabled",
+                        "in": [
+                          "true",
+                          true
+                        ],
+                        "inherits": "global_replication_group_id"
+                      },
+                      {
+                        "resource-type": "aws_elasticache_replication_group",
+                        "attribute": "transit_encryption_mode",
+                        "in": [
+                          "required"
+                        ],
+                        "absent-ok": true,
+                        "inherits": "global_replication_group_id"
+                      },
+                      {
+                        "resource-type": "aws_memorydb_cluster",
+                        "attribute": "tls_enabled",
+                        "equals": true,
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "aws_opensearch_domain",
+                        "attribute": "domain_endpoint_options.enforce_https",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "aws_opensearch_domain",
+                        "attribute": "domain_endpoint_options.tls_security_policy",
+                        "in": [
+                          "Policy-Min-TLS-1-2-2019-07",
+                          "Policy-Min-TLS-1-2-PFS-2023-10"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_postgresql_flexible_server_configuration",
+                        "attribute": "value",
+                        "in": [
+                          "on",
+                          "ON"
+                        ],
+                        "when": {
+                          "name": "require_secure_transport"
+                        }
+                      },
+                      {
+                        "resource-type": "azurerm_postgresql_flexible_server_configuration",
+                        "attribute": "value",
+                        "in": [
+                          "TLSv1.2",
+                          "TLSv1.3"
+                        ],
+                        "when": {
+                          "name": "ssl_min_protocol_version"
+                        }
+                      },
+                      {
+                        "resource-type": "azurerm_mysql_flexible_server_configuration",
+                        "attribute": "value",
+                        "in": [
+                          "ON",
+                          "on"
+                        ],
+                        "when": {
+                          "name": "require_secure_transport"
+                        }
+                      },
+                      {
+                        "resource-type": "azurerm_mysql_flexible_server_configuration",
+                        "attribute": "value",
+                        "in": [
+                          "TLSv1.2",
+                          "TLSv1.3",
+                          "TLSv1.2,TLSv1.3"
+                        ],
+                        "when": {
+                          "name": "tls_version"
+                        }
+                      },
+                      {
+                        "resource-type": "aws_db_parameter_group",
+                        "attribute": "value",
+                        "in": [
+                          "1"
+                        ],
+                        "when": {
+                          "name": "rds.force_ssl"
+                        },
+                        "each": "parameter"
+                      },
+                      {
+                        "resource-type": "aws_db_parameter_group",
+                        "attribute": "value",
+                        "in": [
+                          "1",
+                          "ON",
+                          "on"
+                        ],
+                        "when": {
+                          "name": "require_secure_transport"
+                        },
+                        "each": "parameter"
+                      },
+                      {
+                        "resource-type": "aws_rds_cluster_parameter_group",
+                        "attribute": "value",
+                        "in": [
+                          "1"
+                        ],
+                        "when": {
+                          "name": "rds.force_ssl"
+                        },
+                        "each": "parameter"
+                      },
+                      {
+                        "resource-type": "aws_rds_cluster_parameter_group",
+                        "attribute": "value",
+                        "in": [
+                          "1",
+                          "ON",
+                          "on"
+                        ],
+                        "when": {
+                          "name": "require_secure_transport"
+                        },
+                        "each": "parameter"
+                      },
+                      {
+                        "resource-type": "aws_docdb_cluster_parameter_group",
+                        "attribute": "value",
+                        "in": [
+                          "tls1.2+",
+                          "tls1.3+",
+                          "fips-140-3"
+                        ],
+                        "when": {
+                          "name": "tls"
+                        },
+                        "each": "parameter"
+                      },
+                      {
+                        "resource-type": "aws_neptune_cluster_parameter_group",
+                        "attribute": "value",
+                        "in": [
+                          "1"
+                        ],
+                        "when": {
+                          "name": "neptune_enforce_ssl"
+                        },
+                        "each": "parameter"
+                      },
+                      {
+                        "resource-type": "aws_redshift_parameter_group",
+                        "attribute": "value",
+                        "in": [
+                          "true"
+                        ],
+                        "when": {
+                          "name": "require_ssl"
+                        },
+                        "each": "parameter"
+                      },
+                      {
+                        "resource-type": "azurerm_synapse_workspace",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "google_memcache_instance",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_db_instance",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_rds_cluster",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_docdb_cluster",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_neptune_cluster",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_redshift_cluster",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_redshiftserverless_workgroup",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_lightsail_database",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_timestreaminfluxdb_db_instance",
+                        "unverifiable": true
+                      },
+                      {
+                        "resource-type": "aws_dynamodb_table",
+                        "unverifiable": true
+                      },
+                      {"resource-type": "aws_s3_bucket", "tls-only-policy": true},
+                      {"resource-type": "aws_msk_cluster", "attribute": "encryption_info.encryption_in_transit.client_broker", "in": ["TLS"], "absent-ok": true},
+                      {
+                        "resource-type": "aws_db_parameter_group",
+                        "attribute": "value",
+                        "in": [
+                          "TLSv1.2",
+                          "TLSv1.3",
+                          "TLSv1.2,TLSv1.3"
+                        ],
+                        "when": {
+                          "name": "tls_version"
+                        },
+                        "each": "parameter"
+                      },
+                      {
+                        "resource-type": "aws_db_parameter_group",
+                        "attribute": "value",
+                        "in": [
+                          "TLSv1.2",
+                          "TLSv1.3"
+                        ],
+                        "when": {
+                          "name": "ssl_min_protocol_version"
+                        },
+                        "each": "parameter"
+                      },
+                      {
+                        "resource-type": "aws_rds_cluster_parameter_group",
+                        "attribute": "value",
+                        "in": [
+                          "TLSv1.2",
+                          "TLSv1.3",
+                          "TLSv1.2,TLSv1.3"
+                        ],
+                        "when": {
+                          "name": "tls_version"
+                        },
+                        "each": "parameter"
+                      },
+                      {
+                        "resource-type": "aws_rds_cluster_parameter_group",
+                        "attribute": "value",
+                        "in": [
+                          "TLSv1.2",
+                          "TLSv1.3"
+                        ],
+                        "when": {
+                          "name": "ssl_min_protocol_version"
+                        },
+                        "each": "parameter"
+                      },
+                      {
+                        "resource-type": "azurerm_linux_web_app_slot",
+                        "attribute": "https_only",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "azurerm_linux_web_app_slot",
+                        "attribute": "site_config.minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_windows_web_app_slot",
+                        "attribute": "https_only",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "azurerm_windows_web_app_slot",
+                        "attribute": "site_config.minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_linux_function_app_slot",
+                        "attribute": "https_only",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "azurerm_linux_function_app_slot",
+                        "attribute": "site_config.minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_windows_function_app_slot",
+                        "attribute": "https_only",
+                        "equals": true
+                      },
+                      {
+                        "resource-type": "azurerm_windows_function_app_slot",
+                        "attribute": "site_config.minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_eventhub_namespace",
+                        "attribute": "minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {
+                        "resource-type": "azurerm_servicebus_namespace",
+                        "attribute": "minimum_tls_version",
+                        "in": [
+                          "1.2",
+                          "1.3"
+                        ],
+                        "absent-ok": true
+                      },
+                      {"resource-type": "aws_lb_listener", "front-door": true},
+                      {"resource-type": "aws_alb_listener", "front-door": true},
+                      {"resource-type": "aws_elb", "front-door": true},
+                      {"resource-type": "aws_api_gateway_domain_name", "front-door": true},
+                      {"resource-type": "aws_cloudfront_distribution", "front-door": true},
+                      {"resource-type": "azurerm_application_gateway", "front-door": true},
+                      {"resource-type": "azurerm_cdn_frontdoor_route", "front-door": true},
+                      {"resource-type": "azurerm_api_management_api", "front-door": true},
+                      {"resource-type": "google_compute_target_http_proxy", "front-door": true},
+                      {"resource-type": "google_compute_region_target_http_proxy", "front-door": true},
+                      {"resource-type": "google_compute_target_https_proxy", "front-door": true},
+                      {"resource-type": "google_compute_region_target_https_proxy", "front-door": true},
+                      {"resource-type": "google_compute_target_ssl_proxy", "front-door": true},
+                      {"resource-type": "azurerm_cdn_endpoint", "front-door": true},
+                      {"resource-type": "azurerm_frontdoor", "front-door": true},
+                      {"resource-type": "azurerm_lb_rule", "front-door": true},
+                      {"resource-type": "google_compute_forwarding_rule", "front-door": true},
+                      {"resource-type": "google_compute_global_forwarding_rule", "front-door": true},
+                      {"resource-type": "azurerm_api_management", "attribute": "security.enable_frontend_tls10", "equals": false, "absent-ok": true},
+                      {"resource-type": "azurerm_api_management", "attribute": "security.enable_frontend_tls11", "equals": false, "absent-ok": true},
+                      {"resource-type": "azurerm_api_management", "attribute": "security.enable_frontend_ssl30", "equals": false, "absent-ok": true},
+                      {"resource-type": "azurerm_api_management", "attribute": "security.frontend_tls10_enabled", "equals": false, "absent-ok": true},
+                      {"resource-type": "azurerm_api_management", "attribute": "security.frontend_tls11_enabled", "equals": false, "absent-ok": true},
+                      {"resource-type": "azurerm_api_management", "attribute": "security.frontend_ssl30_enabled", "equals": false, "absent-ok": true},
+                      {"resource-type": "azurerm_cdn_frontdoor_custom_domain", "attribute": "tls.minimum_version", "in": ["TLS12", "TLS13"], "absent-ok": true}
+                    ],
+                    "message": "TLS 1.2 or higher must be enforced"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "r-api-db",
+      "protocol": "JDBC",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "api"
+          },
+          "destination": {
+            "node": "db"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "c-sys",
+      "relationship-type": {
+        "composed-of": {
+          "container": "orders-system",
+          "nodes": [
+            "web",
+            "api",
+            "db"
+          ]
+        }
+      }
+    }
+  ]
+}

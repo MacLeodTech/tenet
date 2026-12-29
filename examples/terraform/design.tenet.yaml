@@ -1,0 +1,17 @@
+# The approved design of the sample in this folder. See README.md.
+title: Order system on AWS
+description: An API, its database and an upload bucket
+nodes:
+  shop: {type: system, name: Order system, contains: [api, db, uploads]}
+  api: {type: service, name: Orders API}
+  db:
+    type: database
+    name: Orders database
+    runtime: {terraform-address: aws_db_instance.orders, publicly_accessible: false, storage_encrypted: true}
+  uploads:
+    type: database
+    name: Uploaded files
+    runtime: {terraform-address: module.files.aws_s3_bucket.uploads}
+connects:
+  - api -> db: {protocol: JDBC, controls: [SEC-TLS-01]}
+  - api -> uploads: HTTPS

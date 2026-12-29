@@ -1,0 +1,24 @@
+{
+  "$schema": "https://calm.finos.org/release/1.3/meta/calm-timeline.json",
+  "moments": [
+    {
+      "unique-id": "opsdeck.full.architecture",
+      "node-type": "moment",
+      "name": "opsdeck.full.architecture",
+      "description": "Read-only dashboard, separate write worker behind a body-aware Docker guard, egress allowlist proxy.",
+      "details": {
+        "detailed-architecture": "opsdeck.full.architecture.json"
+      }
+    },
+    {
+      "unique-id": "opsdeck.full.v2.architecture",
+      "node-type": "moment",
+      "name": "opsdeck.full.v2.architecture",
+      "description": "Read-only dashboard, separate write worker behind a body-aware Docker guard, egress allowlist proxy.",
+      "details": {
+        "detailed-architecture": "opsdeck.full.v2.architecture.json"
+      }
+    }
+  ],
+  "current-moment": "opsdeck.full.v2.architecture"
+}
