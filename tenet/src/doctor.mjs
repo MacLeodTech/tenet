@@ -4,6 +4,8 @@ import {fileURLToPath} from 'node:url';
 import {findPython} from './python.mjs';
 
 const CALM = fileURLToPath(new URL('../node_modules/@finos/calm-cli/dist/index.js', import.meta.url));
+// A package ships PyYAML beside the tools. Python finds it there for them; the check has to look there too.
+const TOOLS = fileURLToPath(new URL('../../tools', import.meta.url));
 
 /** The first line a program prints, or null if it cannot be run. */
 function output(command, args) {
@@ -29,7 +31,7 @@ export function diagnose({node = process.versions.node, python = findPython(), r
   const version = run(python, ['--version']);
   const git = run('git', ['--version']);
   const gitleaks = process.env.TENET_GITLEAKS === 'off' ? null : run(process.env.TENET_GITLEAKS || 'gitleaks', ['version']);
-  const has = module => version !== null && run(python, ['-c', `import ${module}; print("yes")`]) === 'yes';
+  const has = module => version !== null && run(python, ['-c', `import sys; sys.path.append(sys.argv[1]); import ${module}; print("yes")`, TOOLS]) === 'yes';
   return [
     item('Node', supportedNode(node), node, `${node}: 24 or later is asked for (not 26.0 to 26.15.0)`, 'warning'),
     item('calm CLI', calm, 'installed', 'not installed: run `npm install` in the tenet folder'),

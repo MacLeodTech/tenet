@@ -60,6 +60,13 @@ test('Node 24 and 25 are enough, early 26 is not', () => {
   for (const v of ['22.18.0', '23.9.0', '26.0.0', '26.15.0']) assert.equal(supportedNode(v), false, v);
 });
 
+test('doctor looks for PyYAML beside the tools, where a package puts it', () => {
+  const probes = [];
+  diagnose({node: '24.0.0', python: 'python3', calm: true, run: (command, args) => (probes.push(args), 'yes')});
+  const probe = probes.find(args => args.join(' ').includes('import yaml'));
+  assert.match(probe.at(-1), /[\\/]tools[\\/]?$/);
+});
+
 test('doctor names what is missing', () => {
   assert.ok(supportedNode('26.15.1') && supportedNode('27.0.0'));
   assert.ok(!supportedNode('26.12.1') && !supportedNode('22.23.2'));
