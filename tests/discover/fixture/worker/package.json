@@ -1,0 +1,6 @@
+{
+  "name": "worker",
+  "dependencies": {
+    "amqplib": "1.0.0"
+  }
+}

@@ -1,0 +1,12 @@
+services:
+  web:
+    build: ./web
+    environment:
+      API_URL: http://api:8000
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgres://app:hunter2@db:5432/app
+    depends_on: [db]
+  db:
+    image: postgres:16

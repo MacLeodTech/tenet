@@ -625,6 +625,42 @@ Limits you should know:
   `(sensitive)`, but keep the plan itself out of Git and build artifacts. `tenet` does not read `.env` files
   and prints nothing from a service's `environment`.
 
+## Draft a design from a repository
+
+```bash
+cd your-project
+tenet discover                          # writes draft.tenet.yaml, draft.svg and discover.json
+tenet discover --tfshow plan.json       # better for Terraform: what is really planned
+```
+
+It reads Compose files, Dockerfiles, Kubernetes manifests, Terraform, `package.json`, `pyproject.toml`,
+`requirements.txt`, Python and JavaScript/TypeScript source, and JSON, YAML, TOML, INI and properties settings. Nothing
+in the repository is run. Every part and connection ends with the file and line it came from, and `discover.json`
+holds the same.
+
+- **Written as fact:** what something deploys or builds, and a connection where one part's setting names another.
+- **Left as comments:** everything inferred, such as a client library with no address, `depends_on`, an address in
+  code or a Terraform reference.
+- **Settings often hold passwords.** Only the scheme, host and port are taken from a value.
+- It reads only files Git tracks, never ones named like secrets or flagged by gitleaks, and lists what it left out.
+- It never writes over a design. A draft is a starting point, not an approval.
+
+**With the `tenet-discover` skill**, Claude Code runs the command, reads the files it listed, and claims what it
+missed. Each claim quotes a line, and `tenet discover --add` drops any whose quote is not there.
+
+**How much it finds** (measured 2026-12-29 on the [claims example](../examples/azure-claims-platform/README.md) with
+its hand-written design and notes removed, given its Terraform plan; 23 parts and 27 connections to find):
+
+| | Parts | Connections |
+|---|---|---|
+| Scripts alone | 15, one standing for four databases | none written; 3 suggested, all true |
+| With the skill, three runs | the same 18 each time | 24, 25 and 26 of 27; 22 were in all three |
+
+No run claimed a connection from the application to the payment provider. Each added one the design does not show
+(the cluster pulling images). This is one small project whose Terraform is commented; on a large one, expect one run
+to find only part of what several find, as with the scan. A claim that holds means the line is there, not that the
+traffic happens: several rest on a role grant, a network policy or a comment.
+
 ## Draft a design from Terraform
 
 For a project that has Terraform and no design:
