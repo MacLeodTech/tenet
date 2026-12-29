@@ -127,6 +127,8 @@ test('render --views writes the views beside the full picture', () => {
   assert.deepEqual(p.files(), ['x.overview.svg', 'x.view-claims.svg', 'x.view-edge.svg']);
   assert.ok(existsSync(join(p.dir, 'x.svg')));
   assert.match(p.read('x.overview.svg'), /data-node-id="claims"/);
+  assert.match(p.read('x.overview.svg'), /class="tenet-subtitle"[^>]*>Overview</);
+  assert.match(p.read('x.view-claims.svg'), /class="tenet-subtitle"[^>]*>Claims</);
   assert.doesNotMatch(p.read('x.overview.svg'), /data-node-id="db"/);
 });
 

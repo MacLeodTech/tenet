@@ -46,6 +46,9 @@ test('an added part and a removed connection', () => {
   assert.deepEqual(r.findings().map(f => [f.severity, f.source, f.element]),
     [['warning', 'diff', 'cache'], ['warning', 'diff', 'r-api-cache'], ['warning', 'diff', 'r-api-db']]);
   assert.match(r.svg(), /class="tenet-added" data-for="cache"/);
+  assert.match(r.svg(), /<polyline class="tenet-added" data-for="r-api-cache"/);
+  assert.match(r.svg(), /<polyline class="tenet-removed" data-for="r-api-db"/);
+  assert.match(r.svg(), /class="tenet-subtitle"[^>]*>Compared with the approved design</);
   assert.doesNotMatch(r.svg(), /No differences/);
 });
 

@@ -129,10 +129,18 @@ function outline(shape, x, y, w, h) {
   const at = (dx, dy) => `${round(x + dx)} ${round(y + dy)}`;
   switch (shape) {
     case 'pill': return rect(round(Math.min(h / 2, 30)));
-    case 'window': return `${rect(5)}<path d="M${at(0, 12)}h${w}" fill="none"/><path d="M${at(8, 6)}h.1M${at(15, 6)}h.1M${at(22, 6)}h.1" stroke-width="3.5" stroke-linecap="round"/>`;
+    case 'window': {
+      const [bar, dot, gap] = w < 60 ? [7, 2, 4.5] : [12, 3.5, 7];
+      return `${rect(w < 60 ? 3 : 5)}<path d="M${at(0, bar)}h${w}" fill="none"/>` +
+        `<path d="${[1, 2, 3].map(n => `M${at(n * gap + 1, bar / 2)}h.1`).join('')}" stroke-width="${dot}" stroke-linecap="round"/>`;
+    }
     case 'cylinder': return `<path d="M${at(0, 8)}v${h - 16}a${w / 2} 8 0 0 0 ${w} 0v${16 - h}"/><ellipse cx="${round(x + w / 2)}" cy="${y + 8}" rx="${w / 2}" ry="8"/>`;
     case 'pipe': return `<path d="M${at(w - 9, 0)}h${18 - w}a9 ${h / 2} 0 0 0 0 ${h}h${w - 18}"/><ellipse cx="${x + w - 9}" cy="${round(y + h / 2)}" rx="9" ry="${h / 2}"/>`;
-    case 'folder': return `<path d="M${at(0, 4)}a4 4 0 0 1 4 -4h44l9 8h${w - 61}a4 4 0 0 1 4 4v${h - 16}a4 4 0 0 1 -4 4h${8 - w}a4 4 0 0 1 -4 -4z"/>`;
+    case 'folder': {
+      const [tab, slope, step] = w < 60 ? [12, 4, 5] : [44, 9, 8];
+      return `<path d="M${at(0, 4)}a4 4 0 0 1 4 -4h${tab}l${slope} ${step}h${w - tab - slope - 8}a4 4 0 0 1 4 4v${h - step - 8}` +
+        `a4 4 0 0 1 -4 4h${8 - w}a4 4 0 0 1 -4 -4z"/>`;
+    }
     case 'hexagon': return `<path d="M${at(14, 0)}h${w - 28}l14 ${h / 2}l-14 ${h / 2}h${28 - w}l-14 ${-h / 2}z"/>`;
     case 'page': return `<path d="M${at(0, 0)}h${w - 14}l14 14v${h - 14}h${-w}z"/><path d="M${at(w - 14, 0)}v14h14" fill="none"/>`;
     default: return rect(6);
@@ -195,5 +203,5 @@ export function group(node, controls, {x, y, width, height, failed}) {
 export function sample(kind, external, x, y) {
   const style = {...(kind ? KINDS[kind] : PLAIN), external, ...(external && {fill: '#FFFFFF', edge: '#666666'})};
   return `<g class="tenet-shape" fill="${style.fill}" stroke="${style.edge}" stroke-width="1.2" stroke-linejoin="round"` +
-    `${external ? ' stroke-dasharray="4 3"' : ''}>${outline(style.shape === 'window' || style.shape === 'folder' ? 'box' : style.shape, x, y, 34, 22)}</g>`;
+    `${external ? ' stroke-dasharray="4 3"' : ''}>${outline(style.shape, x, y, 34, 22)}</g>`;
 }

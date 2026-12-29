@@ -86,7 +86,7 @@ function overview(arch, findings, {parents, children}) {
   // A failing connection between two boxes marks both.
   for (const r of arch.relationships ?? []) if (failing.has(r['unique-id']))
     for (const end of endsOf(r).flat()) failed.add(boxOf(end));
-  return {key: 'overview', arch: {...arch, nodes, relationships}, findings, failed, elsewhere: 0};
+  return {key: 'overview', subtitle: 'Overview', arch: {...arch, nodes, relationships}, findings, failed, elsewhere: 0};
 }
 
 function detail(arch, findings, {parents, children}, group, key) {
@@ -105,7 +105,8 @@ function detail(arch, findings, {parents, children}, group, key) {
   const shown = new Set([...keep, ...relationships.map(r => r['unique-id'])]);
   const here = findings.filter(f => !f.element || shown.has(f.element));
   const elsewhere = findings.filter(f => f.severity === 'error' && !here.includes(f)).length;
-  return {key, arch: {...arch, nodes: arch.nodes.filter(n => keep.has(n['unique-id'])), relationships},
+  const subtitle = String(arch.nodes.find(n => n['unique-id'] === group)?.name ?? group);
+  return {key, subtitle, arch: {...arch, nodes: arch.nodes.filter(n => keep.has(n['unique-id'])), relationships},
     findings: here, failed: new Set(), elsewhere};
 }
 
@@ -166,7 +167,8 @@ export async function writeViews(file, {arch, findings, ran, passed}) {
   for (const view of views) {
     const note = view.elsewhere && !view.findings.some(f => f.severity === 'error')
       ? `✖ ${view.elsewhere} error${view.elsewhere > 1 ? 's' : ''} elsewhere in the design` : undefined;
-    const svg = await draw(view.arch, view.findings, {checked: ran, passed, failed: view.failed, labels: arch, note});
+    const svg = await draw(view.arch, view.findings, {checked: ran, passed, failed: view.failed, labels: arch, note,
+      subtitle: view.subtitle});
     const path = `${stem}.${view.key}.svg`;
     writeOwn(path, mark(svg, markerFor(file, view.key)));
     written.push(path);

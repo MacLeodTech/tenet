@@ -96,3 +96,11 @@ test('a group has a heading with room for its title and controls', () => {
   assert.match(title, /class="tenet-badge" data-for="n"[^>]*>SEC-LOG-01</);
   for (const t of texts(title)) assert.ok(t.y < heading.height, `${t.text} at ${t.y} of ${heading.height}`);
 });
+
+test('a sample in the key keeps its shape', () => {
+  const shapes = new Map(Object.entries(KINDS).map(([kind, {shape}]) => [shape, kind]));
+  const drawn = [...shapes.values()].map(kind => />(<.*)<\/g>$/.exec(sample(kind, false, 0, 0))[1]);
+  assert.equal(new Set(drawn).size, 8, drawn.join('\n'));
+  // Nothing of a small shape runs outside it.
+  for (const d of drawn) assert.doesNotMatch(d, /h-(3[5-9]|[4-9]\d)|h(3[5-9]|[4-9]\d)/, d);
+});

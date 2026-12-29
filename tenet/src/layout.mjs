@@ -4,10 +4,11 @@
  */
 import ELKImport from 'elkjs/lib/elk.bundled.js';
 import {expandEdgesToInstances, isNestedContainment, planContainment, relationshipToEdges} from '../vendor/calm-diagram.mjs';
+import {textWidth} from './shapes.mjs';
 
 const ELK = ELKImport.default ?? ELKImport;
 const MAX_COPIES = 1000;
-const LABEL = {char: 5.8, height: 12};
+const LABEL = {height: 12};
 const round = n => Math.round(n * 10) / 10;
 
 /** How many boxes beyond one each the plan would draw. */
@@ -24,7 +25,7 @@ function copies(plan) {
  * `sizeOf(node, false)` is the size of a part's box; `sizeOf(node, true)` is the least width of a group and the
  * height of the heading above what it holds.
  */
-export async function layout(arch, sizeOf) {
+export async function layout(arch, sizeOf, labelOf = r => r.protocol) {
   const nodes = new Map((arch.nodes ?? []).map(n => [n['unique-id'], n]));
   if (!nodes.size) return {width: 0, height: 0, boxes: [], lines: []};
   const relationships = arch.relationships ?? [];
@@ -69,9 +70,10 @@ export async function layout(arch, sizeOf) {
   }
   if (limited) console.warn('The diagram is too large to draw a node in each of its containers. Each node is drawn in one container only.');
 
-  const labelOf = edge => {
-    const text = byId.get(edge.relationshipId)?.protocol;
-    return typeof text === 'string' && text ? [{text, width: Math.ceil(text.length * LABEL.char) + 6, height: LABEL.height}] : [];
+  const labelled = edge => {
+    const relationship = byId.get(edge.relationshipId);
+    const text = relationship && labelOf(relationship);
+    return typeof text === 'string' && text ? [{text, width: Math.ceil(textWidth(text, 9.5)) + 8, height: LABEL.height}] : [];
   };
   const edges = new Map(graph.edges.map(e => [e.id, e]));
   const placed = await new ELK().layout({id: 'root', children: graph.children, layoutOptions: {
@@ -80,7 +82,7 @@ export async function layout(arch, sizeOf) {
     'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
     // Lines and their labels come back measured from the corner of the picture, not of the group holding them.
     'org.eclipse.elk.json.edgeCoords': 'ROOT'},
-    edges: graph.edges.map(e => ({id: e.id, sources: [e.source], targets: [e.target], labels: labelOf(e)}))});
+    edges: graph.edges.map(e => ({id: e.id, sources: [e.source], targets: [e.target], labels: labelled(e)}))});
 
   const boxes = [];
   const place = (children, left, top, depth) => {

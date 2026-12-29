@@ -11,7 +11,6 @@ git clone --quiet --no-checkout "$UPSTREAM" "$TMP/src"
 git -C "$TMP/src" checkout --quiet "$COMMIT"
 # The parts tenet draws with, beside upstream's own entry point.
 cat > "$TMP/src/calm-diagram/src/tenet-entry.ts" <<'EOF'
-export {renderELKDiagram} from './render/index';
 export {planContainment, isNestedContainment} from './render/containment';
 export {relationshipToEdges, expandEdgesToInstances} from './render/relationshipEdges';
 export {resolvePackNode} from './packs/registry';
