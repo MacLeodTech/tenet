@@ -10,11 +10,15 @@ jobs:
     # GitHub's runners, unless the repository variable RUNNER names others (JSON).
     runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
-        with: { node-version: 26, check-latest: true }   # not the runner's cached, older 26
+        with: { node-version: '${{ matrix.node }}', check-latest: true }   # not the runner's cached, older one
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: { python-version: '3.x' }
       - run: pip install pyyaml python-hcl2==8.3.0   # python-hcl2: optional, for the locals tests of tenet draft

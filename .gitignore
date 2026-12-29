@@ -29,3 +29,4 @@ tfplan
 # Design notes and plans, kept out of the repository.
 docs/superpowers/
 .superpowers/
+dist/

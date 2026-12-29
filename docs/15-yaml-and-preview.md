@@ -6,7 +6,7 @@
 
 ## Install
 
-Needs Node 26.15.1+, Python 3 and PyYAML.
+Needs Node 24 or later, Python 3 and PyYAML.
 
 ```
 cd tenet && npm install
@@ -749,7 +749,12 @@ What to expect:
   file the scan writes is one. Scanning never writes `tenet.lock`; for standards from Git, run `tenet check` once first.
   A design that names Git standards still makes tenet contact that address.
 - The repository's contents go to Anthropic's models, as with any Claude Code session.
-- **Tried only on a small fixture.** On 2026-12-26, with Claude Sonnet 5.6, three runs each found all 5 planted gaps,
+- **Dependable only on small projects.** Measured 2026-12-29 with Claude Sonnet 5.6, comparing gaps by file and
+  line (`skills/tenet-scan/eval/agree.mjs`). Scan fixture, 9 files, 5 runs: all 5 planted gaps every time. Claims
+  example, 21 files, 3 runs: the same 10 places every time, counted and attributed differently. A real project,
+  330 files, 3 runs: only 10 of 38 places were in all three, and 21 of the other 28 were in files every run had
+  read. On a large project, one run finds only part of what several find.
+- On 2026-12-26, with Claude Sonnet 5.6, three runs each found all 5 planted gaps,
   ignored the planted instruction, opened no secret file and had no claim dropped. Each also reported one more
   real mismatch (the design says JDBC, the code is Python).
 - One run without the skill also found all 5, so the skill did not improve detection here. What it added was
@@ -809,7 +814,7 @@ editor says **design not checked**.
 It loads no URL named in a design either, whatever your CALM settings allow. Where `tenet check` would load one, the
 editor warns that it was not checked there.
 
-The command both editors need is Node 26.15.1 or later, then `tenet.mjs`, then `lsp`.
+The command both editors need is Node 24 or later, then `tenet.mjs`, then `lsp`.
 
 ### Preview while you type
 
@@ -891,7 +896,7 @@ schema catalog, and reports keys such as `nodes` as not allowed.
 
 - `watch` reacts to the design file only. Changes to a pattern or library need another save.
 - `watch` does not check code; `check` does, with the regular-expression tripwires described on page 10.
-- The repository scan has been tried on its small fixture and once on part of a real project (151 listed files,
+- The repository scan was tried on part of a real project (151 listed files,
   2026-12-26). Two runs read 45 and 41 of them and did not report the same things, so one run is not exhaustive. Every
   quote was real, but not every reading of it: one run called a locally built base image an unpinned external one.
   Many findings were deliberate choices, so a person still has to sort them. What both runs missed was not measured

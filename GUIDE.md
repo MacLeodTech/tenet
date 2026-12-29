@@ -9,7 +9,7 @@ This guide takes the CALM JSON route, and its commands run from `models/`. **For
 YAML and the `tenet` command instead:**
 
 ```sh
-npm install --prefix tenet                       # Node 26.15.1+, Python 3 with PyYAML
+npm install --prefix tenet                       # Node 24+, Python 3 with PyYAML
 node tenet/bin/tenet.mjs render examples/order-system.tenet.yaml
 node tenet/bin/tenet.mjs compare examples/terraform/design.tenet.yaml --tfshow examples/terraform/plan.json
 ```
@@ -286,7 +286,7 @@ This repository fills part of the gap (2026-12-27):
 |---|---|---|
 | Terraform plan or state (Azure, Google Cloud, AWS) | `tenet check`, `tenet compare`, `tenet draft` | Tried on real OpenTofu plans of small examples; none applied |
 | Compose file | `tenet check`, `tenet compare` | Tried on real projects |
-| Repository code | the `tenet-scan` skill, advisory only | Tried on a small fixture and once on part of a real project |
+| Repository code | the `tenet-scan` skill, advisory only | Repeated runs agree on small projects, not on a large one (2026-12-29, [details](docs/15-yaml-and-preview.md)) |
 | Running cloud, Kubernetes, network devices | nothing | Use policy tools (Azure Policy, Defender for Cloud, Checkov, OPA) and link their results by `control-id` |
 
 So you get **design-time governance** and **checks of what you are about to deploy**. Nothing here closes the loop on

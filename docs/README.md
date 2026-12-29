@@ -46,6 +46,7 @@ end to end. Page 12 covers designs that are not tied to code.
 | 14 | [Control library and starter templates](14-control-library-and-templates.md) | Ten reusable security controls with enforcement, and a one-command scaffold for a project |
 | 15 | [The `tenet` command](15-yaml-and-preview.md) | Write a design in short YAML, draw it, check it, compare it with a deployment, draft one from Terraform |
 | 16 | [A repository for your standards](16-standards-repository.md) | Set up standards in their own repository and reference them from an app's repository |
+| 17 | [Installing `tenet`](17-installing.md) | Install, upgrade and uninstall on Windows, macOS and Linux |
 | | [Glossary](glossary.md) | Plain-language definitions |
 
 Related files: [`../GUIDE.md`](../GUIDE.md) is the hands-on guide. [`../models/`](../models/) holds every example model, pattern,
