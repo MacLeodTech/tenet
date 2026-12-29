@@ -115,8 +115,28 @@ def labels(node):
     return {key: text(value) for key, (_, value) in entries(node).items()}
 
 
+def selected(node, pods):
+    """The workloads a selector picks by label. One that picks everything says nothing about who talks to whom."""
+    wanted = labels(at(node, "matchLabels"))
+    return [part for part, has in pods if wanted and wanted.items() <= has.items()]
+
+
+def allowed(found, file, policy, pods):
+    """What a NetworkPolicy lets through, as guesses: allowed is not the same as used."""
+    mine = selected(at(policy, "spec", "podSelector"), pods)
+    for rules, peers, inward in (("ingress", "from", True), ("egress", "to", False)):
+        for rule in items(at(policy, "spec", rules)):
+            for peer in items(at(rule, peers)):
+                if at(peer, "namespaceSelector") is not None: continue   # pods elsewhere, which may share labels
+                for other in selected(at(peer, "podSelector"), pods):
+                    for part in mine:
+                        source, target = (other, part) if inward else (part, other)
+                        found.links.append(Link(source.key, target.key, "TCP", file, peer.start_mark.line + 1,
+                                                "network policy allows", "guess"))
+
+
 def kubernetes(repo, files):
-    found, parts, services, pods = Found(), {}, [], []
+    found, parts, services, pods, policies = Found(), {}, [], [], []
     wanted = lambda f: f.endswith((".yaml", ".yml")) and not COMPOSE.search(f)
     for file in chosen(found, files, wanted):
         raw = (repo / file).read_text(encoding="utf-8", errors="replace")
@@ -129,6 +149,8 @@ def kubernetes(repo, files):
         for doc in docs:
             kind, name = text(at(doc, "kind")), text(at(doc, "metadata", "name"))
             spec = at(doc, "spec")
+            if kind == "NetworkPolicy":
+                policies.append((file, doc))
             if kind == "Service" and name:
                 services.append((name, labels(at(spec, "selector"))))
             if kind not in WORKLOADS or not name or name in parts: continue
@@ -145,9 +167,16 @@ def kubernetes(repo, files):
     for name, selector in services:
         for part, its_labels in pods:
             if selector and selector.items() <= its_labels.items(): part.hosts.add(name)
+    for file, doc in policies:
+        allowed(found, file, doc, pods)
     return found
 
 
+# Parts of a design that `tenet draft` does not draft: gateways in front, and queues and vaults that hold data.
+EXTRA_SERVICES = ("azurerm_api_management", "aws_api_gateway_rest_api", "aws_apigatewayv2_api")
+EXTRA_STORES = ("azurerm_servicebus_namespace", "azurerm_eventhub_namespace", "azurerm_key_vault",
+                "aws_sqs_queue", "aws_sns_topic", "aws_secretsmanager_secret", "google_pubsub_topic",
+                "google_secret_manager_secret")
 RESOURCE = re.compile(r'^\s*resource\s+"([^"]+)"\s+"([^"]+)"\s*\{', re.MULTILINE)
 # A string, a comment or a heredoc: braces inside them open nothing.
 OPAQUE = re.compile(r'"(?:\\.|[^"\\\n])*"|#[^\n]*|//[^\n]*|/\*.*?\*/|<<-?(\w+)\n.*?^\s*\1\s*$', re.DOTALL | re.MULTILINE)
@@ -180,9 +209,9 @@ def terraform(repo, files, plan):
     for file in chosen(found, files, lambda f: f.endswith(".tf")):
         source = (repo / file).read_text(encoding="utf-8", errors="replace")
         for kind, name, line, body in blocks(source):
-            if kind not in TF_TYPES: continue
+            if kind not in (*TF_TYPES, *EXTRA_SERVICES, *EXTRA_STORES): continue
             address = f"{kind}.{name}"
-            store = kind in STORE_CLUSTERS or not SERVICES.search(kind)
+            store = kind in (*STORE_CLUSTERS, *EXTRA_STORES) or kind not in EXTRA_SERVICES and not SERVICES.search(kind)
             given = re.search(r'^\s*name\s*=\s*"([^"$]+)"', body, re.MULTILINE)
             # Inside a module the address has a prefix that only a plan tells.
             inside_module = "modules" in file.split("/")[:-1]
@@ -218,4 +247,15 @@ def planned(path):
                                 runtime={"terraform-address": p["block"]}, family=family(p["type"]) if p["store"] else None))
     for source, target, _ in draft.connections(drafted, configuration, links):
         found.links.append(Link(source, target, "TCP", name, 0, "terraform plan reference", "guess"))
+    used = {p["id"] for p in drafted}
+    for address, resource in inventory.items():
+        block, kind = draft.block_of(address), resource["type"]
+        if resource["mode"] != "managed" or kind not in (*EXTRA_SERVICES, *EXTRA_STORES): continue
+        if any(p.runtime.get("terraform-address") == block for p in found.parts): continue
+        found.parts.append(Part(draft.identifier(block, kind, used), "database" if kind in EXTRA_STORES else "service",
+                                name, 0, "terraform plan", runtime={"terraform-address": block}))
+    public, _ = draft.public(plan, inventory, drafted)
+    if public:
+        found.parts.append(Part("internet-users", "actor", name, 0, "terraform plan: public", "guess"))
+        found.links += [Link("internet-users", part, "TCP", name, 0, "terraform plan: public", "guess") for part in public]
     return found

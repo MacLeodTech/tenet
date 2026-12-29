@@ -146,6 +146,63 @@ class Config(unittest.TestCase):
             [link] = config(Path(d), ["compose.yaml"], parts).links
             self.assertEqual((link.target, link.protocol, link.certainty, link.line), ("pay.example.com", "HTTPS", "guess", 4))
 
+POLICY = """apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web}
+spec: {template: {metadata: {labels: {app: web}}, spec: {containers: [{image: x}]}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api}
+spec: {template: {metadata: {labels: {app: api}}, spec: {containers: [{image: x}]}}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: to-api}
+spec:
+  podSelector: {matchLabels: {app: api}}
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: web}}
+        - ipBlock: {cidr: 10.0.0.0/8}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: from-api}
+spec:
+  podSelector: {matchLabels: {app: api}}
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: web}}
+        - namespaceSelector: {}
+          podSelector: {matchLabels: {app: web}}
+"""
+
+
+class Gaps(unittest.TestCase):
+    def test_a_network_policy_suggests_who_calls_whom(self):
+        with repo(**{"k8s/a.yaml": POLICY}) as d:
+            links = kubernetes(Path(d), ["k8s/a.yaml"]).links
+            self.assertEqual({(l.source, l.target, l.certainty, l.rule) for l in links},
+                             {("web", "api", "guess", "network policy allows"), ("api", "web", "guess", "network policy allows")})
+
+    def test_gateways_queues_and_vaults_are_parts(self):
+        tf = """resource "azurerm_api_management" "apim" {}
+resource "azurerm_servicebus_namespace" "bus" {}
+resource "azurerm_key_vault" "vault" {}
+"""
+        with repo(**{"main.tf": tf}) as d:
+            self.assertEqual({p.key: p.type for p in terraform(Path(d), ["main.tf"], None).parts},
+                             {"apim": "service", "bus": "database", "vault": "database"})
+
+    def test_a_plan_shows_those_and_what_the_internet_reaches(self):
+        found = terraform(FIXTURE, [], ROOT / "examples" / "azure-claims-platform" / "plan.json")
+        parts = {p.key: (p.type, p.certainty) for p in found.parts}
+        self.assertEqual([parts.get(k) for k in ("apim", "bus", "vault")],
+                         [("service", "fact"), ("database", "fact"), ("database", "fact")])
+        self.assertEqual(parts["internet-users"], ("actor", "guess"))
+        self.assertIn(("internet-users", "edge", "guess"), [(l.source, l.target, l.certainty) for l in found.links])
+
 
 if __name__ == "__main__":
     unittest.main()
