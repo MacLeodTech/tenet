@@ -1,4 +1,5 @@
 // Finds the pipeline files of a repository and reads them into one model. See docs/15-yaml-and-preview.md.
+import {readAzure} from './azure.mjs';
 import {readGithub} from './github.mjs';
 import {listYaml, notes} from './yaml.mjs';
 
@@ -19,5 +20,10 @@ export function readPipelines(repo) {
     if (why) unread.add(folder, 1, folder, why);
     if (files.length) take(readGithub(repo, files, system));
   }
+  const azure = [...listYaml(repo, '.').files.map(f => f.slice(2)).filter(f => /^azure-pipelines/i.test(f)),
+    ...listYaml(repo, '.azure-pipelines').files];
+  const {why} = listYaml(repo, '.azure-pipelines');
+  if (why) unread.add('.azure-pipelines', 1, '.azure-pipelines', why);
+  if (azure.length) take(readAzure(repo, azure));
   return {pipelines, unread: unread.all()};
 }

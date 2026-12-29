@@ -1,23 +1,12 @@
 import './scratch.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdirSync, mkdtempSync, symlinkSync, writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {symlinkSync} from 'node:fs';
+import {join} from 'node:path';
+import {jobsOf, repo, why} from './pipelines-repo.mjs';
 import {readPipelines} from '../src/pipelines/read.mjs';
 
-/** A repository holding the given files. */
-function repo(files) {
-  const dir = mkdtempSync(join(tmpdir(), 'tenet-pipe-'));
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, path)), {recursive: true});
-    writeFileSync(join(dir, path), text);
-  }
-  return dir;
-}
 const WF = '.github/workflows';
-const jobsOf = result => Object.fromEntries(result.pipelines.flatMap(p => p.jobs).map(j => [j.id, j]));
-const why = result => result.unread.map(u => [u.file, u.ref, u.why]);
 
 test('a workflow: needs, environment, conditions, steps and line numbers', () => {
   const found = readPipelines(repo({[`${WF}/ci.yml`]: `name: CI
