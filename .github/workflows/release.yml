@@ -48,7 +48,7 @@ jobs:
       - run: pip install pyyaml
       - run: npm ci --prefix tenet
       - run: node --test tests/installer/build.test.mjs tests/installer/install.test.mjs tests/installer/bootstrap.test.mjs
-        env: { TENET_DIST: dist }
+        env: { TENET_DIST: dist, TENET_TEST_DOWNLOAD: '1' }
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: verify

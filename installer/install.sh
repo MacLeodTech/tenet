@@ -54,7 +54,11 @@ get_node() {
   tar -xzf "$tmp/node.tar.gz" -C "$tmp"
   "$tmp/$name/bin/node" -v >/dev/null 2>&1 || die "the downloaded Node does not run here: install Node 24 or later"
   mkdir -p "$root/node"
+  if [ -e "$root/node/$name" ] && [ ! -e "$root/node/$name/.tenet-installer" ]; then
+    die "$root/node/$name exists and was not put there by this installer"
+  fi
   rm -rf "$root/node/$name"
+  : > "$tmp/$name/.tenet-installer"   # uninstall removes only folders with this mark
   mv "$tmp/$name" "$root/node/$name"
   node=$root/node/$name/bin/node
 }

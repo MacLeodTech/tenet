@@ -27,6 +27,12 @@ function Invoke-TenetInstaller([bool]$Remove) {
     if ($v.Major -eq 26) { return $v -ge [version]'26.15.1' }
     return $v.Major -ge 24
   }
+  # Not Get-FileHash: Windows PowerShell started from PowerShell 7 inherits its module path and cannot find it.
+  function Get-Sha256($file) {
+    $stream = [IO.File]::OpenRead($file)
+    try { [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($stream)) -replace '-', '' }
+    finally { $stream.Dispose() }
+  }
   # The Node to use, if one is already here: the one on PATH, else the private copy.
   function Find-Node {
     $found = Get-Command node -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -55,7 +61,8 @@ function Invoke-TenetInstaller([bool]$Remove) {
     & $node (Join-Path $root "versions\$current\installer\install.mjs") --uninstall
     if ($LASTEXITCODE -ne 0) { throw 'uninstall failed' }
     # A private Node cannot delete itself while it runs, so it goes here.
-    Get-ChildItem -Path (Join-Path $root 'node\node-v*') -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
+    Get-ChildItem -Path (Join-Path $root 'node\node-v*') -ErrorAction SilentlyContinue |
+      Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '.tenet-installer') } | Remove-Item -Recurse -Force
     foreach ($dir in (Join-Path $root 'node'), $bin, $root) {
       if ((Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir }
     }
@@ -70,7 +77,7 @@ function Invoke-TenetInstaller([bool]$Remove) {
     Get-File "$from/tenet.tar.gz" $package
     Get-File "$from/tenet.tar.gz.sha256" "$package.sha256"
     $want = ((Get-Content -LiteralPath "$package.sha256" -Raw) -split '\s+')[0]
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $package).Hash -ne $want) {
+    if ((Get-Sha256 $package) -ne $want) {
       throw 'the download does not match its checksum: nothing was changed'
     }
 
@@ -83,14 +90,19 @@ function Invoke-TenetInstaller([bool]$Remove) {
       Write-Host "Fetching Node $nodeVersion for tenet's own use..."
       $zip = Join-Path $tmp 'node.zip'
       Get-File "$base/v$nodeVersion/$name.zip" $zip
-      if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $want) { throw 'the Node download does not match its checksum' }
+      if ((Get-Sha256 $zip) -ne $want) { throw 'the Node download does not match its checksum' }
       Push-Location -LiteralPath $tmp
       try { & $tar -xf 'node.zip' } finally { Pop-Location }
       if ($LASTEXITCODE -ne 0) { throw 'could not unpack Node' }
       $nodes = Join-Path $root 'node'
       New-Item -ItemType Directory -Force -Path $nodes | Out-Null
       $target = Join-Path $nodes $name
-      if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+      if (Test-Path -LiteralPath $target) {
+        if (-not (Test-Path -LiteralPath (Join-Path $target '.tenet-installer'))) { throw "$target exists and was not put there by this installer" }
+        Remove-Item -LiteralPath $target -Recurse -Force
+      }
+      # Uninstall removes only folders with this mark.
+      New-Item -ItemType File -Path (Join-Path (Join-Path $tmp $name) '.tenet-installer') | Out-Null
       Move-Item -LiteralPath (Join-Path $tmp $name) -Destination $target
       $node = Join-Path $target 'node.exe'
     }
@@ -112,4 +124,7 @@ function Invoke-TenetInstaller([bool]$Remove) {
   }
 }
 
-Invoke-TenetInstaller $Uninstall.IsPresent
+# Under `irm | iex` these would stay set in the window, and a second run would take the root for one the user chose.
+$saved = $env:TENET_INSTALL_ROOT, $env:TENET_NODE
+try { Invoke-TenetInstaller $Uninstall.IsPresent }
+finally { $env:TENET_INSTALL_ROOT, $env:TENET_NODE = $saved }

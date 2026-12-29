@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {delimiter, dirname, join} from 'node:path';
 import {temp, unpacked, version} from './dist.mjs';
 import {install, uninstall} from '../../installer/install.mjs';
@@ -114,7 +114,51 @@ test('on Windows the Node that is doing the uninstall is left for the script to 
   mkdirSync(join(root, 'versions/1.0.0'), {recursive: true});
   writeFileSync(join(root, 'launch.mjs'), '// tenet-installer\n');
   writeFileSync(join(root, 'node/node-v1/node.exe'), '');
+  writeFileSync(join(root, 'node/node-v1/.tenet-installer'), '');
+  writeFileSync(join(root, 'versions/1.0.0/.tenet-installer'), '');
   uninstall({root, binDir: join(root, 'bin'), platform: 'win32', running: join(root, 'node/node-v1/node.exe')});
   assert.ok(existsSync(join(root, 'node/node-v1/node.exe')));
   assert.ok(!existsSync(join(root, 'versions')) && !existsSync(join(root, 'launch.mjs')));
+});
+
+test('a Node too old to run tenet gets one line saying so', () => {
+  const where = place();
+  const {shim} = install({from, ...where});
+  const older = 'data:text/javascript,Object.defineProperty(process.versions,%22node%22,{value:%2218.20.4%22})';
+  const r = run(shim, ['doctor'], {...process.env, NODE_OPTIONS: `--import=${older}`});
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /^tenet needs Node 24 or later, and this is 18\.20\.4\. Run the installer again\.\s*$/);
+});
+
+test('folders that only look like ours are neither installed over nor removed', () => {
+  const where = place();
+  const theirs = ['versions/3.12.1', 'node/node-v18.0.0'].map(path => join(where.root, path, 'mine'));
+  for (const file of theirs) {
+    mkdirSync(dirname(file), {recursive: true});
+    writeFileSync(file, 'keep');
+  }
+  install({from, ...where});
+  install({from: release('9.0.0'), ...where});
+  install({from: release('9.1.0'), ...where});
+  uninstall(where);
+  for (const file of theirs) assert.ok(existsSync(file), file);
+});
+
+test('a folder of theirs with the same version number stops the install', () => {
+  const where = place();
+  mkdirSync(join(where.root, 'versions', version()), {recursive: true});
+  writeFileSync(join(where.root, 'versions', version(), 'mine'), 'keep');
+  assert.throws(() => install({from, ...where}), /not put there by this installer/);
+  assert.ok(existsSync(join(where.root, 'versions', version(), 'mine')));
+});
+
+test('a reinstall that cannot be moved into place leaves the old one running', () => {
+  const where = place();
+  const {shim} = install({from, ...where});
+  const rename = (a, b) => {
+    if (a.endsWith('.new') && !b.endsWith('current')) throw Object.assign(new Error('EPERM: held by a scanner'), {code: 'EPERM'});
+    renameSync(a, b);
+  };
+  assert.throws(() => install({from, ...where, rename}), /held by a scanner/);
+  assert.equal(run(shim, ['doctor']).status, 0);
 });

@@ -80,3 +80,33 @@ test('without a new enough Node, a Node download that does not match its checksu
   assert.match(said(r), /checksum/);
   assert.ok(!existsSync(join(m.root, 'current')) && !existsSync(join(m.root, 'node')));
 });
+
+// Edits the real user PATH, so only where the machine is thrown away afterwards.
+test('pasted twice into one Windows session it still puts tenet on PATH, and -Uninstall takes it off', {skip: !(win && process.env.CI)}, () => {
+  const home = temp();
+  const env = {...process.env, LOCALAPPDATA: home, TENET_INSTALL_FROM: builtDist()};
+  delete env.TENET_INSTALL_ROOT;
+  const file = join(builtDist(), script);
+  const bin = "(Join-Path $env:LOCALAPPDATA 'tenet\\bin')";
+  const onPath = `((Get-ItemProperty 'HKCU:\\Environment').Path -split ';') -contains ${bin}`;
+  const ps = command => spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], {env, encoding: 'utf8'});
+  const installed = ps(`$ErrorActionPreference = 'Stop'; $s = Get-Content -Raw '${file}'; iex $s; iex $s
+    if ($env:TENET_INSTALL_ROOT) { throw 'TENET_INSTALL_ROOT was left set' }
+    if (-not (${onPath})) { throw 'not on PATH' }`);
+  assert.equal(installed.status, 0, said(installed));
+  const removed = ps(`$ErrorActionPreference = 'Stop'; & '${file}' -Uninstall
+    if (${onPath}) { throw 'still on PATH' }`);
+  assert.equal(removed.status, 0, said(removed));
+});
+
+// A real download from nodejs.org, run by the release workflow on each system.
+test('with no new enough Node it fetches its own, which runs tenet and is removed again', {skip: !process.env.TENET_TEST_DOWNLOAD}, () => {
+  const m = machine({}, [oldNode()]);
+  const installed = m.boot();
+  assert.equal(installed.status, 0, said(installed));
+  assert.match(installed.stdout, /Fetching Node/);
+  assert.equal(m.tenet().status, 0, said(m.tenet()));
+  const gone = m.boot(uninstallFlag);
+  assert.equal(gone.status, 0, said(gone));
+  assert.ok(!existsSync(m.root), said(gone));
+});

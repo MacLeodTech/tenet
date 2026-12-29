@@ -6,7 +6,7 @@ import {cpSync, existsSync, readFileSync, statSync} from 'node:fs';
 import {join} from 'node:path';
 import {builtDist, ROOT, temp, unpacked} from './dist.mjs';
 
-const listing = () => execFileSync('tar', ['-tzf', 'tenet.tar.gz'], {cwd: builtDist(), encoding: 'utf8', maxBuffer: 64e6}).split('\n');
+const listing = () => execFileSync('tar', ['-tzf', 'tenet.tar.gz'], {cwd: builtDist(), encoding: 'utf8', maxBuffer: 64e6}).split(/\r?\n/);   // Windows tar ends lines with CRLF
 
 test('the package has a checksum that matches it', () => {
   const hex = createHash('sha256').update(readFileSync(join(builtDist(), 'tenet.tar.gz'))).digest('hex');

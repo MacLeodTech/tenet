@@ -9,20 +9,42 @@ import {delimiter, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const MARK = 'tenet-installer';
-const VERSION = /^\d+\.\d+\.\d+/;
+// Put in every folder the installer makes. Only those are replaced or removed: a custom root may hold other folders
+// with names like ours (pyenv has versions/3.12.1).
+const OWNED = '.tenet-installer';
 
 // Stays where it is across upgrades, so the command and editor settings that name it do not go stale.
 const LAUNCH = `// ${MARK}
 import {readFileSync} from 'node:fs';
-const version = readFileSync(new URL('current', import.meta.url), 'utf8').trim();
-const {main} = await import(new URL(\`versions/\${version}/tenet/src/cli.mjs\`, import.meta.url));
-process.exitCode = await main(process.argv.slice(2));
+// The Node may have changed since the install (nvm use, a version per project), and an old one fails with a page of errors.
+const [major, minor, patch] = process.versions.node.split('.').map(Number);
+if (major === 26 ? minor < 15 || minor === 15 && patch < 1 : major < 24) {
+  console.error(\`tenet needs Node 24 or later, and this is \${process.versions.node}. Run the installer again.\`);
+  process.exitCode = 2;
+} else {
+  const version = readFileSync(new URL('current', import.meta.url), 'utf8').trim();
+  const {main} = await import(new URL(\`versions/\${version}/tenet/src/cli.mjs\`, import.meta.url));
+  process.exitCode = await main(process.argv.slice(2));
+}
 `;
 
 const shimPath = (binDir, platform) => join(binDir, platform === 'win32' ? 'tenet.cmd' : 'tenet');
 const ours = file => readFileSync(file, 'utf8').includes(MARK);
 const read = file => existsSync(file) ? readFileSync(file, 'utf8').trim() : null;
 const remove = path => rmSync(path, {recursive: true, force: true});
+const owned = dir => existsSync(join(dir, OWNED));
+
+/** A rename that waits out the moment Windows virus scanners hold on to newly written files. */
+function move(from, to, rename) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return rename(from, to);
+    } catch (error) {
+      if (attempt > 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200 * attempt);
+    }
+  }
+}
 
 function shimText({root, binDir, node, platform}) {
   if (platform !== 'win32') {
@@ -40,7 +62,7 @@ function shimText({root, binDir, node, platform}) {
 }
 
 /** Puts the package in `from` under `root` and points the command at it, once its doctor has passed. */
-export function install({from, root, binDir, node, platform}) {
+export function install({from, root, binDir, node, platform, rename = renameSync}) {
   const {version} = JSON.parse(readFileSync(join(from, 'tenet/package.json'), 'utf8'));
   const shim = shimPath(binDir, platform);
   if (existsSync(shim) && !ours(shim)) {
@@ -49,8 +71,14 @@ export function install({from, root, binDir, node, platform}) {
   const versions = join(root, 'versions');
   const target = join(versions, version);
   const fresh = `${target}.new`;
+  const old = `${target}.old`;
+  for (const dir of [target, fresh, old]) {
+    if (existsSync(dir) && !owned(dir)) throw new Error(`${dir} exists and was not put there by this installer. Move it away, then install again.`);
+  }
   mkdirSync(versions, {recursive: true});
   remove(fresh);
+  mkdirSync(fresh);
+  writeFileSync(join(fresh, OWNED), '');   // first, so that a copy cut short is still known as ours
   cpSync(from, fresh, {recursive: true});
   try {
     execFileSync(node, [join(fresh, 'tenet/bin/tenet.mjs'), 'doctor'], {encoding: 'utf8', stdio: 'pipe'});
@@ -60,11 +88,18 @@ export function install({from, root, binDir, node, platform}) {
     throw new Error(`tenet ${version} does not work on this machine, so nothing was changed:\n${said}`);
   }
   const previous = read(join(root, 'current'));
-  if (existsSync(target)) {   // the same version again: keep the old copy until the new one is in place
-    remove(`${target}.old`);
-    renameSync(target, `${target}.old`);
+  const again = existsSync(target);   // the same version: keep the old copy until the new one is in place
+  if (again) {
+    remove(old);
+    move(target, old, rename);
   }
-  renameSync(fresh, target);
+  try {
+    move(fresh, target, rename);
+  } catch (error) {
+    if (again) move(old, target, rename);
+    remove(fresh);
+    throw error;
+  }
   writeFileSync(join(root, 'launch.mjs'), LAUNCH);
   writeFileSync(join(root, 'current.new'), `${version}\n`);
   renameSync(join(root, 'current.new'), join(root, 'current'));
@@ -72,7 +107,7 @@ export function install({from, root, binDir, node, platform}) {
   writeFileSync(shim, shimText({root, binDir, node, platform}));
   chmodSync(shim, 0o755);
   for (const name of readdirSync(versions)) {
-    if (VERSION.test(name) && name !== version && name !== previous) remove(join(versions, name));
+    if (name !== version && name !== previous && owned(join(versions, name))) remove(join(versions, name));
   }
   return {version, shim, editor: [node, join(root, 'launch.mjs'), 'lsp']};
 }
@@ -85,12 +120,13 @@ export function uninstall({root, binDir, platform, running = process.execPath}) 
   if (existsSync(launch) && ours(launch)) {
     remove(launch);
     remove(join(root, 'current'));
-    for (const [folder, made] of [['versions', VERSION], ['node', /^node-v/]]) {
+    for (const folder of ['versions', 'node']) {
       const path = join(root, folder);
       if (!existsSync(path)) continue;
       for (const name of readdirSync(path)) {
         // Windows will not delete a program that is running: install.ps1 removes that Node afterwards.
-        if (made.test(name) && !(platform === 'win32' && running.startsWith(join(path, name) + sep))) remove(join(path, name));
+        const dir = join(path, name);
+        if (owned(dir) && !(platform === 'win32' && running.startsWith(dir + sep))) remove(dir);
       }
       if (!readdirSync(path).length) rmdirSync(path);
     }
