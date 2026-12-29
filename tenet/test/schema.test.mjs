@@ -4,6 +4,7 @@ import {readdirSync, readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import Ajv from 'ajv';
 import {parse} from 'yaml';
+import {KINDS} from '../src/kinds.mjs';
 import {loadLibrary} from '../src/library.mjs';
 import {convert} from '../src/yaml-to-calm.mjs';
 
@@ -49,4 +50,8 @@ test('unknown top-level keys and wrongly shaped entries are flagged', () => {
 
 test('the control ids offered are the library\'s', () => {
   assert.deepEqual(schema.definitions.controlId.anyOf[0].enum, [...library.controls.keys()].sort());
+});
+
+test('the icons offered are the kinds tenet draws', () => {
+  assert.deepEqual(schema.definitions.node.properties.icon.enum, Object.keys(KINDS));
 });

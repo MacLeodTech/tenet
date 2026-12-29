@@ -97,6 +97,7 @@ test('mistakes are reported at the line in the design', async () => {
   await fails(DESIGN, /block 'private-postgres'.*inside/, 4, POSTGRES.replace('{type: network}', '{use: other}'));
   await fails(DESIGN.replace('  api: {type: service}', '  api: {type: service}\n  orders-db.server: {type: service}'),
     /'orders-db.server'/);
+  await fails(DESIGN, /"icon" of node 'orders-db.server'/, 6, POSTGRES.replace('{type: database,', '{type: database, icon: databse,'));
 });
 
 test('a design is checked and drawn with its blocks, and a finding names the block', async () => {

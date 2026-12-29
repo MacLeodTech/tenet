@@ -35,6 +35,10 @@ test('different wording and no custom connection id is no change', () => {
   assert.match(r.svg(), /No differences from the approved design/);
 });
 
+test('a changed icon is no change', () => {
+  assert.deepEqual(diff(approved.replace('db: {type: database}', 'db: {type: database, icon: cache}')).findings(), []);
+});
+
 test('an added part and a removed connection', () => {
   const r = diff(`${approved.replace('  - api -> db: JDBC\n', '  - api -> cache: TCP\n')
     .replace('connects:', '  cache: {type: database}\nconnects:')}`);
