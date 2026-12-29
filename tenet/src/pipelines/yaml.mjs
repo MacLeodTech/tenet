@@ -2,7 +2,7 @@
 // repository holds: a file that cannot be read says why.
 import {readdirSync, readFileSync, realpathSync, statSync} from 'node:fs';
 import {isAbsolute, join, relative, resolve, sep} from 'node:path';
-import {isAlias, isMap, isSeq, LineCounter, parseDocument} from 'yaml';
+import {isAlias, isMap, isSeq, LineCounter, parseDocument, Scalar, visit} from 'yaml';
 
 const LIMIT = 1024 * 1024;
 const DEPTH = 10;
@@ -56,6 +56,8 @@ function parse(real) {
       const doc = parseDocument(readFileSync(real, 'utf8'), {lineCounter: lines, merge: true, logLevel: 'silent'});
       // Azure repeats a `${{ if }}` key, and every system takes the last of two equal keys.
       if (doc.errors.some(e => e.code !== 'DUPLICATE_KEY')) throw doc.errors[0];
+      // GitLab's `!reference` points elsewhere in the pipeline: it must not read as the list of names it is written as.
+      visit(doc, {Seq: (_, node) => node.tag === '!reference' ? new Scalar('!reference') : undefined});
       read = {data: doc.toJS({maxAliasCount: 100}), doc, lines};
     } catch {
       read = {why: 'not valid YAML'};
