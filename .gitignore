@@ -10,3 +10,22 @@ editors/zed/target/
 # Working notes, kept out of the repository.
 docs/STATUS.md
 docs/ROADMAP.md
+
+# Secrets, and Terraform state and plans, which hold passwords in clear text.
+.env
+.env.*
+!.env.example
+.terraform/
+*.tfstate*
+tfplan
+*.tfplan
+
+# Local to one machine.
+.venv/
+.DS_Store
+*.log
+.claude/settings.local.json
+
+# Design notes and plans, kept out of the repository.
+docs/superpowers/
+.superpowers/
