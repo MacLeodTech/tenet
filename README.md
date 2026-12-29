@@ -15,7 +15,7 @@ This is an independent guide. It is not part of, or endorsed by, FINOS.
 | Write a design in YAML and check a deployment against it | [`docs/15-yaml-and-preview.md`](docs/15-yaml-and-preview.md) |
 | Try it on a cloud stack | [Azure](examples/azure-web-app/README.md), [Google Cloud](examples/gcp-web-app/README.md), [AWS](examples/aws-web-app/README.md) |
 | See it on a large system | [An insurance claims platform](examples/azure-claims-platform/README.md): 23 parts, planted mistakes, and what is missed |
-| Understand the idea, at any technical level | [`docs/README.md`](docs/README.md) (16 pages, with reading paths by role) |
+| Understand the idea, at any technical level | [`docs/README.md`](docs/README.md) (17 pages, with reading paths by role) |
 | Follow hands-on steps | [`GUIDE.md`](GUIDE.md) |
 | Add security controls and enforce them | [`docs/14-control-library-and-templates.md`](docs/14-control-library-and-templates.md) |
 | Keep your standards in their own repository | [`docs/16-standards-repository.md`](docs/16-standards-repository.md) |
@@ -38,7 +38,16 @@ This is an independent guide. It is not part of, or endorsed by, FINOS.
 
 ## Quick start
 
-To check a project of your own against a design written in YAML, you need Node 24 or later, Python 3 and PyYAML:
+To install the `tenet` command (you need Python 3 and Git; see [Installing](docs/17-installing.md)):
+
+```sh
+curl -sSfL https://github.com/MacLeodTech/tenet/releases/latest/download/install.sh | sh      # macOS, Linux
+irm https://github.com/MacLeodTech/tenet/releases/latest/download/install.ps1 | iex           # Windows PowerShell
+```
+
+Then, in your project: `tenet check architecture/design.tenet.yaml --compose compose.yaml`
+
+To work from a clone instead, you need Node 24 or later, Python 3 and PyYAML:
 
 ```
 git clone https://github.com/MacLeodTech/tenet && cd tenet/tenet
@@ -49,7 +58,7 @@ tenet check architecture/design.tenet.yaml --compose compose.yaml
 
 `tenet doctor` says whether your machine has what `tenet` needs.
 
-### On Windows
+### On Windows, from a clone
 
 Install [Git](https://git-scm.com/download/win), Node 24 or later and Python 3, then in PowerShell 7:
 
