@@ -145,7 +145,7 @@ function claim(entry, i) {
 }
 
 /** Whether the quoted text really is at that place. Each line of it is a whole line, or a long enough part of one. */
-function quoted(lines, {line, quote}) {
+export function quoted(lines, {line, quote}) {
   return quote.trim().split('\n').map(part => part.trim()).every((part, i) => {
     const there = lines[line - 1 + i];
     return there !== undefined && (there.trim() === part || (part.length >= 8 && there.includes(part)));

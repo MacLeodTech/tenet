@@ -8,14 +8,29 @@ from pathlib import Path
 from discover_code import code
 from discover_config import config
 from discover_deploy import compose, dockerfiles, kubernetes, terraform
-from discover_model import merge
+from discover_model import Found, Link, Part, merge
 from drift import InputError
 
 
-def discover(repo, files, plan=None):
+AGENT = "found by the agent"
+
+
+def added(claims):
+    """What the agent found. Its quotes have been checked before they get here."""
+    found = Found()
+    for c in claims:
+        if c["kind"] == "part":
+            found.parts.append(Part(c["id"], c["type"], c["file"], c["line"], AGENT))
+        else:
+            found.links.append(Link(c["from"], c["to"], c["protocol"], c["file"], c["line"], AGENT, "fact"))
+    return found
+
+
+def discover(repo, files, plan=None, claims=()):
     founds = [compose(repo, files), kubernetes(repo, files), terraform(repo, files, plan),
               dockerfiles(repo, files), code(repo, files)]
-    return merge([*founds, config(repo, files, merge(founds).parts)])
+    founds.append(config(repo, files, merge(founds).parts))
+    return merge([*founds, added(claims)])
 
 
 def comment(text):
@@ -57,7 +72,7 @@ def written(found):
     if drawn:
         lines.append("connects:" if any(sure for sure, _ in drawn) else "# connects:")
         lines += [line("  - " if sure else "  # - ", f"{l.source} -> {l.target}: {l.protocol}", l) for sure, l in drawn]
-    return "\n".join(lines) + "\n", [{**item, "by": "script"} for item in evidence]
+    return "\n".join(lines) + "\n", [{**item, "by": "agent" if item["rule"] == AGENT else "script"} for item in evidence]
 
 
 def main():
@@ -65,10 +80,12 @@ def main():
     ap.add_argument("--repo", required=True)
     ap.add_argument("--files", required=True, help="a JSON list of the files that may be read, from --repo")
     ap.add_argument("--tfshow", help="path to `terraform|tofu show -json` output")
+    ap.add_argument("--add", help="a JSON list of the agent's claims, already checked")
     a = ap.parse_args()
     try:
         found = discover(Path(a.repo), json.loads(Path(a.files).read_text(encoding="utf-8")),
-                         Path(a.tfshow) if a.tfshow else None)
+                         Path(a.tfshow) if a.tfshow else None,
+                         json.loads(Path(a.add).read_text(encoding="utf-8")) if a.add else ())
         design, items = written(found)
     except InputError as error:
         print(error, file=sys.stderr)

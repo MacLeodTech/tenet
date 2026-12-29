@@ -76,3 +76,58 @@ test('discover names what it did not read', () => {
   assert.match(r.stdout, /\.env \(holds secrets by its name\)/);
   assert.match(r.stdout, /tests\/compose\.yaml \(test folder\)/);
 });
+
+const SECRETIVE = {'compose.yaml': 'services:\n  api: {image: x}\n  queue: {image: rabbitmq}\n',
+  'app/main.rb': 'send_to("queue")\nPASSWORD = "hunter2hunter2"\n', '.env': 'A=1\n'};
+const add = (dir, additions) => {
+  writeFileSync(join(dir, 'additions.json'), JSON.stringify(additions));
+  return tenet(dir, 'discover', '--add', 'additions.json');
+};
+const link = {kind: 'link', from: 'api', to: 'queue', protocol: 'AMQP', file: 'app/main.rb', line: 1, quote: 'send_to("queue")'};
+const draftOf = dir => readFileSync(join(dir, 'draft.tenet.yaml'), 'utf8');
+
+test('what the agent adds with a real quote enters the draft, marked as the agent\'s', () => {
+  const dir = repo(SECRETIVE);
+  tenet(dir, 'discover');
+  const r = add(dir, {add: [link, {kind: 'part', id: 'mailer', type: 'service', file: 'app/main.rb', line: 1, quote: 'send_to("queue")'}]});
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(draftOf(dir), /^ {2}- api -> queue: AMQP +# app\/main\.rb:1 found by the agent$/m);
+  assert.match(draftOf(dir), /^ {2}mailer: \{type: service\}/m);
+  const {items} = JSON.parse(readFileSync(join(dir, 'discover.json'), 'utf8'));
+  assert.equal(items.find(i => i.id === 'api -> queue').by, 'agent');
+  const before = draftOf(dir);
+  assert.equal(add(dir, {add: [link]}).status, 0);
+  assert.equal(draftOf(dir), before, 'adding it again changes nothing');
+});
+
+test('a claim whose evidence does not hold is dropped and said so', () => {
+  const dir = repo(SECRETIVE);
+  tenet(dir, 'discover');
+  const before = draftOf(dir);
+  const r = add(dir, {add: [{...link, line: 2}, {...link, file: '.env', quote: 'A=1'}, {...link, to: 'nowhere'},
+    {...link, line: 2, quote: 'PASSWORD = "hunter2hunter2"'}, {...link, protocol: 'carrier pigeon'}]});
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Dropped 5 of 5/);
+  assert.equal(draftOf(dir), before);
+  assert.doesNotMatch(r.stdout + r.stderr, /hunter2/);
+});
+
+test('a doubt is reported and removes nothing', () => {
+  const dir = repo(SECRETIVE);
+  tenet(dir, 'discover');
+  const before = draftOf(dir);
+  const r = add(dir, {doubt: [{id: 'queue', reason: 'nothing sends to it', file: 'compose.yaml', line: 3, quote: 'queue: {image: rabbitmq}'}]});
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /queue: nothing sends to it/);
+  assert.equal(draftOf(dir), before);
+});
+
+test('a draft a person has edited is not written over', () => {
+  const dir = repo(SECRETIVE);
+  tenet(dir, 'discover');
+  writeFileSync(join(dir, 'draft.tenet.yaml'), `${draftOf(dir)}# mine\n`);
+  const r = add(dir, {add: [link]});
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /has been edited/);
+  assert.match(draftOf(dir), /# mine/);
+});

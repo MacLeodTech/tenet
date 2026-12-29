@@ -29,6 +29,7 @@ const USAGE = `Usage:
   tenet discover [--repo <dir>] [--tfshow <file>] [--out <file.yaml>]
                            draft a design from the files of a repository (default draft.tenet.yaml): what deploys it,
                            its code and its settings; guesses are comments
+                           discover --add <file.json>: put in the draft what the tenet-discover skill found and quoted
   tenet doctor               whether this machine has what tenet needs
   tenet lsp [--preview]      language server for editors: underlines findings in *.tenet.yaml files
   tenet scan-context <file.yaml>   for the tenet-scan skill: the files of --repo a scan may read
@@ -48,7 +49,7 @@ Options:
 const OPTIONS = {
   library: {type: 'string', multiple: true}, format: {type: 'string', default: 'text'},
   design: {type: 'string'}, repo: {type: 'string'}, compose: {type: 'string'}, tfshow: {type: 'string'}, kubernetes: {type: 'string'},
-  'update-standards': {type: 'boolean'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'},
+  'update-standards': {type: 'boolean'}, add: {type: 'string'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'},
   stdio: {type: 'boolean'},   // lsp: some editors name the transport
   views: {type: 'boolean'},   // render, watch
   preview: {type: 'boolean'},   // lsp: draw <name>.preview.svg while typing
