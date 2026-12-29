@@ -35,6 +35,10 @@ test('different wording and no custom connection id is no change', () => {
   assert.match(r.svg(), /No differences from the approved design/);
 });
 
+test('a changed icon is no change', () => {
+  assert.deepEqual(diff(approved.replace('db: {type: database}', 'db: {type: database, icon: cache}')).findings(), []);
+});
+
 test('an added part and a removed connection', () => {
   const r = diff(`${approved.replace('  - api -> db: JDBC\n', '  - api -> cache: TCP\n')
     .replace('connects:', '  cache: {type: database}\nconnects:')}`);
@@ -42,6 +46,9 @@ test('an added part and a removed connection', () => {
   assert.deepEqual(r.findings().map(f => [f.severity, f.source, f.element]),
     [['warning', 'diff', 'cache'], ['warning', 'diff', 'r-api-cache'], ['warning', 'diff', 'r-api-db']]);
   assert.match(r.svg(), /class="tenet-added" data-for="cache"/);
+  assert.match(r.svg(), /<polyline class="tenet-added" data-for="r-api-cache"/);
+  assert.match(r.svg(), /<polyline class="tenet-removed" data-for="r-api-db"/);
+  assert.match(r.svg(), /class="tenet-subtitle"[^>]*>Compared with the approved design</);
   assert.doesNotMatch(r.svg(), /No differences/);
 });
 

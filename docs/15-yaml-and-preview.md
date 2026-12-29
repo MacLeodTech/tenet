@@ -803,17 +803,67 @@ What to expect:
 
 ## The picture
 
-- Controls are listed on the part they apply to. Connection controls are listed underneath.
-- A failing part has a red outline, and the reason is listed underneath.
+A picture has the design's title, the parts, a line for each connection with its protocol, a key to what is shown, and
+underneath, the connection controls and the findings. Views and comparisons say which they are under the title.
+
+- Controls are listed on the part they apply to. Each control on connections is one line underneath: on all of them,
+  or naming whichever is fewer, those that have it or those that do not.
+- A failing part has a solid red outline, and the reason is listed underneath.
+- In `diff`, an added part or line is solid green and says **Added**; a removed one is dashed red and says **Removed**.
+- A white box with a dashed grey edge is an outside system: `runtime: {external: true}`.
 - A file that cannot be read gets a red banner over the last good diagram.
 - "Design not checked" means checks have not finished or could not run. It is not a pass.
+
+### What kind each part is drawn as
+
+A part's shape, icon and word come from the first of these that says: its `icon`, its Terraform resource
+(`runtime.terraform-address`), its `type`. tenet does not guess from a part's name, so a database called "Redis" with
+no Terraform is drawn as a database until you write `icon: cache`.
+
+```yaml
+nodes:
+  sessions: {type: database, icon: cache}
+  bureau: {type: system, name: Credit bureau, runtime: {external: true}}
+```
+
+`icon` changes the picture only: no check or `diff` reads it. Its values are:
+
+| `icon` | Also picked from |
+|---|---|
+| `person` | type `actor` |
+| `webapp` | type `webclient`, static web app resources |
+| `service` | type `service`, web app, container and virtual machine resources |
+| `function` | function resources |
+| `database` | type `database`, database, search and warehouse resources |
+| `cache` | Redis and Memcached resources |
+| `storage` | storage accounts and buckets |
+| `queue` | queue, topic and event stream resources |
+| `gateway` | load balancers, API gateways, CDNs |
+| `secrets` | key vaults, secret managers, key management |
+| `logs` | log and monitoring resources |
+| `cluster` | Kubernetes and ECS clusters |
+| `directory` | type `ldap` |
+| `data` | type `data-asset` |
+| `network` | type `network`, virtual networks and subnets |
+| `router` | routers, transit gateways |
+| `switch` | virtual switches |
+| `firewall` | firewalls and web application firewalls |
+| `identity` | sign-in services |
+| `registry` | container and package registries |
+| `dns` | DNS zones |
+| `vpn` | VPN and virtual network gateways, direct links |
+| `job` | scheduled and batch jobs |
+| `system` | types `system` and `ecosystem` |
+
+A type of your own is a plain box showing that word; a type from CALM's icon packs, such as `azure:key-vault`, keeps
+its pack's icon.
 
 ## Views of a large design
 
 One picture of a few dozen parts is hard to read. `render --views` and `watch --views` also write:
 
 - `<name>.overview.svg`: each top-level group (a part that `contains` others) as one box, and each part in no group
-  as itself. All connections between two boxes are one arrow, and it lists only the controls that all of them
+  as itself. All connections between two boxes are one arrow, which carries only the controls that all of them
   have. A box is red when anything inside it fails. Every finding is listed.
 - `<name>.view-<id>.svg` for each top-level group: its parts, the parts they connect to, and the groups those are in.
   It lists the findings on what it shows. With none of its own, it says how many errors are elsewhere in the design.

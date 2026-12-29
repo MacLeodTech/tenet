@@ -224,6 +224,35 @@
         "description": {
           "description": "What this part is for."
         },
+        "icon": {
+          "description": "What the part is drawn as. It changes the picture only. Without it, tenet goes by the Terraform resource, then the type.",
+          "enum": [
+            "person",
+            "webapp",
+            "service",
+            "function",
+            "database",
+            "cache",
+            "storage",
+            "queue",
+            "gateway",
+            "secrets",
+            "logs",
+            "cluster",
+            "directory",
+            "data",
+            "network",
+            "router",
+            "switch",
+            "firewall",
+            "identity",
+            "registry",
+            "dns",
+            "vpn",
+            "job",
+            "system"
+          ]
+        },
         "controls": {
           "$ref": "#/definitions/controls"
         },
@@ -249,6 +278,9 @@
             },
             "kubernetes-workload": {
               "description": "The workload this part is deployed as, as name or namespace/name, or a list of them."
+            },
+            "external": {
+              "description": "true: someone else runs this part. It is drawn as an outside system."
             }
           }
         },

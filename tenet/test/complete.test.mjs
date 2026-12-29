@@ -1,6 +1,7 @@
 import './scratch.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {KINDS} from '../src/kinds.mjs';
 import {complete, hover} from '../src/complete.mjs';
 
 /** The labels offered where `|` is. */
@@ -41,6 +42,7 @@ test('a key already written is not offered again, and a new part id is not guess
 test('known values', () => {
   has(at('nodes:\n  api:\n    type: |'), 'service', 'database', 'actor');
   has(at('nodes:\n  api: {type: da|'), 'database');
+  assert.deepEqual(at('nodes:\n  api:\n    icon: |'), Object.keys(KINDS));
   has(at('connects:\n  - a -> b: |'), 'HTTPS', 'mTLS');
   has(at('connects:\n  - a -> b: {protocol: |'), 'JDBC');
   has(at('controls: [|'), 'SEC-SECRET-01');

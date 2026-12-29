@@ -56,6 +56,7 @@ test('a deployment that matches passes and says so', () => {
   const r = p.run('--tfshow', 'plan.json');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(p.svg(), /No errors against the deployment/);
+  assert.match(p.svg(), /class="tenet-subtitle"[^>]*>Compared with what is deployed</);
   assert.doesNotMatch(p.svg(), /All design checks pass/);
 });
 

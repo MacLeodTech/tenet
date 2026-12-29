@@ -170,3 +170,10 @@ test('controls on the design as a whole are written as a list too', () => {
   const {arch} = convert(`controls: [SEC-EXPOSE-01]\n${Y}`, lib);
   assert.equal(arch.controls.expose.requirements[0].config['control-id'], 'SEC-EXPOSE-01');
 });
+
+test('an icon is one of the known kinds, or the design is wrong on that line', () => {
+  assert.equal(convert('nodes:\n  a: {type: service, icon: queue}\n', lib).arch.nodes[0].icon, 'queue');
+  for (const icon of ['qeue', 'toString', 'null', '7', '[queue]', '{a: 1}'])
+    assert.throws(() => convert(`nodes:\n  a:\n    type: service\n    icon: ${icon}\n`, lib),
+      {name: 'DesignError', line: 4, message: /^"icon" of node 'a' is not one of person, webapp, service, .*, system$/}, icon);
+});

@@ -127,7 +127,17 @@ test('render --views writes the views beside the full picture', () => {
   assert.deepEqual(p.files(), ['x.overview.svg', 'x.view-claims.svg', 'x.view-edge.svg']);
   assert.ok(existsSync(join(p.dir, 'x.svg')));
   assert.match(p.read('x.overview.svg'), /data-node-id="claims"/);
+  assert.match(p.read('x.overview.svg'), /class="tenet-subtitle"[^>]*>Overview</);
+  assert.match(p.read('x.view-claims.svg'), /class="tenet-subtitle"[^>]*>Claims</);
   assert.doesNotMatch(p.read('x.overview.svg'), /data-node-id="db"/);
+});
+
+test('the overview counts the design\'s connections, not its merged arrows', () => {
+  const p = project(design.replace('  - api -> db: JDBC\n', '  - api -> db: {protocol: JDBC, controls: [SEC-TLS-01]}\n')
+    .replace('  - user -> gate: HTTPS\n', '  - user -> gate: {protocol: HTTPS, controls: [SEC-TLS-01]}\n')
+    .replace('  - gate -> api: HTTPS\n', '  - gate -> api: {protocol: HTTPS, controls: [SEC-TLS-01]}\n'));
+  p.render();
+  assert.match(p.read('x.overview.svg'), />SEC-TLS-01: all 3 connections</);
 });
 
 test('a view outlines the failing group and never claims to pass when the design fails', async () => {

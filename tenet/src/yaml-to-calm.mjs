@@ -2,6 +2,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {isSeq, LineCounter, parseDocument} from 'yaml';
 import {expand} from './blocks.mjs';
 import {DesignError} from './design-error.mjs';
+import {KINDS} from './kinds.mjs';
 
 const SCHEMA = 'https://calm.finos.org/release/1.2/meta/calm.json';
 /** Keys of the short form; everything else at the top level is CALM and passes through. */
@@ -256,6 +257,8 @@ export function convert(text, library) {
     const {type, 'node-type': nodeType = type, name = id, description = String(name), controls, contains, runtime, ...rest} = spec;
     if (!nodeType) throw new DesignError(`node '${id}' has no type`, keyLine('nodes', id));
     if (typeof nodeType !== 'string') throw new DesignError(`the type of node '${id}' must be text`, line('nodes', id));
+    if (rest.icon !== undefined && !(typeof rest.icon === 'string' && Object.hasOwn(KINDS, rest.icon)))
+      throw new DesignError(`"icon" of node '${id}' is not one of ${Object.keys(KINDS).join(', ')}`, line('nodes', id, 'icon'));
     if (contains && !Array.isArray(contains))
       throw new DesignError(`"contains" of node '${id}' must be a list`, line('nodes', id, 'contains'));
     const node = {'unique-id': id, 'node-type': nodeType, name: String(name), description, ...rest};

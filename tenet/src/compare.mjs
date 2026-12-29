@@ -9,5 +9,5 @@ import {run} from './pipeline.mjs';
 export function compare(file, {compose, tfshow, kubernetes, repo = '.', 'tf-dir': tfDir, ...options}) {
   const deployment = kubernetes ? {kind: 'kubernetes', path: resolve(repo, kubernetes)} : compose ? {kind: 'compose', path: resolve(repo, compose)} : {kind: 'terraform', path: resolve(tfshow), tfDir: tfDir && resolve(tfDir)};
   return run(file, {...options, extra: arch => checkDeployment(arch, deployment),
-    passed: 'No errors against the deployment'});
+    passed: 'No errors against the deployment', subtitle: 'Compared with what is deployed'});
 }

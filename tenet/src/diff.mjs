@@ -64,6 +64,11 @@ export function compareDesigns(approved, asBuilt) {
 
   const [old, now] = [links(approved), links(asBuilt)];
   const removed = [];
+  // A line is added when everything it joins is new: an "interacts" may have gained only one of several.
+  const kept = new Set([...now.connections].filter(([key]) => old.connections.has(key)).flatMap(([, c]) => c.relationships));
+  for (const [key, c] of now.connections)
+    if (!old.connections.has(key))
+      c.relationships.filter(r => !kept.has(r)).forEach(r => marks.set(r['unique-id'], 'added'));
   for (const [key, c] of now.connections)
     if (!old.connections.has(key))
       findings.push(finding(c.id, `connection ${c.from} -> ${c.to} (${protocols(c)}) is not in the approved design`));
@@ -91,10 +96,11 @@ export function compareDesigns(approved, asBuilt) {
 
   // Draw what is built, plus what was approved and is gone.
   const used = new Set(asBuilt.relationships.map(r => r['unique-id']));
+  const gone = [...new Set(removed)].map(r => used.has(r['unique-id']) ? {...r, 'unique-id': `removed-${r['unique-id']}`} : r);
+  gone.forEach(r => marks.set(r['unique-id'], 'removed'));
   const merged = {...asBuilt,
     nodes: [...asBuilt.nodes, ...approved.nodes.filter(n => !after.has(n['unique-id']))],
-    relationships: [...asBuilt.relationships, ...removed.map(r =>
-      used.has(r['unique-id']) ? {...r, 'unique-id': `removed-${r['unique-id']}`} : r)]};
+    relationships: [...asBuilt.relationships, ...gone]};
   return {findings, marks, merged};
 }
 
@@ -114,7 +120,7 @@ export async function diff(approvedFile, asBuiltFile, {library = [], locked = fa
   };
   const {findings, marks, merged} = compareDesigns(await read(approvedFile, text),
     await read(asBuiltFile, readFileSync(asBuiltFile, 'utf8')));
-  const svg = await draw(merged, findings, {checked: true, marks,
+  const svg = await draw(merged, findings, {checked: true, marks, subtitle: 'Compared with the approved design',
     passed: findings.length ? null : 'No differences from the approved design'});
   return {findings, svg, ran: true};
 }

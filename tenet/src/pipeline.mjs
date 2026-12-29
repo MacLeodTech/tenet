@@ -69,7 +69,7 @@ const today = () => new Date().toLocaleDateString('en-CA');
  * Convert, check and draw one design. Writes nothing but tenet.lock. Throws DesignError for a bad file.
  * `onDraft` receives the unchecked diagram before the slower checks start.
  */
-export async function run(file, {repoChecks = false, repo = '.', compose, tfshow, kubernetes, library = [], updateStandards = false, locked = false, offline = false, onDraft, extra, passed} = {}) {
+export async function run(file, {repoChecks = false, repo = '.', compose, tfshow, kubernetes, library = [], updateStandards = false, locked = false, offline = false, onDraft, extra, passed, subtitle} = {}) {
   const text = readFileSync(file, 'utf8');
   const {lib, standards, sets, warnings} = await libraryFor(file, text, {library, updateStandards, locked, offline});
   const {arch, meta, findings, where} = convert(text, lib);
@@ -77,7 +77,7 @@ export async function run(file, {repoChecks = false, repo = '.', compose, tfshow
     findings.push({severity: 'info', source: 'standards', element: null, control: null, message, file: null, line: null});
   if (standards) findings.push(...evaluate(arch, standards, sets));
   arch.$id ??= `https://example.invalid/${basename(outputsFor(file).json)}`;
-  await onDraft?.({arch, svg: await draw(arch, findings, {checked: false})});
+  await onDraft?.({arch, svg: await draw(arch, findings, {checked: false, subtitle})});
 
   const patterns = [...(meta.pattern ? [resolve(dirname(file), meta.pattern)] : []),
     ...(standards ? patternsFor(standards, sets) : [])];
@@ -94,7 +94,7 @@ export async function run(file, {repoChecks = false, repo = '.', compose, tfshow
   const all = [...applyWaivers(found, meta.waivers, today()).map(named),
     ...acceptedProblems(meta.accepted)];
   const ran = checks.every(c => c.ran);
-  return {arch, svg: await draw(arch, all, {checked: ran, passed}), findings: all, ran, where, passed};
+  return {arch, svg: await draw(arch, all, {checked: ran, passed, subtitle}), findings: all, ran, where, passed};
 }
 
 /** Written in place, not by rename, so an open editor preview sees the change. */
