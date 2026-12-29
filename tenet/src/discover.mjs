@@ -35,6 +35,8 @@ const sha256 = text => createHash('sha256').update(text).digest('hex');
 const PROTOCOLS = ['HTTP', 'HTTPS', 'FTP', 'SFTP', 'JDBC', 'WebSocket', 'SocketIO', 'LDAP', 'AMQP', 'TLS', 'mTLS', 'TCP'];
 const TYPES = ['actor', 'service', 'database', 'system', 'network', 'ldap', 'webclient', 'data-asset', 'ecosystem'];
 const ID = /^[a-z][a-z0-9-]*$/;
+/** A setting given as a reference to a value kept elsewhere, such as `secret_id = var.name`: there is nothing to hide. */
+const REFERENCE = /(?<=[:=]\s*)(?:(?:var|local|module|data)\.[\w.[\]"-]+|process\.env\.\w+|os\.environ\[[^\]]+\]|\$\{[\w.]+\})(?=[\s,;]*$)/;
 const RESERVED = ['system', 'user', 'true', 'false', 'null', 'yes', 'no', 'on', 'off'];
 
 /**
@@ -60,7 +62,8 @@ function checked(additions, ids, repo, files, hidden) {
     if (!quoted(lines, c)) return 'the quote is not on that line';
     const span = lines.slice(c.line - 1, c.line - 1 + c.quote.trim().split('\n').length);
     // Values known from elsewhere in the repository, and anything on the line itself that reads as one.
-    const secret = line => hidden.some(value => line.includes(value)) || clean(line).includes('[redacted]');
+    const secret = line => hidden.some(value => line.includes(value)) ||
+      !REFERENCE.test(line) && clean(line).includes('[redacted]');
     return span.some(secret) ? 'the line holds a secret' : null;
   };
   const known = new Set([...ids, ...add.filter(c => c?.kind === 'part' && typeof c.id === 'string').map(c => c.id)]);

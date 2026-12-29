@@ -131,3 +131,12 @@ test('a draft a person has edited is not written over', () => {
   assert.match(r.stderr, /has been edited/);
   assert.match(draftOf(dir), /# mine/);
 });
+
+test('a line that only names where a secret is kept can be quoted', () => {
+  const dir = repo({...SECRETIVE, 'infra/gateway.tf': '  key_vault_secret_id = var.certificate_secret_id\n  password = "hunter2hunter2"\n'});
+  tenet(dir, 'discover');
+  const from = line => ({...link, file: 'infra/gateway.tf', line: 1, quote: line});
+  const r = add(dir, {add: [from('key_vault_secret_id = var.certificate_secret_id'), {...from('password = "hunter2hunter2"'), line: 2}]});
+  assert.match(r.stdout, /Dropped 1 of 2/);
+  assert.match(r.stdout, /gateway\.tf:2: the line holds a secret/);
+});
