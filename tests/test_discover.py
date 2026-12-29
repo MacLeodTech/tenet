@@ -4,6 +4,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from discover_deploy import compose, dockerfiles, kubernetes, terraform
+from discover_code import code
+from discover_model import merge
 
 FIXTURE = ROOT / "tests" / "discover" / "fixture"
 
@@ -79,6 +81,38 @@ class Deploy(unittest.TestCase):
         found = terraform(FIXTURE, ["infra/main.tf"], plan_file)
         self.assertEqual([p.key for p in found.parts], [p["id"] for p in expected])
         self.assertEqual({p.file for p in found.parts}, {"plan.json"})
+
+CODE = ["api/app.py", "api/requirements.txt", "worker/index.ts", "worker/package.json"]
+
+
+class Code(unittest.TestCase):
+    def test_code_gives_a_guessed_part_and_what_it_talks_to(self):
+        found = code(FIXTURE, CODE)
+        self.assertEqual({p.key: (p.root, p.certainty) for p in found.parts}, {"api": ("api", "guess"), "worker": ("worker", "guess")})
+        links = {(l.source, l.target, l.protocol, l.file, l.line, l.certainty) for l in found.links}
+        self.assertEqual(links, {("api", "@postgres", "TCP", "api/app.py", 1, "guess"),
+                                 ("api", "pay.example.com", "HTTPS", "api/app.py", 6, "guess"),
+                                 ("worker", "@rabbitmq", "AMQP", "worker/index.ts", 1, "guess")})
+
+    def test_a_manifest_with_no_code_is_no_part(self):
+        with repo(**{"package.json": '{"dependencies": {"pg": "1"}}'}) as d:
+            self.assertEqual(code(Path(d), ["package.json"]).parts, [])
+
+
+class Merge(unittest.TestCase):
+    def merged(self):
+        return merge([compose(FIXTURE, ["compose.yaml"]), dockerfiles(FIXTURE, ["api/Dockerfile"]), code(FIXTURE, CODE)])
+
+    def test_one_part_however_many_files_show_it(self):
+        parts = {p.key: p for p in self.merged().parts}
+        self.assertEqual(sorted(parts), ["api", "db", "pay-example-com", "rabbitmq", "web", "worker"])
+        self.assertEqual((parts["api"].file, parts["api"].certainty), ("compose.yaml", "fact"))
+        self.assertEqual((parts["rabbitmq"].type, parts["rabbitmq"].certainty), ("database", "guess"))
+
+    def test_a_client_library_points_at_the_one_store_of_its_kind(self):
+        pairs = [(l.source, l.target) for l in self.merged().links]
+        self.assertEqual(pairs.count(("api", "db")), 1)
+        self.assertNotIn(("api", "postgres"), pairs)
 
 
 if __name__ == "__main__":

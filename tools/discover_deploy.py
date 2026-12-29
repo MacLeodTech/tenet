@@ -3,7 +3,7 @@ import json, posixpath, re
 
 import yaml
 
-from discover_model import Found, Link, Part, chosen
+from discover_model import Found, Link, Part, chosen, family
 
 COMPOSE = re.compile(r"(^|/)(docker-)?compose([.-][\w.-]+)?\.ya?ml$")
 # Images whose container holds data.
@@ -75,6 +75,7 @@ def compose(repo, files):
                     part = parts[name] = Part(name, "service", file, line, "compose service", hosts={name})
                     found.parts.append(part)
                 if image and kind_of(image) == "database": part.type = "database"
+                if image and part.type == "database": part.family = part.family or family(image)
                 if context and "://" not in context: part.root = folder(file, context)
                 part.hosts.update(filter(None, (text(at(service, k)) for k in ("container_name", "hostname"))))
                 depends = at(service, "depends_on")
@@ -136,6 +137,7 @@ def kubernetes(repo, files):
             parts[name] = part = Part(name, "service", file, line, "kubernetes workload", hosts={name},
                                       runtime={"kubernetes-workload": f"{kind}/{name}"})
             if any(kind_of(i) == "database" for i in images): part.type = "database"
+            if part.type == "database": part.family = next(filter(None, map(family, images)), None)
             part_labels = labels(at(spec, "template", "metadata", "labels")
                                  or at(spec, "jobTemplate", "spec", "template", "metadata", "labels"))
             pods.append((part, part_labels))
@@ -186,7 +188,7 @@ def terraform(repo, files, plan):
             inside_module = "modules" in file.split("/")[:-1]
             part = Part(identifier(address, kind, used), "database" if store else "service", file, line,
                         "terraform resource", runtime={} if inside_module else {"terraform-address": address},
-                        hosts={given[1]} if given else set())
+                        hosts={given[1]} if given else set(), family=family(kind) if store else None)
             found.parts.append(part)
             folders.setdefault(posixpath.dirname(file), []).append((address, part, body))
     for members in folders.values():
@@ -213,7 +215,7 @@ def planned(path):
     found = Found()
     for p in drafted:
         found.parts.append(Part(p["id"], "database" if p["store"] else "service", name, 0, "terraform plan",
-                                runtime={"terraform-address": p["block"]}))
+                                runtime={"terraform-address": p["block"]}, family=family(p["type"]) if p["store"] else None))
     for source, target, _ in draft.connections(drafted, configuration, links):
         found.links.append(Link(source, target, "TCP", name, 0, "terraform plan reference", "guess"))
     return found
