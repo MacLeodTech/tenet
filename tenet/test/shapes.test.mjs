@@ -104,3 +104,14 @@ test('a sample in the key keeps its shape', () => {
   // Nothing of a small shape runs outside it.
   for (const d of drawn) assert.doesNotMatch(d, /h-(3[5-9]|[4-9]\d)|h(3[5-9]|[4-9]\d)/, d);
 });
+
+test('a group says what it is, unless it is only a system', () => {
+  const title = n => group(n, [], {x: 0, y: 0, width: 400, height: 200}).title;
+  assert.match(title(node('network')), />Network</);
+  assert.match(title(node('system', {icon: 'cluster'})), />Cluster</);
+  assert.match(title(node('system', {metadata: [{runtime: {external: true}}]})), />Outside system</);
+  assert.match(title(node('mainframe')), />mainframe</);
+  assert.doesNotMatch(title(node('system')), />System</);
+  const heading = headingOf(node('network', {name: 'n'.repeat(30)}), []);
+  assert.ok(heading.width >= textWidth('n'.repeat(30), 13) + textWidth('Network', 10.5));
+});

@@ -81,3 +81,16 @@ test('too many copies draws each part once, and says so', async t => {
 test('no parts', async () => {
   assert.deepEqual(await layout({nodes: [], relationships: []}, size), {width: 0, height: 0, boxes: [], lines: []});
 });
+
+test('a large design is laid out in seconds', async () => {
+  let seed = 7;
+  const random = n => (seed = (seed * 48271) % 2147483647) % n;
+  const ids = Array.from({length: 150}, (_, i) => `n${i}`), groups = Array.from({length: 15}, (_, i) => `g${i}`);
+  const arch = {nodes: nodes(...groups, ...ids), relationships: [
+    ...groups.map((g, i) => holds(`c-${g}`, g, ...ids.slice(i * 10, i * 10 + 10))),
+    ...Array.from({length: 200}, (_, i) => connects(`r${i}`, ids[random(150)], ids[random(150)], {protocol: 'HTTPS'}))]};
+  const started = performance.now();
+  await layout(arch, size);
+  const seconds = (performance.now() - started) / 1000;
+  assert.ok(seconds < 8, `${seconds.toFixed(1)} s`);
+});

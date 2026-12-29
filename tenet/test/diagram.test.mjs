@@ -146,3 +146,30 @@ test('a design with nothing in it still makes a picture, and the same design the
   parse(await draw({nodes: arch.nodes, relationships: []}, [], {checked: true}));
   assert.equal(await draw(arch, [], {checked: true}), await draw(arch, [], {checked: true}));
 });
+
+test('a connection with the same ends as another is named with its protocol', () => {
+  const twice = {relationships: [link('one', 'a', 'b', {protocol: 'HTTPS', controls: control('SEC-TLS-01')}),
+    link('two', 'a', 'b', {protocol: 'JDBC'}), link('three', 'b', 'c', {controls: control('SEC-TLS-01')})]};
+  assert.deepEqual(controlLines(twice), ['SEC-TLS-01: 2 of 3 connections, not a → b (JDBC)']);
+});
+
+test('only connections are counted', () => {
+  const options = {'unique-id': 'choice', 'relationship-type': {options: []}};
+  assert.deepEqual(controlLines({relationships: [...many(2, []).relationships, options]}), ['SEC-TLS-01: all 2 connections']);
+});
+
+test('a removed connection is not counted as lacking a control', async () => {
+  const relationships = [link('old', 'api', 'db'), link('new', 'db', 'api', {controls: control('SEC-TLS-01')})];
+  const svg = await draw({nodes: arch.nodes, relationships}, [], {checked: true, marks: new Map([['old', 'removed']])});
+  assert.ok(svg.includes('>SEC-TLS-01: db → api<'), svg.match(/>SEC-TLS[^<]*</g)?.join());
+});
+
+test('the word on an added part stays clear of the title of its group', async () => {
+  const svg = await draw({nodes: [node('g', 'system'), node('api', 'service')], relationships: [
+    {'unique-id': 'c', 'relationship-type': {'composed-of': {container: 'g', nodes: ['api']}}}]}, [],
+  {checked: true, marks: new Map([['api', 'added']])});
+  const title = Number(/<text x="[\d.]+" y="([\d.]+)"[^>]*>g<\/text>/.exec(svg)[1]);
+  const [, attrs] = /<text ([^>]*)>Added<\/text>/.exec(svg);
+  assert.match(attrs, /text-anchor="end"/);
+  assert.ok(Number(/ y="([\d.]+)"/.exec(` ${attrs}`)[1]) - 9 > title + 4, attrs);
+});

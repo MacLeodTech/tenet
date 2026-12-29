@@ -176,10 +176,17 @@ export function box(node, controls, {x, y, width, height, failed}) {
 
 const HEADING = {room: 420, side: 14};
 
+/** What a group is, after its title. Most are systems, which goes without saying. */
+function groupWord(node) {
+  const {kind, word, external} = kindOf(node);
+  return kind === 'system' && !external ? '' : wrap(word, 10.5, 160, 1)[0] ?? '';
+}
+
 export function headingOf(node, controls) {
+  const word = groupWord(node);
   const [name] = wrap(node.name ?? node['unique-id'], 13 * 1.08, HEADING.room, 1);
   const ids = packed(controls, HEADING.room);
-  const content = Math.max(textWidth(name ?? '', 13 * 1.08), ...ids.map(l => textWidth(l, 9.5)));
+  const content = Math.max(textWidth(name ?? '', 13 * 1.08) + (word ? textWidth(word, 10.5) + 12 : 0), ...ids.map(l => textWidth(l, 9.5)));
   return {width: Math.ceil(content + 2 * HEADING.side), height: 40 + ids.length * 12};
 }
 
@@ -187,12 +194,14 @@ export function headingOf(node, controls) {
 export function group(node, controls, {x, y, width, height, failed}) {
   const [name] = wrap(node.name ?? node['unique-id'], 13 * 1.08, HEADING.room, 1);
   const {external} = kindOf(node);
+  const word = groupWord(node);
   const halo = 'stroke="#F7F8FA" stroke-width="4" stroke-linejoin="round" paint-order="stroke"';
   return {
     frame: `<g class="calm-container" data-node-id="${escapeXml(node['unique-id'])}"><title>${escapeXml(node.name ?? node['unique-id'])}</title>` +
       `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="10" fill="#F7F8FA" stroke="#B8C0CC"` +
       `${external ? ' stroke-dasharray="6 4"' : ''}/></g>`,
     title: [text(x + HEADING.side, y + 24, 13, name ?? '', `font-weight="bold" fill="#333333" ${halo}`),
+      ...word ? [text(x + HEADING.side + textWidth(name ?? '', 13 * 1.08) + 12, y + 24, 10.5, word, `fill="${GREY}" ${halo}`)] : [],
       ...packed(controls, HEADING.room).map((l, i) =>
         badge(node, l, x + HEADING.side, y + 40 + i * 12, HEADING.room, failed ? '#A93226' : '#4B5563', ` ${halo}`))
     ].join(''),

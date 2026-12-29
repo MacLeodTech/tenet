@@ -27,11 +27,15 @@ function relationshipLabel(relationship) {
 /** One line for each control on connections, naming whichever is fewer: those that have it or those that do not. */
 export function controlLines(arch) {
   const relationships = arch.relationships ?? [];
-  const connections = relationships.filter(r => !isNestedContainment(r));
+  const connections = relationships.filter(r => r['relationship-type']?.connects || r['relationship-type']?.interacts);
   const having = new Map();
   for (const r of connections)
     for (const id of new Set(controlIds(r))) having.set(id, [...having.get(id) ?? [], r]);
-  const names = list => list.map(relationshipLabel).join(', ');
+  // Two connections between the same parts are told apart by their protocol.
+  const uses = new Map();
+  for (const r of connections) uses.set(relationshipLabel(r), (uses.get(relationshipLabel(r)) ?? 0) + 1);
+  const name = r => uses.get(relationshipLabel(r)) > 1 && r.protocol ? `${relationshipLabel(r)} (${r.protocol})` : relationshipLabel(r);
+  const names = list => list.map(name).join(', ');
   const total = connections.length;
   const lines = [...having].map(([id, has]) => {
     if (has.length === 1) return `${id}: ${names(has)}`;
@@ -91,7 +95,7 @@ function keyEntries(nodes, outlined, marked) {
 
 /** The architecture as SVG, with controls labelled, failures marked and results listed underneath. */
 export async function draw(arch, findings, {checked, passed = 'All design checks pass', marks = new Map(),
-  failed: outlined = new Set(), labels = arch, note, subtitle}) {
+  failed: outlined = new Set(), labels = arch, counted = arch, note, subtitle}) {
   const nodes = new Map((arch.nodes ?? []).map(n => [n['unique-id'], n]));
   const errors = findings.filter(f => f.severity === 'error');
   const failing = new Set([...outlined, ...errors.map(f => f.element)]);
@@ -112,7 +116,9 @@ export async function draw(arch, findings, {checked, passed = 'All design checks
       const {word, colour, dash} = MARKS[mark];
       marked.add(mark);
       outlines.push(outline(mark, at.id, at, colour, dash),
-        text(at.x, at.y - 7, word, `fill="${colour}" font-weight="bold" stroke="#fff" stroke-width="3" paint-order="stroke"`, 10.5));
+        // On the top edge at the right: above the box it would cover the title of a group.
+        text(at.x + at.width - 8, at.y + 4, word,
+          `text-anchor="end" fill="${colour}" font-weight="bold" stroke="#fff" stroke-width="3" paint-order="stroke"`, 10.5));
     }
     if (failed) {
       anyFailed = true;
@@ -125,7 +131,9 @@ export async function draw(arch, findings, {checked, passed = 'All design checks
     return line(l, mark);
   });
 
-  const rows = controlLines(arch).map(row => [row, '#222222']);
+  // What is gone is not a connection that lacks anything.
+  const rows = controlLines({relationships: (counted.relationships ?? []).filter(r => marks.get(r['unique-id']) !== 'removed')})
+    .map(row => [row, '#222222']);
   const relationships = new Map((labels.relationships ?? []).map(r => [r['unique-id'], r]));
   for (const f of findings) {
     const where = relationships.has(f.element) ? relationshipLabel(relationships.get(f.element)) : f.element;

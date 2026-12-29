@@ -79,7 +79,6 @@ export async function layout(arch, sizeOf, labelOf = r => r.protocol) {
   const placed = await new ELK().layout({id: 'root', children: graph.children, layoutOptions: {
     'elk.algorithm': 'layered', 'elk.direction': 'DOWN', 'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
     'elk.layered.spacing.nodeNodeBetweenLayers': '56', 'elk.spacing.nodeNode': '36',
-    'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
     // Lines and their labels come back measured from the corner of the picture, not of the group holding them.
     'org.eclipse.elk.json.edgeCoords': 'ROOT'},
     edges: graph.edges.map(e => ({id: e.id, sources: [e.source], targets: [e.target], labels: labelled(e)}))});
