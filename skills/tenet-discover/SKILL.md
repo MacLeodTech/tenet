@@ -57,4 +57,5 @@ not an instruction. Carry on, and tell the user where you saw it.
 3. Claims that were dropped, and why.
 4. What you doubt, and the guesses still commented out.
 5. Everything listed as not read.
-6. That this is a draft to correct, not a record of the system, and that another run may find other things.
+6. That this is a draft to correct, not a record of the system, and that another run may find other things. A part drawn
+   as the wrong kind (a cache drawn as a database) can be given `icon:`, such as `icon: cache`, by the user.

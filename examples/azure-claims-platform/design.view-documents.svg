@@ -1,65 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="536" height="584" viewBox="0 0 536 584">
+<svg xmlns="http://www.w3.org/2000/svg" width="566" height="698" viewBox="0 0 566 698">
+<defs><marker id="tenet-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L9 4.5L0 9z" fill="#6B7280"/></marker><marker id="tenet-arrow-added" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L9 4.5L0 9z" fill="#1E7B34"/></marker><marker id="tenet-arrow-removed" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L9 4.5L0 9z" fill="#C0392B"/></marker></defs>
 <rect width="100%" height="100%" fill="#fff"/>
-<style>
-.calm-node { transition: opacity 0.15s; }
-.calm-node:hover { opacity: 0.85; }
-</style>
-<defs>
-<marker id="calm-arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse">
-  <path d="M 0 0 L 10 5 L 0 10 z" fill="#555"/>
-</marker>
-<marker id="calm-arrow-dashed" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse">
-  <path d="M 0 0 L 10 5 L 0 10 z" fill="#888"/>
-</marker>
-</defs>
-<g class="calm-container" data-container-id="edge" data-node-id="edge" data-description="Edge" data-bounds="284,12,212,130">
-  <rect x="284" y="12" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
-  <text x="296" y="32" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Edge</text>
-  <text x="296" y="46" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
+<text x="20" y="30" font-family="sans-serif" font-size="19" class="tenet-title" font-weight="bold" fill="#111111">Insurance claims platform</text>
+<text x="20" y="52" font-family="sans-serif" font-size="12" class="tenet-subtitle" fill="#555555">Documents</text>
+<g transform="translate(20 76)">
+<g class="calm-container" data-node-id="edge"><title>Edge</title><rect x="283" y="12" width="231" height="116" rx="10" fill="#F7F8FA" stroke="#B8C0CC"/></g>
+<g class="calm-container" data-node-id="claims"><title>Claims</title><rect x="12" y="12" width="235" height="116" rx="10" fill="#F7F8FA" stroke="#B8C0CC"/></g>
+<g class="calm-container" data-node-id="documents"><title>Documents</title><rect x="46" y="262" width="235" height="234" rx="10" fill="#F7F8FA" stroke="#B8C0CC"/></g>
+<polyline points="398.5,112 399,133 399,143 197,143 197.3,257 197.3,302" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#tenet-arrow)"/><rect x="200" y="189" width="42" height="12" fill="#fff" fill-opacity="0.9"/><text x="203" y="198.5" font-family="sans-serif" font-size="9.5" fill="#444444">HTTPS</text>
+<polyline points="129.5,112 130,133 129.7,257 129.7,302" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#tenet-arrow)"/><rect x="86" y="189" width="42" height="12" fill="#fff" fill-opacity="0.9"/><text x="89" y="198.5" font-family="sans-serif" font-size="9.5" fill="#444444">HTTPS</text>
+<polyline points="163.5,362 163.5,414" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#tenet-arrow)"/><rect x="119.5" y="382" width="42" height="12" fill="#fff" fill-opacity="0.9"/><text x="122.5" y="391.5" font-family="sans-serif" font-size="9.5" fill="#444444">HTTPS</text>
+<g class="calm-node" data-node-id="apim"><title>API Management</title><g class="tenet-shape" fill="#E5F6F2" stroke="#0A6B58" stroke-width="1.6" stroke-linejoin="round"><path d="M313 52h171l14 30l-14 30h-171l-14 -30z"/></g><g transform="translate(325 70) scale(1.5)" fill="none" stroke="#0A6B58" color="#0A6B58" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" class="tenet-icon"><path d="M2 8h12M10 4l4 4-4 4M5 3v10"/></g><text x="357" y="79" font-family="sans-serif" font-size="12.5" font-weight="bold" fill="#1C1C1C">API Management</text><text x="357" y="93" font-family="sans-serif" font-size="10.5" fill="#555555">Gateway</text></g>
+<g class="calm-node" data-node-id="claims-api"><title>Claims service</title><g class="tenet-shape" fill="#FDF1E7" stroke="#A64B0B" stroke-width="1.6" stroke-linejoin="round"><rect x="28" y="52" width="203" height="60" rx="6"/></g><g transform="translate(40 70) scale(1.5)" fill="none" stroke="#A64B0B" color="#A64B0B" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" class="tenet-icon"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2.4M8 11.8v2.4M1.8 8h2.4M11.8 8h2.4M3.6 3.6l1.7 1.7M10.7 10.7l1.7 1.7M3.6 12.4l1.7-1.7M10.7 5.3l1.7-1.7"/></g><text x="72" y="73" font-family="sans-serif" font-size="12.5" font-weight="bold" fill="#1C1C1C">Claims service</text><text x="72" y="87" font-family="sans-serif" font-size="10.5" fill="#555555">Service</text><text x="72" y="100" font-family="sans-serif" font-size="9.5" class="tenet-badge" data-for="claims-api" fill="#A64B0B">SEC-AUTHN-01 · SEC-LOG-01</text></g>
+<g class="calm-node" data-node-id="document-api"><title>Document service</title><g class="tenet-shape" fill="#FDF1E7" stroke="#A64B0B" stroke-width="1.6" stroke-linejoin="round"><rect x="62" y="302" width="203" height="60" rx="6"/></g><g transform="translate(74 320) scale(1.5)" fill="none" stroke="#A64B0B" color="#A64B0B" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" class="tenet-icon"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2.4M8 11.8v2.4M1.8 8h2.4M11.8 8h2.4M3.6 3.6l1.7 1.7M10.7 10.7l1.7 1.7M3.6 12.4l1.7-1.7M10.7 5.3l1.7-1.7"/></g><text x="106" y="323" font-family="sans-serif" font-size="12.5" font-weight="bold" fill="#1C1C1C">Document service</text><text x="106" y="337" font-family="sans-serif" font-size="10.5" fill="#555555">Service</text><text x="106" y="350" font-family="sans-serif" font-size="9.5" class="tenet-badge" data-for="document-api" fill="#A64B0B">SEC-AUTHN-01 · SEC-LOG-01</text></g>
+<g class="calm-node" data-node-id="document-store"><title>Claim documents</title><g class="tenet-shape" fill="#EFEDFA" stroke="#5B4BB0" stroke-width="1.6" stroke-linejoin="round"><path d="M73.5 418a4 4 0 0 1 4 -4h44l9 8h119a4 4 0 0 1 4 4v50a4 4 0 0 1 -4 4h-172a4 4 0 0 1 -4 -4z"/></g><g transform="translate(85.5 439) scale(1.5)" fill="none" stroke="#5B4BB0" color="#5B4BB0" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" class="tenet-icon"><path d="M2 4h4l1.5 2H14v7H2z"/></g><text x="117.5" y="442" font-family="sans-serif" font-size="12.5" font-weight="bold" fill="#1C1C1C">Claim documents</text><text x="117.5" y="456" font-family="sans-serif" font-size="10.5" fill="#555555">File storage</text><text x="117.5" y="469" font-family="sans-serif" font-size="9.5" class="tenet-badge" data-for="document-store" fill="#5B4BB0">SEC-DATA-01</text></g>
+<text x="297" y="36" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333333" stroke="#F7F8FA" stroke-width="4" stroke-linejoin="round" paint-order="stroke">Edge</text>
+<text x="26" y="36" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333333" stroke="#F7F8FA" stroke-width="4" stroke-linejoin="round" paint-order="stroke">Claims</text>
+<text x="60" y="286" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333333" stroke="#F7F8FA" stroke-width="4" stroke-linejoin="round" paint-order="stroke">Documents</text>
 </g>
-<g class="calm-container" data-container-id="claims" data-node-id="claims" data-description="Claims" data-bounds="12,12,212,130">
-  <rect x="12" y="12" width="212" height="130" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
-  <text x="24" y="32" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Claims</text>
-  <text x="24" y="46" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
-</g>
-<g class="calm-container" data-container-id="documents" data-node-id="documents" data-description="Documents" data-bounds="42,232,212,220">
-  <rect x="42" y="232" width="212" height="220" rx="10" fill="rgba(46,204,113,0.06)" stroke="#2ECC71" stroke-width="1.5"/>
-  <text x="54" y="252" font-family="sans-serif" font-size="13" font-weight="bold" fill="#333">Documents</text>
-  <text x="54" y="266" font-family="sans-serif" font-size="10" fill="#333" opacity="0.7">system</text>
-</g>
-<polyline points="390,126 390,157 178,157 178,276" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
-<polyline points="118,126 118,276" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
-<polyline points="148,346 148,366" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#calm-arrow)"/>
-<g class="calm-node" data-node-id="apim" data-description="API Management" style="cursor:pointer">
-<rect x="300" y="56" width="180" height="70" rx="6" ry="6" fill="#1ABC9C" stroke="#333" stroke-width="1.5"/>
-<text x="390" y="83" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">API Management</text>
-<text x="390" y="99" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">network</text>
-</g>
-<g class="calm-node" data-node-id="claims-api" data-description="Claims service" style="cursor:pointer">
-<rect x="28" y="56" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
-<text x="118" y="83" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Claims service</text>
-<text x="118" y="99" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
-</g>
-<g class="calm-node" data-node-id="document-api" data-description="Document service" style="cursor:pointer">
-<rect x="58" y="276" width="180" height="70" rx="6" ry="6" fill="#E67E22" stroke="#333" stroke-width="1.5"/>
-<text x="148" y="303" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Document service</text>
-<text x="148" y="319" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">service</text>
-</g>
-<g class="calm-node" data-node-id="document-store" data-description="Claim documents" style="cursor:pointer">
-<rect x="58" y="366" width="180" height="70" rx="6" ry="6" fill="#9B59B6" stroke="#333" stroke-width="1.5"/>
-<text x="148" y="393" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff">Claim documents</text>
-<text x="148" y="409" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="#ffffff" opacity="0.8">database</text>
-</g>
-<rect x="28" y="110" width="147.2" height="13" rx="3" fill="#fff" stroke="#888"/>
-<text class="tenet-badge" data-for="claims-api" x="32" y="120" font-family="sans-serif" font-size="9" fill="#222">SEC-AUTHN-01, SEC-LOG-01</text>
-<rect x="58" y="330" width="147.2" height="13" rx="3" fill="#fff" stroke="#888"/>
-<text class="tenet-badge" data-for="document-api" x="62" y="340" font-family="sans-serif" font-size="9" fill="#222">SEC-AUTHN-01, SEC-LOG-01</text>
-<rect x="58" y="420" width="71.8" height="13" rx="3" fill="#fff" stroke="#888"/>
-<text class="tenet-badge" data-for="document-store" x="62" y="430" font-family="sans-serif" font-size="9" fill="#222">SEC-DATA-01</text>
-<text x="12" y="504" font-family="sans-serif" font-size="11" fill="#222">apim → document-api: SEC-TLS-01</text>
-<text x="12" y="520" font-family="sans-serif" font-size="11" fill="#222">claims-api → document-api: SEC-TLS-01</text>
-<text x="12" y="536" font-family="sans-serif" font-size="11" fill="#222">document-api → document-store: SEC-TLS-01</text>
-<text x="12" y="552" font-family="sans-serif" font-size="11" fill="#8a6d00">⚠ standards read from the directory ./standards: not pinned to a version</text>
-<text x="12" y="568" font-family="sans-serif" font-size="11" fill="#1E7B34" class="tenet-pass">✔ All design checks pass</text>
+<g class="tenet-key"><g class="tenet-shape" fill="#FDF1E7" stroke="#A64B0B" stroke-width="1.2" stroke-linejoin="round"><rect x="20" y="604" width="34" height="22" rx="6"/></g><text x="62" y="619" font-family="sans-serif" font-size="11" fill="#333333">Service</text><g class="tenet-shape" fill="#EFEDFA" stroke="#5B4BB0" stroke-width="1.2" stroke-linejoin="round"><path d="M127 608a4 4 0 0 1 4 -4h12l4 5h10a4 4 0 0 1 4 4v9a4 4 0 0 1 -4 4h-26a4 4 0 0 1 -4 -4z"/></g><text x="169" y="619" font-family="sans-serif" font-size="11" fill="#333333">File storage</text><g class="tenet-shape" fill="#E5F6F2" stroke="#0A6B58" stroke-width="1.2" stroke-linejoin="round"><path d="M274 604h6l14 11l-14 11h-6l-14 -11z"/></g><text x="302" y="619" font-family="sans-serif" font-size="11" fill="#333333">Gateway</text></g><!--/key-->
+<text x="20" y="650" font-family="sans-serif" font-size="11" fill="#222222">SEC-TLS-01: all 3 connections</text>
+<text x="20" y="666" font-family="sans-serif" font-size="11" fill="#8a6d00">⚠ standards read from the directory ./standards: not pinned to a version</text>
+<text x="20" y="682" font-family="sans-serif" font-size="11" fill="#1E7B34" class="tenet-pass">✔ All design checks pass</text>
 <!--tenet-view design view%2Ddocuments-->
 </svg>
