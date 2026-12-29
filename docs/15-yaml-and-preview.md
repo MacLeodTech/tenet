@@ -625,6 +625,26 @@ Limits you should know:
   `(sensitive)`, but keep the plan itself out of Git and build artifacts. `tenet` does not read `.env` files
   and prints nothing from a service's `environment`.
 
+## Draft a design from a repository
+
+```bash
+cd your-project
+tenet discover                          # writes draft.tenet.yaml, draft.svg and discover.json
+tenet discover --tfshow plan.json       # better for Terraform: what is really planned
+```
+
+It reads Compose files, Dockerfiles, Kubernetes manifests, Terraform, `package.json`, `pyproject.toml`,
+`requirements.txt`, Python and JavaScript/TypeScript source, and JSON, YAML, TOML, INI and properties settings. Nothing
+in the repository is run. Every part and connection ends with the file and line it came from, and `discover.json`
+holds the same.
+
+- **Written as fact:** what something deploys or builds, and a connection where one part's setting names another.
+- **Left as comments:** everything inferred, such as a client library with no address, `depends_on`, an address in
+  code or a Terraform reference.
+- **Settings often hold passwords.** Only the scheme, host and port are taken from a value.
+- It reads only files Git tracks, never ones named like secrets or flagged by gitleaks, and lists what it left out.
+- It never writes over a design. A draft is a starting point, not an approval.
+
 ## Draft a design from Terraform
 
 For a project that has Terraform and no design:

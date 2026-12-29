@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Draft a design from the files of a repository. `tenet discover` chooses the files; nothing in them is run.
+
+The same files give the same output. Facts are written; anything inferred is a comment for a person to enable."""
+import argparse, json, sys
+from pathlib import Path
+
+from discover_code import code
+from discover_config import config
+from discover_deploy import compose, dockerfiles, kubernetes, terraform
+from discover_model import merge
+from drift import InputError
+
+
+def discover(repo, files, plan=None):
+    founds = [compose(repo, files), kubernetes(repo, files), terraform(repo, files, plan),
+              dockerfiles(repo, files), code(repo, files)]
+    return merge([*founds, config(repo, files, merge(founds).parts)])
+
+
+def comment(text):
+    """Text for a comment: on one line, whatever a file name holds."""
+    return "".join(c if c.isprintable() else " " for c in text)
+
+
+def where(item):
+    return f"{item.file}:{item.line} {item.rule}" if item.line else f"{item.file} {item.rule}"
+
+
+def written(found):
+    """(design YAML, evidence) of what was found."""
+    facts = {p.key for p in found.parts if p.certainty == "fact"}
+    if not facts:
+        guessed = "".join(f"\n  {p.key} ({comment(where(p))})" for p in found.parts)
+        raise InputError("nothing that deploys was found, so there is nothing to draw" +
+                         (f". Code that may be part of a system:{guessed}" if guessed else ""))
+    evidence = []
+    lines = ["# DRAFT found in a repository. It is not an approved design: check every line.",
+             "# Each entry ends with where it came from. What is commented out is a guess: remove the '# ' if it is true.",
+             "title: Discovered from the repository",
+             "nodes:"]
+
+    def line(mark, body, item):
+        return f"{mark}{body}".ljust(52) + comment(f" # {where(item)}")
+
+    for p in found.parts:
+        runtime = {k: v for k, v in sorted(p.runtime.items())}
+        extra = f", runtime: {json.dumps(runtime)}" if runtime else ""
+        lines.append(line("  " if p.key in facts else "  # ", f"{p.key}: {{type: {p.type}{extra}}}", p))
+        evidence.append({"id": p.key, "kind": "part", "certainty": p.certainty, "file": p.file, "line": p.line, "rule": p.rule})
+    drawn = []
+    for l in found.links:
+        sure = l.certainty == "fact" and l.source in facts and l.target in facts
+        drawn.append((sure, l))
+        evidence.append({"id": f"{l.source} -> {l.target}", "kind": "link", "certainty": "fact" if sure else "guess",
+                         "file": l.file, "line": l.line, "rule": l.rule})
+    if drawn:
+        lines.append("connects:" if any(sure for sure, _ in drawn) else "# connects:")
+        lines += [line("  - " if sure else "  # - ", f"{l.source} -> {l.target}: {l.protocol}", l) for sure, l in drawn]
+    return "\n".join(lines) + "\n", [{**item, "by": "script"} for item in evidence]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--repo", required=True)
+    ap.add_argument("--files", required=True, help="a JSON list of the files that may be read, from --repo")
+    ap.add_argument("--tfshow", help="path to `terraform|tofu show -json` output")
+    a = ap.parse_args()
+    try:
+        found = discover(Path(a.repo), json.loads(Path(a.files).read_text(encoding="utf-8")),
+                         Path(a.tfshow) if a.tfshow else None)
+        design, items = written(found)
+    except InputError as error:
+        print(error, file=sys.stderr)
+        sys.exit(2)
+    print(json.dumps({"yaml": design, "items": items, "unread": found.unread}))
+
+
+if __name__ == "__main__":
+    main()

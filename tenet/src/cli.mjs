@@ -3,6 +3,7 @@ import {basename, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {compare} from './compare.mjs';
 import {diff} from './diff.mjs';
+import {discover} from './discover.mjs';
 import {doctor} from './doctor.mjs';
 import {draftFile} from './draft.mjs';
 import {withBanner} from './diagram.mjs';
@@ -25,6 +26,9 @@ const USAGE = `Usage:
   tenet draft --tfshow <file> [--out <file.yaml>] [--tf-dir <dir>]
                            write a first design from a Terraform plan (default draft.tenet.yaml);
                            --tf-dir (also compare --tfshow): the folder of its .tf files, to read how references are written (needs python-hcl2)
+  tenet discover [--repo <dir>] [--tfshow <file>] [--out <file.yaml>]
+                           draft a design from the files of a repository (default draft.tenet.yaml): what deploys it,
+                           its code and its settings; guesses are comments
   tenet doctor               whether this machine has what tenet needs
   tenet lsp [--preview]      language server for editors: underlines findings in *.tenet.yaml files
   tenet scan-context <file.yaml>   for the tenet-scan skill: the files of --repo a scan may read
@@ -106,6 +110,18 @@ export async function main(argv) {
   if (values['tf-dir'] && !statSync(values['tf-dir'], {throwIfNoEntry: false})?.isDirectory()) {
     console.error(`--tf-dir is not a directory: ${values['tf-dir']}`);
     return 2;
+  }
+  if (command === 'discover') {
+    if (file || (values.out && !/\.ya?ml$/i.test(values.out))) {
+      console.error(USAGE);
+      return 2;
+    }
+    try {
+      return await discover(values);
+    } catch (error) {
+      console.error(explain(error));
+      return 2;
+    }
   }
   if (command === 'draft') {
     if (file || !values.tfshow || (values.out && !/\.ya?ml$/i.test(values.out))) {

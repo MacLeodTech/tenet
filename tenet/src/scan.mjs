@@ -17,7 +17,7 @@ const COPY = '(\\.(bak|old|orig))?';
 /** Source code is scanned even when its name sounds like a secret. Env files are not: frameworks write secrets to them. */
 const SOURCE = /\.(py|go|js|mjs|cjs|jsx|ts|tsx|java|kt|rs|rb|php|cs|c|cpp|h|swift|scala)$/;
 /** Designs and what a scan writes: no evidence of what is built. */
-const OWN = [/\.tenet\.ya?ml$/, /\.architecture\.json$/, /\.svg$/, /^scan-findings\.json$/];
+const OWN = [/\.tenet\.ya?ml$/, /\.architecture\.json$/, /\.svg$/, /^scan-findings\.json$/, /^discover\.json$/];
 /** Names of files that hold secrets whatever their extension says. */
 const SECRET_FILE = [new RegExp(`\\.(pem|key|pfx|p12|p8|jks|keystore|kdbx|ppk|gpg|asc|tfvars|tfplan)${COPY}$`),
   /\.tfvars\.json$/, /\.tfstate/, /_(rsa|dsa|ecdsa|ed25519)$/,
