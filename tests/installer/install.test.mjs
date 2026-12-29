@@ -107,3 +107,14 @@ test('uninstall removes what was installed and nothing else', () => {
   assert.deepEqual(readdirSync(where.root).filter(n => n !== 'bin'), ['notes.txt']);
   assert.ok(existsSync(join(where.binDir, 'other')));
 });
+
+test('on Windows the Node that is doing the uninstall is left for the script to remove', () => {
+  const root = join(temp(), 'tenet');
+  mkdirSync(join(root, 'node/node-v1'), {recursive: true});
+  mkdirSync(join(root, 'versions/1.0.0'), {recursive: true});
+  writeFileSync(join(root, 'launch.mjs'), '// tenet-installer\n');
+  writeFileSync(join(root, 'node/node-v1/node.exe'), '');
+  uninstall({root, binDir: join(root, 'bin'), platform: 'win32', running: join(root, 'node/node-v1/node.exe')});
+  assert.ok(existsSync(join(root, 'node/node-v1/node.exe')));
+  assert.ok(!existsSync(join(root, 'versions')) && !existsSync(join(root, 'launch.mjs')));
+});

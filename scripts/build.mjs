@@ -46,6 +46,16 @@ async function addPyYaml(pin, tools, scratch) {
   cpSync(join(source, 'LICENSE'), join(tools, 'yaml/LICENSE'));
 }
 
+/** An install script with the pinned Node version and checksums written into it. */
+function filled(template, node) {
+  let text = read(template).replaceAll('@NODE_VERSION@', node.version);
+  for (const [platform, hash] of Object.entries(node.sha256)) {
+    text = text.replaceAll(`@NODE_SHA_${platform.toUpperCase().replace('-', '_')}@`, hash);
+  }
+  if (text.includes('@NODE_')) throw new Error(`${template}: scripts/pins.json does not fill every @NODE_ mark`);
+  return text;
+}
+
 export async function build(out) {
   const pins = JSON.parse(read('scripts/pins.json'));
   const {version} = JSON.parse(read('tenet/package.json'));
@@ -73,6 +83,7 @@ export async function build(out) {
     const bytes = readFileSync(join(scratch, 'tenet.tar.gz'));
     writeFileSync(join(out, 'tenet.tar.gz'), bytes);
     writeFileSync(join(out, 'tenet.tar.gz.sha256'), `${sha256(bytes)}  tenet.tar.gz\n`);
+    for (const name of ['install.sh', 'install.ps1']) writeFileSync(join(out, name), filled(`installer/${name}`, pins.node));
   } finally {
     rmSync(scratch, {recursive: true, force: true});
   }

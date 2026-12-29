@@ -78,7 +78,7 @@ export function install({from, root, binDir, node, platform}) {
 }
 
 /** Removes only what an install makes: anything else under these folders stays. */
-export function uninstall({root, binDir, platform}) {
+export function uninstall({root, binDir, platform, running = process.execPath}) {
   const shim = shimPath(binDir, platform);
   if (existsSync(shim) && ours(shim)) remove(shim);
   const launch = join(root, 'launch.mjs');
@@ -88,7 +88,10 @@ export function uninstall({root, binDir, platform}) {
     for (const [folder, made] of [['versions', VERSION], ['node', /^node-v/]]) {
       const path = join(root, folder);
       if (!existsSync(path)) continue;
-      for (const name of readdirSync(path)) if (made.test(name)) remove(join(path, name));
+      for (const name of readdirSync(path)) {
+        // Windows will not delete a program that is running: install.ps1 removes that Node afterwards.
+        if (made.test(name) && !(platform === 'win32' && running.startsWith(join(path, name) + sep))) remove(join(path, name));
+      }
       if (!readdirSync(path).length) rmdirSync(path);
     }
   }
@@ -107,7 +110,7 @@ function cli() {
     console.log(`tenet is removed from ${root}`);
     return;
   }
-  const done = install({from: fileURLToPath(new URL('..', import.meta.url)), root, binDir, node: process.execPath, platform});
+  const done = install({from: fileURLToPath(new URL('..', import.meta.url)), root, binDir, node: process.env.TENET_NODE || process.execPath, platform});
   console.log(`Installed tenet ${done.version}: ${done.shim}`);
   if (platform !== 'win32' && !(process.env.PATH ?? '').split(delimiter).includes(binDir)) {
     console.log(`${binDir} is not on your PATH. Add this line to your shell profile:\n  export PATH="$HOME/.local/bin:$PATH"`);
