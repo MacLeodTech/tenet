@@ -238,13 +238,18 @@ class Odd(unittest.TestCase):
     def test_a_file_that_cannot_be_read_is_named_and_the_rest_is_drafted(self):
         deep = '{"a":' * 60000 + "1" + "}" * 60000
         for name, text in {"k8s/x.yaml": 'apiVersion: v1\nkind: "\\UFFFFFFFF"\n', "x/compose.yaml": 'services: "\\UFFFFFFFF"\n',
-                           "api/x.yaml": 'a: "\\UFFFFFFFF"\n', "api/package.json": deep, "api/pyproject.toml": "a = " + "[" * 60000,
+                           "api/x.yaml": 'a: "\\UFFFFFFFF"\n', "api/package.json": "[]", "api/pyproject.toml": "a = " + "[" * 60000,
                            "api/x.json": deep}.items():
             with self.subTest(name):
                 files = {**self.GOOD, "api/index.js": "x\n", name: text}
                 parts, _, unread = drafted(files)
                 self.assertLessEqual({"api", "db"}, set(parts))
                 self.assertIn(name, unread)
+
+    def test_a_deeply_nested_manifest_does_not_stop_the_draft(self):
+        # Some versions of Python can read this and some cannot, so whether it is named is not checked.
+        parts, _, _ = drafted({**self.GOOD, "api/index.js": "x\n", "api/package.json": '{"a":' * 60000 + "1" + "}" * 60000})
+        self.assertLessEqual({"api", "db"}, set(parts))
 
     def test_deep_python_is_named(self):
         parts, _, unread = drafted({**self.GOOD, "api/requirements.txt": "x\n", "api/a.py": "x = " + "-" * 200000 + "1\n"})
