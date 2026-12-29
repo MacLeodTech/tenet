@@ -1,6 +1,6 @@
 // Built from finos/architecture-as-code 082e7fb18717170c0cb4fda1009e4b5fdb2dd1b1 (calm-diagram). Apache-2.0, see LICENSE and NOTICE. Do not edit.
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/registry.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/registry.ts
 var registry = /* @__PURE__ */ new Map();
 function registerPack(pack) {
   registry.set(pack.id, pack);
@@ -14,7 +14,7 @@ function resolvePackNode(calmType) {
   return pack.nodes.find((n) => n.typeId === calmType) ?? null;
 }
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/definitions/core.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/definitions/core.ts
 var coreColor = {
   bg: "#f8f9fa",
   border: "#6366f1",
@@ -93,7 +93,7 @@ var corePack = {
   ]
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/icons/aws.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/icons/aws.ts
 var awsIcons = {
   lambda: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 13L6 3l2.5 5L11 3l3 10" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 9.5h5" stroke-linecap="round"/></svg>`,
   s3: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M8 2L14 5v6L8 14L2 11V5L8 2Z" stroke-linejoin="round"/><ellipse cx="8" cy="5" rx="3" ry="1.2"/><path d="M5 5v6M11 5v6" stroke-linecap="round"/></svg>`,
@@ -131,7 +131,7 @@ var awsIcons = {
   "route-table": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 5.5h12M2 9h12M6 5.5v8.5" stroke-linecap="round"/></svg>`
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/definitions/aws.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/definitions/aws.ts
 var compute = { bg: "#fff3e0", border: "#ec7211", stroke: "#d45b07", badge: "[AWS]" };
 var storage = { bg: "#e8f5e9", border: "#3f8624", stroke: "#2d6a1a", badge: "[AWS]" };
 var database = { bg: "#e3f2fd", border: "#2e73b8", stroke: "#1a5a9e", badge: "[AWS]" };
@@ -204,7 +204,7 @@ var awsPack = {
   ]
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/icons/gcp.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/icons/gcp.ts
 var gcpIcons = {
   "cloud-run": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 8l4-5 4 5-4 5-4-5Z" stroke-linejoin="round"/><path d="M8 3v10" stroke-linecap="round"/></svg>`,
   "cloud-functions": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 13L7 3l2.5 5L12 3l-1 10" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 9.5h5" stroke-linecap="round"/></svg>`,
@@ -223,7 +223,7 @@ var gcpIcons = {
   memorystore: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><ellipse cx="8" cy="5" rx="5" ry="2"/><path d="M3 5v6c0 1.1 2.24 2 5 2s5-.9 5-2V5"/><path d="M6 8l1.5 1.5L11 7" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/definitions/gcp.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/definitions/gcp.ts
 var gcpColor = {
   bg: "#f0f9f4",
   border: "#34a853",
@@ -263,7 +263,7 @@ var gcpPack = {
   ]
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/icons/azure.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/icons/azure.ts
 var azureIcons = {
   functions: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M3 13L6 3l2.5 5L11 3l-1 10" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 9.5h6" stroke-linecap="round"/></svg>`,
   "app-service": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 7h12"/><path d="M5 5h0.1M7 5h0.1M9 5h0.1" stroke-linecap="round" stroke-width="1.5"/></svg>`,
@@ -282,7 +282,7 @@ var azureIcons = {
   "container-instances": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>`
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/definitions/azure.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/definitions/azure.ts
 var azureColor = {
   bg: "#f0f5ff",
   border: "#0078d4",
@@ -322,7 +322,7 @@ var azurePack = {
   ]
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/icons/k8s.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/icons/k8s.ts
 var k8sIcons = {
   pod: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><ellipse cx="8" cy="8" rx="5.5" ry="4"/><circle cx="8" cy="8" r="2"/></svg>`,
   deployment: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="5" width="5" height="4" rx="1"/><rect x="9" y="5" width="5" height="4" rx="1"/><path d="M7 7h2" stroke-linecap="round"/><path d="M4.5 3v2M11.5 3v2M4.5 9v2M11.5 9v2" stroke-linecap="round"/></svg>`,
@@ -340,7 +340,7 @@ var k8sIcons = {
   hpa: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="6" width="3" height="4" rx="0.8"/><rect x="6.5" y="4" width="3" height="8" rx="0.8"/><rect x="11" y="2" width="3" height="12" rx="0.8"/><path d="M1 13.5h14" stroke-linecap="round"/></svg>`
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/definitions/kubernetes.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/definitions/kubernetes.ts
 var k8sColor = {
   bg: "#f0f4ff",
   border: "#326ce5",
@@ -380,7 +380,7 @@ var kubernetesPack = {
   ]
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/icons/ai.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/icons/ai.ts
 var aiIcons = {
   llm: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="4" width="12" height="8" rx="2"/><path d="M5 7h2M9 7h2M5 9.5h6" stroke-linecap="round"/></svg>`,
   agent: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="6" r="3"/><path d="M3 14c0-2.8 2.2-5 5-5s5 2.2 5 5" stroke-linecap="round"/><path d="M8 9v2" stroke-linecap="round"/><path d="M6 12h4" stroke-linecap="round"/></svg>`,
@@ -400,7 +400,7 @@ var aiIcons = {
   observability: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 11l3-4 3 2 3-5 3 4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="7" r="0.8" fill="currentColor" stroke="none"/><circle cx="8" cy="9" r="0.8" fill="currentColor" stroke="none"/><circle cx="11" cy="4" r="0.8" fill="currentColor" stroke="none"/><path d="M2 13.5h12" stroke-linecap="round"/></svg>`
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/definitions/ai.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/definitions/ai.ts
 var aiColor = {
   bg: "#f5f0ff",
   border: "#8b5cf6",
@@ -441,7 +441,7 @@ var aiPack = {
   ]
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/icons/fluxnova.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/icons/fluxnova.ts
 var fluxnovaIcons = {
   engine: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="2.5"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2M3.5 3.5l1.5 1.5M11 11l1.5 1.5M3.5 12.5l1.5-1.5M11 5l1.5-1.5" stroke-linecap="round"/><path d="M8 5.5A2.5 2.5 0 0 1 10.5 8" stroke-linecap="round"/></svg>`,
   "rest-api": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="5" width="12" height="6" rx="1.5"/><path d="M5 8h2M9 8h2" stroke-linecap="round"/><path d="M7 5V3M9 5V3M7 11v2M9 11v2" stroke-linecap="round"/><path d="M5 6.5v3M11 6.5v3" stroke-linecap="round"/></svg>`,
@@ -455,7 +455,7 @@ var fluxnovaIcons = {
   platform: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1" y="3" width="14" height="10" rx="1.5"/><path d="M1 6h14" stroke-linecap="round"/><rect x="3" y="8.5" width="4" height="2.5" rx="0.8"/><rect x="9" y="8.5" width="4" height="2.5" rx="0.8"/><path d="M5 6V4.5M11 6V4.5" stroke-linecap="round"/></svg>`
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/definitions/fluxnova.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/definitions/fluxnova.ts
 var fluxnovaColor = {
   bg: "#fff7ed",
   border: "#f97316",
@@ -536,7 +536,7 @@ var fluxnovaPack = {
   ]
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/icons/messaging.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/icons/messaging.ts
 var messagingIcons = {
   "message-broker": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="5" y="4" width="6" height="8" rx="1.5"/><path d="M2 7h3M11 7h3M2 10h3M11 10h3" stroke-linecap="round"/><path d="M7 7h2M7 9h2" stroke-linecap="round"/></svg>`,
   "event-stream": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 4h12M2 8h12M2 12h12" stroke-linecap="round"/><path d="M10 2l2 2-2 2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 6l-2 2 2 2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 10l2 2-2 2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -548,7 +548,7 @@ var messagingIcons = {
   "notification-service": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M5 6c0-1.7 1.3-3 3-3s3 1.3 3 3v3l1.5 1.5H3.5L5 9V6Z" stroke-linejoin="round"/><path d="M6.5 12.5c0 .8.7 1.5 1.5 1.5s1.5-.7 1.5-1.5" stroke-linecap="round"/></svg>`
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/definitions/messaging.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/definitions/messaging.ts
 var messagingColor = {
   bg: "#f0fdfa",
   border: "#0d9488",
@@ -621,7 +621,7 @@ var messagingPack = {
   ]
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/icons/identity.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/icons/identity.ts
 var identityIcons = {
   "identity-provider": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="5" r="2.5"/><path d="M4 13c0-2.2 1.8-4 4-4s4 1.8 4 4" stroke-linecap="round"/><path d="M12 3l1 1-1 1M14 4h-3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   "oauth-server": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="3" y="5" width="10" height="7" rx="1.5"/><path d="M8 2v3" stroke-linecap="round"/><circle cx="8" cy="9" r="1.5"/><path d="M8 10.5V11" stroke-linecap="round"/><circle cx="5" cy="2" r="1"/><circle cx="11" cy="2" r="1"/><path d="M6 2h4" stroke-linecap="round"/></svg>`,
@@ -633,7 +633,7 @@ var identityIcons = {
   "policy-engine": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M8 2L3 4.5v4c0 3 2.2 5 5 6.5 2.8-1.5 5-3.5 5-6.5v-4L8 2Z" stroke-linejoin="round"/><path d="M6 8l1.5 1.5L10 7" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/definitions/identity.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/definitions/identity.ts
 var identityColor = {
   bg: "#fff1f2",
   border: "#e11d48",
@@ -706,7 +706,7 @@ var identityPack = {
   ]
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/icons/opengris.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/icons/opengris.ts
 var opengrisIcons = {
   scheduler: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="2"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2M3.5 3.5l1.5 1.5M11 11l1.5 1.5M3.5 12.5l1.5-1.5M11 5l1.5-1.5" stroke-linecap="round"/></svg>`,
   worker: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="4" width="12" height="8" rx="1.5"/><path d="M8 6v4M6 8h4" stroke-linecap="round"/></svg>`,
@@ -718,7 +718,7 @@ var opengrisIcons = {
   "parallel-function": `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 3v10M7 3v10M10 3v10" stroke-linecap="round"/><path d="M12 8l2 0M14 8l-2-2M14 8l-2 2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/definitions/opengris.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/definitions/opengris.ts
 var opengrisColor = {
   bg: "#f0fdf4",
   border: "#16a34a",
@@ -798,7 +798,7 @@ var openGrisPack = {
   ]
 };
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/packs/index.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/packs/index.ts
 function initAllPacks() {
   registerPack(corePack);
   registerPack(fluxnovaPack);
@@ -812,10 +812,10 @@ function initAllPacks() {
   registerPack(openGrisPack);
 }
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/render/elkRender.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/render/elkRender.ts
 import ELKImport from "elkjs/lib/elk.bundled.js";
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/render/nodeRenderer.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/render/nodeRenderer.ts
 var NODE_TYPE_FILL = {
   actor: "#4A90D9",
   system: "#2ECC71",
@@ -911,7 +911,7 @@ function renderContainerSvg(input) {
   ].join("\n");
 }
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/helpers.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/helpers.ts
 function getRelationshipVariant(rt) {
   if (rt.connects !== void 0) return "connects";
   if (rt["composed-of"] !== void 0) return "composed-of";
@@ -971,7 +971,7 @@ function getReferencedNodeIds(rel) {
   return [];
 }
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/render/flowOverlay.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/render/flowOverlay.ts
 function renderFlowOverlay(flow, edgeLayoutsByRelationship, idPrefix = "calm") {
   const parts = ['<g class="flow-overlay">'];
   let pathIndex = 0;
@@ -1046,7 +1046,7 @@ function escapeAttr(str) {
   return str.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/render/edgeRenderer.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/render/edgeRenderer.ts
 var RELATIONSHIP_DASH = {
   connects: "none",
   interacts: "6,3",
@@ -1081,7 +1081,7 @@ function renderEdgeSvg(edge, idPrefix = "calm") {
   return `<polyline points="${pointsStr}" fill="none" stroke="${strokeColor}" stroke-width="1.5"${dashAttr} marker-end="url(#${markerId})"/>`;
 }
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/render/relationshipEdges.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/render/relationshipEdges.ts
 function isFlatRelationship(rel) {
   const raw = rel;
   return typeof raw["relationship-type"] === "string" && typeof raw.source === "string" && typeof raw.destination === "string";
@@ -1181,7 +1181,7 @@ function expandEdgesToInstances(edges, instancesOf, ancestorsOf) {
   });
 }
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/render/containment.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/render/containment.ts
 function emptyContainmentPlan() {
   return {
     childrenOf: /* @__PURE__ */ new Map(),
@@ -1265,7 +1265,7 @@ function planContainment(relationships, knownNodeIds, { sharedMembers = true } =
   return plan;
 }
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/render/elkRender.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/render/elkRender.ts
 var ELK = ELKImport.default ?? ELKImport;
 var MAX_COPIES = 1e3;
 function countCopies(plan) {
@@ -1497,8 +1497,14 @@ async function renderELKDiagram(arch, options = {}) {
   return parts.join("\n");
 }
 
-// ../../../../../tmp/tmp.Pfd1ZT7aDI/src/calm-diagram/src/render/index.ts
+// ../../../../tmp/tmp.ZwNh14jQ3H/src/calm-diagram/src/render/index.ts
 initAllPacks();
 export {
-  renderELKDiagram
+  expandEdgesToInstances,
+  initAllPacks,
+  isNestedContainment,
+  planContainment,
+  relationshipToEdges,
+  renderELKDiagram,
+  resolvePackNode
 };
