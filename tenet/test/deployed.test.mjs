@@ -266,3 +266,11 @@ test('large cells inside wide listed ranges are quick, and what is left is cut s
   assert.equal(got.length, 6);
   assert.match(got[5], /^and \d+ more$/);
 });
+
+test('a range written first-last is read, and one that is backwards or mixed is not', () => {
+  assert.equal(result(['fw,x,10.0.1.0-10.0.1.255,10.0.2.4,tcp,5432,allow']), 'in place');
+  assert.equal(result(['fw,x,10.0.1.0-10.0.1.9,10.0.2.4,tcp,5432,allow']), 'partly');
+  assert.equal(result([OK, 'fw,block,10.0.1.5-10.0.1.9,any,any,any,deny']), 'cannot tell');
+  for (const source of ['10.0.1.9-10.0.1.0', '10.0.1.0-2001:db8::1', '10.0.1.0-255'])
+    assert.equal(result([`fw,x,${source},10.0.2.4,tcp,5432,allow`]), 'cannot tell', source);
+});

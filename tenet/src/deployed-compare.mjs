@@ -25,6 +25,12 @@ function numberOf(address, family) {
 /** The span of `any`, an address, a CIDR range or (when `host`) a host name; null when it is none of them. */
 export function spanOf(text, {host = true} = {}) {
   if (text === 'any') return [0n, END];
+  // Exports often write a range as its first and last address.
+  const ends = text.split('-');
+  if (ends.length === 2 && ends.every(end => isIP(end) && !end.includes('%'))) {
+    const [first, last] = ends.map(end => spanOf(end));
+    return isIP(ends[0]) === isIP(ends[1]) && first[0] < last[1] ? [first[0], last[1]] : null;
+  }
   const [address, length, ...more] = text.split('/');
   const family = isIP(address);
   if (family && !more.length && !address.includes('%') && (length === undefined || /^\d{1,3}$/.test(length))) {

@@ -415,7 +415,7 @@ edge,web-in,any,10.30.1.4,tcp,443,allow
 |---|---|
 | `firewall` | The design's id of the firewall the rule is on. Map your own names in the sheet |
 | `name` | Optional. How you find the rule again, and how a waiver names it |
-| `source`, `destination` | Addresses, CIDR ranges, host names or `any`, separated by spaces or semicolons. `*`, `Internet` and `any` are the same |
+| `source`, `destination` | Addresses, CIDR ranges, `first-last` ranges, host names or `any`, separated by spaces or semicolons. `*`, `Internet` and `any` are the same |
 | `protocol` | `tcp`, `udp`, `icmp` or `any` |
 | `port` | A number, a range `8000-8010`, a list, or `any` |
 | `action` | `allow` or `deny` |
