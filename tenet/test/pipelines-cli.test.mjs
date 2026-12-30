@@ -88,6 +88,20 @@ test('exit codes', () => {
   assert.equal(tenet('pipeline', '--repo', '/no/such/place').status, 2);
 });
 
+test('--strict fails when no deploy to production is found, unless a design waiver says why', () => {
+  const dir = project({[`${WF}/ci.yml`]: CI.split('\n  deploy:')[0]}, [rule('tests')]);
+  assert.equal(run(dir).status, 0);
+  const strict = run(dir, '--strict');
+  assert.equal(strict.status, 1, strict.stdout + strict.stderr);
+  assert.match(strict.stdout, /no deploy to production was found/);
+  assert.equal(check(dir, '--strict').status, 1);
+  writeFileSync(join(dir, 'design.tenet.yaml'), `${read(dir, 'design.tenet.yaml')}waivers:
+  - {control: PIPE-tests, scope: design, reason: a library, approved-by: sec, expires: 2099-01-01}
+`);
+  assert.equal(run(dir, '--strict').status, 0);
+  assert.equal(check(dir, '--strict').status, 0);
+});
+
 test('a waiver in the design turns the error into a warning, and a design waiver is left alone', () => {
   const dir = project({[`${WF}/ci.yml`]: BAD}, [rule('tests')], `waivers:
   - {control: PIPE-tests, element: "${WF}/ci.yml#deploy", reason: "tested | elsewhere", approved-by: sec, expires: 2099-01-01}
@@ -140,8 +154,9 @@ test('when the run fails, what was written before says it is out of date', () =>
   assert.match(read(dir, 'design.pipeline-github-workflows-ci.svg'), /tenet-banner/);
 });
 
-const check = (dir, ...more) => tenet('check', join(dir, 'design.tenet.yaml'), '--repo', dir, ...more);
-
+function check(dir, ...more) {
+  return tenet('check', join(dir, 'design.tenet.yaml'), '--repo', dir, ...more);
+}
 test('check runs the pipeline rules of the standards, and waivers apply', () => {
   const dir = project({[`${WF}/ci.yml`]: BAD}, [rule('tests')]);
   const failed = check(dir);
