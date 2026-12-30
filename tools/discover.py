@@ -8,6 +8,7 @@ from pathlib import Path
 from discover_code import code
 from discover_config import config, routes
 from discover_deploy import compose, dockerfiles, kubernetes, terraform
+from discover_manifests import manifest_files, rendered
 from discover_model import Found, Link, Part, merge
 from drift import InputError
 
@@ -26,11 +27,20 @@ def added(claims):
     return found
 
 
-def discover(repo, files, plan=None, claims=()):
-    founds = [compose(repo, files), kubernetes(repo, files), terraform(repo, files, plan),
+def discover(repo, files, plan=None, claims=(), manifests=None):
+    given, replaced = [], set()
+    if manifests:   # as a plan does for Terraform: what is really deployed, in place of the repository's manifests
+        documents, given = rendered(manifests)
+        cluster = kubernetes(repo, files, documents)
+        replaced = manifest_files(repo, files)
+        cluster.unread += [(f, "--manifests is read instead") for f in sorted(replaced)]
+    else:
+        cluster = kubernetes(repo, files)
+    founds = [compose(repo, files), cluster, terraform(repo, files, plan),
               dockerfiles(repo, files), code(repo, files)]
     parts = merge(founds).parts
-    founds += [config(repo, files, parts), routes(repo, files, parts)]
+    rest = [f for f in files if f not in replaced]
+    founds += [config(repo, rest, parts, given), routes(repo, files, parts)]
     return merge(founds, added(claims))
 
 
@@ -81,12 +91,14 @@ def main():
     ap.add_argument("--repo", required=True)
     ap.add_argument("--files", required=True, help="a JSON list of the files that may be read, from --repo")
     ap.add_argument("--tfshow", help="path to `terraform|tofu show -json` output")
+    ap.add_argument("--manifests", help="path to `helm template` or `kubectl kustomize` output")
     ap.add_argument("--add", help="a JSON list of the agent's claims, already checked")
     a = ap.parse_args()
     try:
         found = discover(Path(a.repo), json.loads(Path(a.files).read_text(encoding="utf-8")),
                          Path(a.tfshow) if a.tfshow else None,
-                         json.loads(Path(a.add).read_text(encoding="utf-8")) if a.add else ())
+                         json.loads(Path(a.add).read_text(encoding="utf-8")) if a.add else (),
+                         Path(a.manifests) if a.manifests else None)
         design, items = written(found)
     except InputError as error:
         print(error, file=sys.stderr)
