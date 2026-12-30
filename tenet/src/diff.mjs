@@ -1,8 +1,9 @@
-import {realpathSync} from 'node:fs';
 import {basename} from 'node:path';
-import {approvedDesign, readSide} from './approved.mjs';
-import {changes} from './changes.mjs';
+import {addressChanges, readAddresses} from './addresses.mjs';
+import {approvedAddresses, readBoth} from './approved.mjs';
+import {changes, ordered} from './changes.mjs';
 import {draw} from './diagram.mjs';
+import {zonesOf} from './zones.mjs';
 
 /** The relationships of a design by what they join. */
 function links(arch) {
@@ -49,21 +50,14 @@ export function compareDesigns(approved, asBuilt) {
  * Neither design is checked.
  */
 export async function diff(approvedFile, asBuiltFile, {library = [], locked = false, updateStandards, updateApproval} = {}) {
-  let approval = {source: approvedFile};
-  let approved;
-  if (approvedFile) approved = await readSide(approvedFile, {library, locked});
-  else {
-    // A library of the project's own would change what the approved design's controls say.
-    if (library.length) throw new Error('--library cannot be used with the approval a design names');
-    approval = await approvedDesign(asBuiltFile, {locked, updateApproval});
-    if (!approval) throw new Error(`${basename(asBuiltFile)} names no approved design; add "approved:" to it, or give both files`);
-    if (realpathSync(approval.path) === realpathSync(asBuiltFile))
-      throw new Error(`${basename(asBuiltFile)} names itself as its approval, so it would be compared with itself`);
-    // The approval's own pins decide what it means, and nothing is written into it.
-    approved = await readSide(approval.path, {locked: true, within: approval.within});
-  }
-  const asBuilt = await readSide(asBuiltFile, {library, locked, updateStandards});
-  const list = changes(approved, asBuilt);
+  const {approval, approved, asBuilt} = await readBoth(asBuiltFile, {approvedFile, library, locked, updateStandards, updateApproval});
+  if (!approval) throw new Error(`${basename(asBuiltFile)} names no approved design; add "approved:" to it, or give both files`);
+  const known = new Set(approved.arch.nodes.map(node => node['unique-id']));
+  const places = zonesOf(asBuilt.arch)?.places;
+  const parts = asBuilt.arch.nodes.map(node => node['unique-id']).filter(id => known.has(id))
+    .map(id => ({id, internet: places?.[id]?.zone === 'internet'}));
+  const list = ordered([...changes(approved, asBuilt),
+    ...addressChanges(approvedAddresses(approval, approved.arch), readAddresses(asBuiltFile, asBuilt.arch), parts)]);
   const findings = list.map(c => ({severity: c.warn ? 'warning' : c.group === 'noted' ? 'info' : 'error', source: 'diff', element: c.element,
     control: c.control, group: c.group, message: c.group === 'security' ? `[security] ${c.message}` : c.message, file: null, line: null}));
   // An approval that is not pinned can change with the project: the job's output says so, not only the list.

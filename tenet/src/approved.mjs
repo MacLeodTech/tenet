@@ -1,13 +1,14 @@
 /** Reading the two designs a comparison is between. */
 import {existsSync, readFileSync, realpathSync} from 'node:fs';
-import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
+import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {parse} from 'yaml';
+import {readAddresses} from './addresses.mjs';
 import {resolveStandards} from './fetch.mjs';
-import {blocksFor, libraryFor} from './pipeline.mjs';
+import {blocksFor, libraryFor, outputsFor} from './pipeline.mjs';
 import {convert, DesignError, readApproved, readBlocks, readStandards} from './yaml-to-calm.mjs';
 
 /** True when `path` is `folder` or inside it, following links. A path that does not exist is judged as written. */
-function inside(folder, path) {
+export function inside(folder, path) {
   const real = p => existsSync(p) ? realpathSync(p) : resolve(p);
   const from = relative(real(folder), real(path));
   return from !== '..' && !from.startsWith(`..${sep}`) && !isAbsolute(from);
@@ -64,9 +65,37 @@ export async function readSide(file, {library = [], locked = false, updateStanda
     const {blocks} = await blocksFor(file, text, {updateStandards, locked});
     const {arch, meta} = convert(text, {...lib ?? found.lib, blocks});
     const data = parse(text);
-    return {arch, blocks: meta.blocks, data, sets: rulesOf(found), pattern: typeof data.pattern === 'string' ? contents(resolve(dirname(file), data.pattern)) : undefined};
+    return {arch, blocks: meta.blocks, waivers: meta.waivers, library: found.lib, data, sets: rulesOf(found), pattern: typeof data.pattern === 'string' ? contents(resolve(dirname(file), data.pattern)) : undefined};
   } catch (error) {
     if (error instanceof DesignError) error.file = file;
     throw error;
   }
+}
+
+/** The address file beside the approved design, which like the design may not lead out of the approval. */
+export function approvedAddresses({path, within}, arch) {
+  const file = outputsFor(path).addresses;
+  if (within && existsSync(file) && !inside(within, file)) throw new Error(`${basename(file)} is outside the approved design's repository`);
+  return readAddresses(path, arch);
+}
+
+/**
+ * A design and the approval it is compared with: the file given, or else the one the design names. Without
+ * either, `approval` and `approved` are null. Neither design is checked.
+ */
+export async function readBoth(file, {approvedFile, library = [], locked = false, updateStandards, updateApproval} = {}) {
+  let approval = null, approved = null;
+  if (approvedFile) {
+    approval = {source: approvedFile, path: approvedFile};
+    approved = await readSide(approvedFile, {library, locked});
+  } else if (readApproved(readFileSync(file, 'utf8'))) {
+    // A library of the project's own would change what the approved design's controls say.
+    if (library.length) throw new Error('--library cannot be used with the approval a design names');
+    approval = await approvedDesign(file, {locked, updateApproval});
+    if (realpathSync(approval.path) === realpathSync(file))
+      throw new Error(`${basename(file)} names itself as its approval, so it would be compared with itself`);
+    // The approval's own pins decide what it means, and nothing is written into it.
+    approved = await readSide(approval.path, {locked: true, within: approval.within});
+  }
+  return {approval, approved, asBuilt: await readSide(file, {library, locked, updateStandards})};
 }

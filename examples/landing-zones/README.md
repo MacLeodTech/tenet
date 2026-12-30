@@ -14,6 +14,15 @@ It draws `design.zones.svg` (every app), `design.zones-shop.svg` and `design.zon
 crossings in `design.crossings.md`, with what each firewall should be checked for. In `design.svg` the firewalls stand alone, because nothing connects
 to them: the grids are where they show.
 
+The addresses and ports of each part are in `design.addresses.yaml`. This lists the 13 firewall rules the design
+needs in `design.firewall.md`, one for each crossing that passes a firewall:
+
+```sh
+node ../../tenet/bin/tenet.mjs rules design.tenet.yaml
+```
+
+The design names no approval, so the list is a draft. One address is left out on purpose and reads "address needed".
+
 To see what a change to an approved design looks like, copy this folder, edit the copy (remove the data firewall, say)
 and compare:
 

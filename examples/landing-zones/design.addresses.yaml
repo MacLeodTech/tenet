@@ -1,0 +1,19 @@
+# Made-up addresses and ports of the example's parts, for "tenet rules".
+parts:
+  shop-staging.waf: {address: 10.10.1.0/27, ports: {HTTPS: 443}}
+  shop-staging.web: {address: 10.10.2.4, ports: {HTTPS: 443}}
+  shop-staging.api: {address: 10.10.2.5}
+  shop-staging.db:  {address: 10.10.3.4, ports: {TLS: 5432}}
+  shop-preprod.waf: {address: 10.20.1.0/27, ports: {HTTPS: 443}}
+  shop-preprod.web: {address: 10.20.2.4, ports: {HTTPS: 443}}
+  shop-preprod.api: {address: 10.20.2.5}
+  shop-preprod.db:  {address: 10.20.3.4, ports: {TLS: 5432}}
+  shop-prod.waf:    {address: 10.30.1.0/27, ports: {HTTPS: 443}}
+  shop-prod.web:    {address: 10.30.2.4, ports: {HTTPS: 443}}
+  shop-prod.api:    {address: [10.30.2.5, 10.30.2.6]}
+  # Its address is not known yet, so the list says "address needed".
+  shop-prod.db:     {ports: {TLS: 5432}}
+  fraud-staging.score: {address: 10.110.1.4, ports: {HTTPS: 443}}
+  fraud-preprod.score: {address: 10.120.1.4, ports: {HTTPS: 443}}
+  fraud-prod.score:    {address: 10.130.1.4, ports: {HTTPS: 443}}
+  payments: {address: api.payments.example.invalid, ports: {HTTPS: 443}}

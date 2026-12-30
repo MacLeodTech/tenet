@@ -1,0 +1,11 @@
+{
+  "config": {
+    "control-id": "SEC-FW-01",
+    "name": "Firewall rule width",
+    "description": "How wide a requested firewall rule may be",
+    "widest-ipv4-prefix": 24,
+    "widest-ipv6-prefix": 64,
+    "most-ports": 1,
+    "most-addresses": 16
+  }
+}

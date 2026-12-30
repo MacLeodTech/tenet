@@ -196,6 +196,9 @@ function wholes(before, after) {
   return {list, covered};
 }
 
+/** Security first, then what needs a look, then by part. */
+export const ordered = list => [...list].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || Number(!!b.warn) - Number(!!a.warn) || String(a.element ?? '').localeCompare(String(b.element ?? '')));
+
 export function changes(approved, asBuilt) {
   const [before, after] = [facts(approved), facts(asBuilt)];
   const {list, covered} = wholes(before, after);
@@ -228,7 +231,7 @@ export function changes(approved, asBuilt) {
     list.push({group, element, message: messageOf(path, old?.value, now?.value),
       control: controlOf(path), ...warn ? {warn} : {}, was: shown(path, old?.value, now?.value), now: shown(path, now?.value, old?.value)});
   }
-  return list.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || Number(!!b.warn) - Number(!!a.warn) || String(a.element ?? '').localeCompare(String(b.element ?? '')));
+  return ordered(list);
 }
 
 /** The sections of the list, in the order a reader should look. */
