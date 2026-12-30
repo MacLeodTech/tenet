@@ -634,14 +634,18 @@ tenet discover                          # writes draft.tenet.yaml, draft.svg and
 tenet discover --tfshow plan.json       # better for Terraform: what is really planned
 ```
 
-It reads Compose files, Dockerfiles, Kubernetes manifests, Terraform, `package.json`, `pyproject.toml`,
-`requirements.txt`, Python and JavaScript/TypeScript source, and JSON, YAML, TOML, INI and properties settings. Nothing
+It reads Compose files (`compose.yaml` and `name.compose.yaml` alike), Caddyfiles, Dockerfiles, Kubernetes
+manifests, Terraform, `package.json`, `pyproject.toml`, `requirements.txt`, Python and JavaScript/TypeScript source, and JSON, YAML, TOML, INI and properties settings. Nothing
 in the repository is run. Every part and connection ends with the file and line it came from, and `discover.json`
 holds the same.
 
-- **Written as fact:** what something deploys or builds, and a connection where one part's setting names another.
+- **Written as fact:** what something deploys or builds, and a connection where one part's setting or a Caddy route
+  names another. Routes passed through a snippet (`import name … app:3000`) are followed.
 - **Left as comments:** everything inferred, such as a client library with no address, `depends_on`, an address in
   code or a Terraform reference.
+- **Compose's `include` decides what is deployed.** When the Compose file at the top of the repository has an `include`
+  list, the services of a file it does not reach are left as comments, unless that file has a `name:` of its own (it is
+  run by itself). A path starting with a variable is matched by the rest of it: `.env` is not read.
 - **Settings often hold passwords.** Only the scheme, host and port are taken from a value.
 - It reads only files Git tracks, never ones named like secrets or flagged by gitleaks, and lists what it left out.
 - It never writes over a design. A draft is a starting point, not an approval.

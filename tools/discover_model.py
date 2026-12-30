@@ -25,6 +25,7 @@ class Part:
     family: str | None = None                 # the kind of store it is: postgres, redis, ...
     name: str = ""                            # what its file calls it; the key can say more, to tell two apart
     build: str | None = None                  # the Dockerfile it is built with
+    off: bool = False                         # declared, but left out of what is deployed
     ids: set = field(default_factory=set)     # where it is declared: (compose, folder, name), (kubernetes, namespace, name, kind)
 
     def __post_init__(self):
@@ -193,7 +194,8 @@ def merge(founds, agent=None):
     groups, renamed, unread, taken = [], [], {}, set()
 
     def join(mine, part):
-        if mine.certainty == "guess" and part.certainty == "fact":
+        # A Dockerfile says how to build a program, not that one left out is deployed after all.
+        if mine.certainty == "guess" and part.certainty == "fact" and not (mine.off and part.rule == "dockerfile"):
             mine.file, mine.line, mine.rule, mine.certainty = part.file, part.line, part.rule, part.certainty
         mine.runtime = {**part.runtime, **mine.runtime}
         mine.hosts |= part.hosts
