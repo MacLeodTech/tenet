@@ -47,6 +47,16 @@ test('a connection written twice is one rule', async () => {
   assert.equal(ruleRows(twice.arch, new Map()).rows.length, 4);
 });
 
+test('ids that hold the separator do not make two rules one', async () => {
+  const file = write({extra: '  - "x:y -> z": HTTPS\n  - "x -> y:z": HTTPS\n'});
+  const text = readFileSync(file, 'utf8').replace('nodes:\n', ['nodes:', ...['x:y', 'z', 'x', 'y:z'].map((id, i) =>
+    `  "${id}": {type: service, zone: ${i % 2 ? 'data' : 'app'}, environment: prod}`), ''].join('\n'));
+  writeFileSync(file, text);
+  const keys = ruleRows((await readSide(file)).arch, new Map()).rows.map(r => r.key);
+  assert.equal(keys.length, 6);
+  assert.equal(new Set(keys).size, 6);
+});
+
 test('limits', () => {
   const limits = limitsOf(library);
   const found = (address, ports) => breaches(rule(DB, {'shop-prod.db': part(address, ports)}), limits);

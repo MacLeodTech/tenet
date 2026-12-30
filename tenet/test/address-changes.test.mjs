@@ -19,6 +19,13 @@ test('a wider range or one address more is security', () => {
   assert.deepEqual(found(has(['10.0.0.1', '10.0.1.0/24']), has(['10.0.2.0/24', '10.0.3.0/24'])), SECURITY);
 });
 
+test('an address added beside what stays covered is security', () => {
+  assert.deepEqual(found(has('10.1.0.0/27'), has(['10.1.0.0/28', '10.1.0.16/28', '203.0.113.0/27'])), SECURITY);
+  assert.deepEqual(found(has(['10.0.0.0/24', '10.0.0.5']), has(['10.0.0.0/24', '203.0.113.9'])), SECURITY);
+  assert.deepEqual(found(has(['db.example.invalid', '10.0.0.5']), has(['DB.example.invalid', '10.0.0.5', '203.0.113.9'])), SECURITY);
+  assert.deepEqual(found(has('10.0.0.0/24'), has(['10.0.0.0/25', '203.0.113.0/24'])), SECURITY);
+});
+
 test('a wider port range is security', () => {
   assert.deepEqual(found(has('10.0.0.1', {tls: '5432/tcp'}), has('10.0.0.1', {tls: '5000-6000/tcp'})), SECURITY);
 });

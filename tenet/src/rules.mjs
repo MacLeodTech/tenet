@@ -28,7 +28,8 @@ export function ruleRows(arch, addresses) {
       if (!borders.length) continue;
       if (!firewalls.length) bare.add(JSON.stringify([from, to, protocol]));
       for (const firewall of firewalls) {
-        const key = `${firewall}:${from}:${to}:${protocol || 'none'}`;
+        // An id may hold the separator, and two rules must not read as one.
+        const key = [firewall, from, to, protocol || 'none'].map(part => part.replace(/[\\:]/g, '\\$&')).join(':');
         rows.set(key, {key, firewall, from, to, protocol,
           // The design itself says anyone on the internet may be the source.
           source: address(from) ?? (model.places[from].zone === 'internet' ? 'any' : null),

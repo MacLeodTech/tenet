@@ -13,6 +13,8 @@ const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const LABEL = /^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$/i;
 const EVERYTHING = ['any', 'all', 'internet'];
 const BITS = {4: 32, 6: 128};
+/** The IPv6 blocks that stand for all of IPv4: mapped, the old compatible form, and NAT64. */
+const HOLDS_IPV4 = ['::ffff:0:0/96', '::/96', '64:ff9b::/96'];
 
 function numberOf(address, family) {
   if (family === 4) return address.split('.').reduce((n, part) => n * 256n + BigInt(part), 0n);
@@ -74,15 +76,16 @@ function refused(address) {
   const ip = ipOf(address);
   if (ip) {
     if (ip.prefix === 0 || (ip.start === 0n && ip.prefix === BITS[ip.family])) return `'${address}' means everything`;
-    // IPv4 written inside IPv6 passes the width limit of IPv6 while covering IPv4.
-    if (ip.family === 6 && ip.start >> 32n === 0xffffn) return `write '${address}' as IPv4`;
     const spare = BigInt(BITS[ip.family] - ip.prefix);
     const start = (ip.start >> spare) << spare;
-    return start === ip.start ? null : `'${address}' has bits set past its /${ip.prefix}; write ${written(start, ip.family)}/${ip.prefix}`;
+    if (start !== ip.start) return `'${address}' has bits set past its /${ip.prefix}; write ${written(start, ip.family)}/${ip.prefix}`;
+    // IPv4 inside IPv6 passes the width limit of IPv6 while reaching IPv4. ::1 is the one single host there that is not.
+    const reaches = ip.family === 6 && address !== '::1' && HOLDS_IPV4.some(block => covers(address, block) || covers(block, address));
+    return reaches ? `'${address}' reaches IPv4; write the IPv4 address or range` : null;
   }
   const labels = address.split('.');
   // The last label of a host name has a letter, so a mistyped address is not taken for one.
-  return labels.every(label => LABEL.test(label)) && /[a-z]/i.test(labels.at(-1)) && !EVERYTHING.includes(address.toLowerCase())
+  return labels.every(label => LABEL.test(label)) && /[a-z]/i.test(labels.at(-1)) && !/^0x[0-9a-f]*$/i.test(labels.at(-1)) && !EVERYTHING.includes(address.toLowerCase())
     ? null : `'${address}' is not an IP address, a CIDR range or a host name`;
 }
 
@@ -146,7 +149,9 @@ const room = address => {
 /** True when the new list can allow more than the old: not only narrower entries, or one taken for another its size. */
 function allowsMore(was, now) {
   const added = now.filter(entry => !was.some(old => covers(old, entry))).map(room).sort((a, b) => b - a);
-  const given = was.filter(old => !now.includes(old)).map(room).sort((a, b) => b - a);
+  // An old entry is given up only when nothing new overlaps it, and one inside another was never separate.
+  const separate = was.filter((old, i) => !was.some((other, j) => j !== i && covers(other, old) && (j < i || !covers(old, other))));
+  const given = separate.filter(old => !now.some(entry => covers(old, entry) || covers(entry, old))).map(room).sort((a, b) => b - a);
   return added.some((size, i) => i >= given.length || size > given[i]);
 }
 

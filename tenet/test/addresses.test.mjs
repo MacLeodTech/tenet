@@ -60,6 +60,16 @@ test('everything is refused', () => {
     fails(part(address), /shop-prod\.db/, 2);
 });
 
+test('an IPv6 range that reaches IPv4 is refused', () => {
+  for (const address of ['::fffe:0:0/95', '::/65', '::/64', '::/96', '64:ff9b::/96', '64:ff9b::/64'])
+    fails(part(address), /IPv4/);
+  assert.equal(read(part(['::1', '2001:db8::/64'])).size, 1);
+});
+
+test('a number written in hex is not a host name', () => {
+  for (const address of ['0x0', '0x7f000001', '10.0.0.0x5']) fails(part(address), /not an IP address/);
+});
+
 test('a range with host bits set is refused', () => {
   fails(part('10.20.1.5/24'), /write 10\.20\.1\.0\/24/);
   fails(part('2001:db8::1/64'), /write 2001:db8::\/64/);
