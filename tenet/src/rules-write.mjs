@@ -7,7 +7,9 @@ import {missing} from './rule-list.mjs';
 import {markdown, printable} from './text.mjs';
 import {isLink, writeOwn} from './write.mjs';
 
-const HEADER = 'rule,firewall,from,from address,to,to address,protocol,port,status';
+const HEADER = 'rule,firewall,from,from address,from address source,to,to address,to address source,protocol,port,port source,status';
+/** The header of an earlier tenet: a file with it is still ours. */
+const BEFORE = 'rule,firewall,from,from address,to,to address,protocol,port,status';
 const cell = value => markdown(String(value).replace(/\s+/g, ' '));
 
 /** The rules a team can ask for: approved, with nothing missing, and no wider than allowed. */
@@ -15,23 +17,28 @@ export const requestable = list => list.rows.filter(r => (r.status === 'approved
 
 const said = (value, needed) => value === null ? needed : value === 'any' ? 'any (internet)' : [value].flat().join(', ');
 
-/** The columns of one rule, in the order of HEADER. A changed value shows what it is now too. */
-function columns(rule, history = false) {
-  const value = (key, needed) => {
-    const was = said(rule[key], needed);
-    const is = history && rule.now ? said(rule.now[key], needed) : was;
+/** How a value was come by: a found one is marked, since it may allow more than a typed one. */
+// Any of its sources being a subnet is enough: a range must not read as exact.
+const kind = (value, origin) => value === null || value === 'any' ? '' : !origin ? 'typed' : /(^|, )subnet /.test(origin) ? 'subnet' : 'code';
+
+/** The values of one rule as they are read. `history` shows what a changed one is now too. */
+function values(rule, history) {
+  const one = (side, key, origin, needed) => {
+    const read = r => `${said(r[key], needed)}${history && r[origin] ? ` (${kind(r[key], r[origin])})` : ''}`;
+    const [was, is] = [read(side), history && side.now ? read(side.now) : read(side)];
     return was === is ? was : `${was} (now ${is})`;
   };
-  return [rule.key, rule.labels.firewall, rule.labels.from, value('source', 'address needed'), rule.labels.to,
-    value('destination', 'address needed'), rule.protocol || 'none stated', value('port', 'port needed'), rule.status];
+  return {source: one(rule, 'source', 'sourceFrom', 'address needed'), destination: one(rule, 'destination', 'destinationFrom', 'address needed'),
+    port: one(rule, 'port', 'portFrom', 'port needed')};
 }
 
 function table(rows) {
   if (!rows.length) return ['None.'];
   return ['| Rule | From | From address | To | To address | Protocol | Port | Status | Problems |', '|---|---|---|---|---|---|---|---|---|',
     ...rows.map(rule => {
-      const [key, , ...rest] = columns(rule, true);
-      return `| ${[key, ...rest, rule.problems.join('; ')].map(cell).join(' | ')} |`;
+      const {source, destination, port} = values(rule, true);
+      return `| ${[rule.key, rule.labels.from, source, rule.labels.to, destination, rule.protocol || 'none stated', port, rule.status,
+        rule.problems.join('; ')].map(cell).join(' | ')} |`;
     })];
 }
 
@@ -55,13 +62,19 @@ const field = value => {
   const text = printable(value);
   return `"${(/^\s*[=+\-@]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
 };
+/** In the order of HEADER. */
+function columns(rule) {
+  const {source, destination, port} = values(rule, false);
+  return [rule.key, rule.labels.firewall, rule.labels.from, source, kind(rule.source, rule.sourceFrom), rule.labels.to, destination,
+    kind(rule.destination, rule.destinationFrom), rule.protocol || 'none stated', port, kind(rule.port, rule.portFrom), rule.status];
+}
 export const rulesCsv = list => [HEADER, ...requestable(list).map(rule => columns(rule).map(field).join(',')), ''].join('\n');
 
 const markerFor = file => `<!--tenet-firewall ${basename(outputsFor(file).svg, '.svg').replace(/[<>]/g, '')}-->`;
 const startsWith = (path, start) => isLink(path) || !existsSync(path) || readFileSync(path, 'utf8').startsWith(start);
 /** Ours when it has our header, also after a spreadsheet saved it with a byte order mark or Windows line endings. */
 const ourCsvAt = path => isLink(path) || !existsSync(path)
-  || readFileSync(path, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] === HEADER;
+  || [HEADER, BEFORE].includes(readFileSync(path, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0]);
 
 export function writeRules(file, list) {
   const {firewallMd: md, firewallCsv: csv} = outputsFor(file);

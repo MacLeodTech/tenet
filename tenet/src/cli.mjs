@@ -12,6 +12,7 @@ import {draftFile} from './draft.mjs';
 import {withBanner} from './diagram.mjs';
 import {lastSvg, run, writeArch, writeSvg} from './pipeline.mjs';
 import {bannerPipelines, runPipelines} from './pipelines/run.mjs';
+import {findAddresses} from './found.mjs';
 import {format} from './report.mjs';
 import {ruleList} from './rule-list.mjs';
 import {requestable, staleRules, writeRules} from './rules-write.mjs';
@@ -36,6 +37,9 @@ const USAGE = `Usage:
   tenet rules <design.yaml>  the firewall rules to request, from the approved design and <name>.addresses.yaml,
                            listed in <name>.firewall.md and <name>.firewall.csv; exit 1 when a rule is too wide or
                            waits for approval, 2 when no list could be made
+  tenet addresses <design.yaml> --tfshow <file> [--environment <name>]
+                           write what Terraform states of the parts' addresses and ports to
+                           <name>.addresses.found.yaml; --check: write nothing, exit 1 if it is out of date
   tenet pipeline [<file.yaml>] [--repo <dir>]
                            the CI/CD pipelines of a repository against the steps required before production:
                            <name>.pipeline.md and a picture of each (without a design: pipeline.md in the repository)
@@ -74,6 +78,7 @@ const OPTIONS = {
   cloudformation: {type: 'string', multiple: true},
   'update-standards': {type: 'boolean'}, 'update-approval': {type: 'boolean'}, add: {type: 'string'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'}, environment: {type: 'string'},
   manifests: {type: 'string'},
+  check: {type: 'boolean'},   // addresses: compare, do not write
   stdio: {type: 'boolean'},   // lsp: some editors name the transport
   views: {type: 'boolean'},   // render, watch
   preview: {type: 'boolean'},   // lsp: draw <name>.preview.svg while typing
@@ -173,6 +178,25 @@ async function rules(file, values) {
   }
 }
 
+async function addresses(file, values) {
+  try {
+    const result = await findAddresses(file, {tfshow: values.tfshow, environment: values.environment, check: values.check,
+      library: values.library, locked: values.locked});
+    if (values.format === 'json') console.log(JSON.stringify(result, null, 2));
+    else {
+      for (const {part, value, why} of result.unfilled) console.log(terminal(`${part}  ${value} not filled: ${why}`));
+      for (const said of result.says) console.log(terminal(said));
+      for (const message of result.undesigned) console.log(terminal(`${message}; no rule is made for it`));
+      console.log(terminal(values.check ? `${basename(result.path)} is ${result.stale ? 'out of date' : 'up to date'}`
+        : `Wrote ${basename(result.path)}: ${result.filled} parts filled, ${result.unfilled.length} values not.`));
+    }
+    return values.check && result.stale ? 1 : 0;
+  } catch (error) {
+    console.error(`${basename(error.file ?? file)}${error.name === 'DesignError' && error.line ? `:${error.line}` : ''}: ${explain(error)}`);
+    return 2;
+  }
+}
+
 export async function main(argv) {
   let args;
   try {
@@ -225,14 +249,15 @@ export async function main(argv) {
     }
     return draft(values);
   }
-  if (!['render', 'watch', 'check', 'compare', 'diff', 'rules', 'scan-context', 'scan-verify'].includes(command) || !file
+  if (!['render', 'watch', 'check', 'compare', 'diff', 'rules', 'addresses', 'scan-context', 'scan-verify'].includes(command) || !file
       || extra.length > (command === 'diff' ? 1 : 0)
       || (command === 'compare' && [values.compose, values.tfshow, values.kubernetes].filter(Boolean).length !== 1)
       || (values.kubernetes && !['check', 'compare'].includes(command))
       || !['text', 'json', 'markdown'].includes(values.format) || (command === 'watch' && values['update-standards'])
       || (values.views && !['render', 'watch'].includes(command))
       || (values['tf-dir'] && !(command === 'compare' && values.tfshow))
-      || (values.environment !== undefined && command !== 'compare')
+      || (values.environment !== undefined && !['compare', 'addresses'].includes(command))
+      || (command === 'addresses' && !values.tfshow) || (values.check && command !== 'addresses')
       || (values.locked && values['update-standards']) || (values['update-approval'] && (values.locked || !['diff', 'rules'].includes(command)))
       || (values.strict && !['check', 'compare', 'rules'].includes(command))) {
     console.error(USAGE);
@@ -262,6 +287,7 @@ export async function main(argv) {
   }
   if (command.startsWith('scan-')) return scan(command, file, values);
   if (command === 'rules') return rules(file, values);
+  if (command === 'addresses') return addresses(file, values);
   if (command === 'watch') {
     console.log(`Watching ${file}. Ctrl+C to stop.`);
     watch(file, values, {onDone: ({findings, ran, error}) =>

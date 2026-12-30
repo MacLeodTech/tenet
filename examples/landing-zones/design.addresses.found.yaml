@@ -1,0 +1,15 @@
+# Written by tenet from Terraform. Put corrections in design.addresses.yaml.
+parts:
+  shop-prod.api:
+    address: 10.30.2.5
+    address-source: azurerm_private_endpoint.api
+    sends-from: 10.30.8.0/24
+    sends-from-source: subnet azurerm_subnet.outbound
+  shop-prod.db:
+    address: 10.30.3.0/24
+    address-source: subnet azurerm_subnet.data
+  shop-prod.web:
+    address: 10.30.2.4
+    address-source: azurerm_private_endpoint.web
+    sends-from: 10.30.8.0/24
+    sends-from-source: subnet azurerm_subnet.outbound

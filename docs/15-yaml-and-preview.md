@@ -362,6 +362,42 @@ one was needed, are noted and listed under **Noted, but worth a look**.
 | 1 | A rule breaks a limit or waits for approval. With `--strict`, also any value still needed |
 | 2 | No list could be made. An earlier one is marked out of date and its CSV removed |
 
+## Addresses and ports from Terraform
+
+`tenet addresses design.tenet.yaml --tfshow plan.json --environment prod` writes what Terraform states into
+`design.addresses.found.yaml`, beside the typed file. `plan.json` is the output of `terraform show -json` (or
+`tofu show -json`) for a plan or for state. State, taken after deployment, holds far more exact values than a plan.
+
+Parts are matched by `runtime.terraform-address`. With `--environment`, only that environment's parts are replaced,
+so a plan per environment works. Without it, parts of two environments that name the same resource are left
+unfilled.
+
+| Value | Taken from, first that is known |
+|---|---|
+| `address` | A private IP of the part's network interface, private endpoint or application gateway; its subnet; the host name of a database, app or site |
+| `sends-from` | Its static private IP; else every subnet it sends from (app services, container apps, AKS and machines) |
+| `ports` | A database's `port` (`aws_db_instance`, `aws_rds_cluster`); the front-end ports of a load balancer or application gateway, when the part receives one protocol |
+
+A value is left unfilled, never part-filled, when the plan cannot say it is the part's and the whole of it: an argument
+that may name either of two resources, `count.index` with an id not yet known, a private endpoint whose target is
+not in the plan, a network interface outside it, or an application gateway with a public frontend. A load balancer
+rule for UDP is written as `/udp`; one for all protocols is not read.
+
+Addresses are read for Azure. A value the plan does not state stays unfilled and the command says why; no port is
+assumed from the kind of resource. A value Terraform marks sensitive is not read. Connections the code has and the
+design does not are named, and get no rule.
+
+A typed value wins, value by value. Where the code says otherwise the command and the rule list say so ("code says
+…"), without failing. A typed `address` also says where the part sends from, so for an app that sends from a subnet,
+write `sends-from` too or leave both to be read. A found `address` is never used as a source.
+
+In the list a found value reads "(subnet)" or "(code)", and the CSV says of each address and port whether it was
+typed, or read from code (`subnet` for a range from a subnet). A subnet allows
+more hosts than the part, and a subnet wider than the limit is marked like any other rule.
+
+The board's folder holds the found file beside the typed one. It only changes when the command is run:
+`--check` writes nothing and exits 1 when the file no longer matches the plan.
+
 ## Organisation standards
 
 **Standards** say which parts must carry which controls: a `standards.yaml` and a control library laid

@@ -1,5 +1,5 @@
 /** The firewall rules a zoned design needs: one for each firewall each connection passes. */
-import {prefixOf} from './addresses.mjs';
+import {prefixOf, sourceOf} from './addresses.mjs';
 import {hopsOf, zonesOf} from './zones.mjs';
 
 const LIMITS = {'widest-ipv4-prefix': ['ipv4', 24], 'widest-ipv6-prefix': ['ipv6', 64], 'most-ports': ['ports', 1],
@@ -23,7 +23,15 @@ export function ruleRows(arch, addresses) {
   const rows = new Map(), bare = new Set();
   const some = list => list?.length ? list : null;
   const reached = id => some(addresses.get(id)?.address);
-  const sends = id => some(addresses.get(id)?.sendsFrom) ?? reached(id);
+  const sends = id => some(sourceOf(addresses.get(id)));
+  // Where a value came from when it was not typed, and where typed and code differ.
+  const origins = (from, to, protocol) => {
+    const [a, b] = [addresses.get(from), addresses.get(to)];
+    const port = b?.from?.ports?.get(protocol.toLowerCase());
+    const says = [[from, a], [to, b]].flatMap(([id, e]) => (e?.says ?? []).map(text => `${id}: ${text}`));
+    return {...a?.from?.sendsFrom ? {sourceFrom: a.from.sendsFrom} : {}, ...b?.from?.address ? {destinationFrom: b.from.address} : {},
+      ...port ? {portFrom: port} : {}, ...says.length ? {says} : {}};
+  };
   for (const relationship of arch.relationships ?? []) {
     const protocol = typeof relationship.protocol === 'string' ? relationship.protocol : '';
     for (const {from: {id: from}, to: {id: to}, borders, firewalls} of hopsOf(relationship)) {
@@ -36,7 +44,7 @@ export function ruleRows(arch, addresses) {
           // The design itself says anyone on the internet may be the source.
           source: sends(from) ?? (model.places[from].zone === 'internet' ? 'any' : null),
           destination: reached(to),
-          port: addresses.get(to)?.ports.get(protocol.toLowerCase()) ?? null});
+          port: addresses.get(to)?.ports.get(protocol.toLowerCase()) ?? null, ...origins(from, to, protocol)});
       }
     }
   }

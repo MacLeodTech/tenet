@@ -1,0 +1,212 @@
+{
+  "format_version": "1.2",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "azurerm_subnet.web",
+          "type": "azurerm_subnet",
+          "mode": "managed",
+          "name": "web",
+          "values": {
+            "address_prefixes": [
+              "10.30.2.0/24"
+            ]
+          }
+        },
+        {
+          "address": "azurerm_subnet.data",
+          "type": "azurerm_subnet",
+          "mode": "managed",
+          "name": "data",
+          "values": {
+            "address_prefixes": [
+              "10.30.3.0/24"
+            ]
+          }
+        },
+        {
+          "address": "azurerm_subnet.outbound",
+          "type": "azurerm_subnet",
+          "mode": "managed",
+          "name": "outbound",
+          "values": {
+            "address_prefixes": [
+              "10.30.8.0/24"
+            ]
+          }
+        },
+        {
+          "address": "azurerm_linux_web_app.web",
+          "type": "azurerm_linux_web_app",
+          "mode": "managed",
+          "name": "web",
+          "values": {
+            "name": "orders-web"
+          }
+        },
+        {
+          "address": "azurerm_private_endpoint.web",
+          "type": "azurerm_private_endpoint",
+          "mode": "managed",
+          "name": "web",
+          "values": {
+            "private_service_connection": [
+              {
+                "private_ip_address": "10.30.2.4"
+              }
+            ]
+          }
+        },
+        {
+          "address": "azurerm_linux_web_app.api",
+          "type": "azurerm_linux_web_app",
+          "mode": "managed",
+          "name": "api",
+          "values": {
+            "name": "orders-api"
+          }
+        },
+        {
+          "address": "azurerm_private_endpoint.api",
+          "type": "azurerm_private_endpoint",
+          "mode": "managed",
+          "name": "api",
+          "values": {
+            "private_service_connection": [
+              {
+                "private_ip_address": "10.30.2.5"
+              }
+            ]
+          }
+        },
+        {
+          "address": "azurerm_postgresql_flexible_server.orders",
+          "type": "azurerm_postgresql_flexible_server",
+          "mode": "managed",
+          "name": "orders",
+          "values": {
+            "name": "orders-db"
+          }
+        }
+      ]
+    }
+  },
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "azurerm_subnet.web",
+          "type": "azurerm_subnet",
+          "mode": "managed",
+          "name": "web",
+          "expressions": {}
+        },
+        {
+          "address": "azurerm_subnet.data",
+          "type": "azurerm_subnet",
+          "mode": "managed",
+          "name": "data",
+          "expressions": {}
+        },
+        {
+          "address": "azurerm_subnet.outbound",
+          "type": "azurerm_subnet",
+          "mode": "managed",
+          "name": "outbound",
+          "expressions": {}
+        },
+        {
+          "address": "azurerm_linux_web_app.web",
+          "type": "azurerm_linux_web_app",
+          "mode": "managed",
+          "name": "web",
+          "expressions": {
+            "virtual_network_subnet_id": {
+              "references": [
+                "azurerm_subnet.outbound.id",
+                "azurerm_subnet.outbound"
+              ]
+            }
+          }
+        },
+        {
+          "address": "azurerm_private_endpoint.web",
+          "type": "azurerm_private_endpoint",
+          "mode": "managed",
+          "name": "web",
+          "expressions": {
+            "subnet_id": {
+              "references": [
+                "azurerm_subnet.web.id",
+                "azurerm_subnet.web"
+              ]
+            },
+            "private_service_connection": [
+              {
+                "private_connection_resource_id": {
+                  "references": [
+                    "azurerm_linux_web_app.web.id",
+                    "azurerm_linux_web_app.web"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "address": "azurerm_linux_web_app.api",
+          "type": "azurerm_linux_web_app",
+          "mode": "managed",
+          "name": "api",
+          "expressions": {
+            "virtual_network_subnet_id": {
+              "references": [
+                "azurerm_subnet.outbound.id",
+                "azurerm_subnet.outbound"
+              ]
+            }
+          }
+        },
+        {
+          "address": "azurerm_private_endpoint.api",
+          "type": "azurerm_private_endpoint",
+          "mode": "managed",
+          "name": "api",
+          "expressions": {
+            "subnet_id": {
+              "references": [
+                "azurerm_subnet.web.id",
+                "azurerm_subnet.web"
+              ]
+            },
+            "private_service_connection": [
+              {
+                "private_connection_resource_id": {
+                  "references": [
+                    "azurerm_linux_web_app.api.id",
+                    "azurerm_linux_web_app.api"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "address": "azurerm_postgresql_flexible_server.orders",
+          "type": "azurerm_postgresql_flexible_server",
+          "mode": "managed",
+          "name": "orders",
+          "expressions": {
+            "delegated_subnet_id": {
+              "references": [
+                "azurerm_subnet.data.id",
+                "azurerm_subnet.data"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -31,7 +31,7 @@ export async function ruleList(file, {library = [], locked = false, updateStanda
   const listed = rows.map((rule, i) => {
     const {label} = rule.status === 'not approved' ? is : was;
     const [own, now] = perRow[i].map(list => list.map(f => after.get(key(f))));
-    return {...rule, blocked: own.some(f => f.severity === 'error'), problems: [...new Set([...own, ...now].map(f => f.message))],
+    return {...rule, blocked: own.some(f => f.severity === 'error'), problems: [...new Set([...[...own, ...now].map(f => f.message), ...rule.says ?? [], ...rule.now?.says ?? []])],
       labels: {firewall: label(rule.firewall), from: label(rule.from), to: label(rule.to)}};
   });
   const approvedWaivers = new Set((approved?.waivers ?? []).map(w => JSON.stringify(w)));

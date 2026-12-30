@@ -74,8 +74,9 @@ export async function readSide(file, {library = [], locked = false, updateStanda
 
 /** The address file beside the approved design, which like the design may not lead out of the approval. */
 export function approvedAddresses({path, within}, arch) {
-  const file = outputsFor(path).addresses;
-  if (within && existsSync(file) && !inside(within, file)) throw new Error(`${basename(file)} is outside the approved design's repository`);
+  const {addresses, found} = outputsFor(path);
+  for (const file of [addresses, found])
+    if (within && existsSync(file) && !inside(within, file)) throw new Error(`${basename(file)} is outside the approved design's repository`);
   return readAddresses(path, arch);
 }
 

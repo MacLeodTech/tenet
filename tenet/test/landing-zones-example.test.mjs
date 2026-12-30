@@ -27,6 +27,18 @@ test('the landing zones example fails on the planted link alone, and draws what 
   assert.equal(rows.length, Number(/lists the (\d+) border\s+crossings/.exec(readFileSync(join(dir, 'README.md'), 'utf8'))[1]));
 });
 
+test('the committed found file is what tenet addresses writes from the plan', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'landing-'));
+  cpSync(example, dir, {recursive: true});
+  const r = spawnSync(process.execPath, [bin, 'addresses', 'design.tenet.yaml', '--tfshow', 'plan.prod.json', '--environment', 'prod', '--check'],
+    {cwd: dir, encoding: 'utf8'});
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const list = readFileSync(join(example, 'design.firewall.md'), 'utf8');
+  assert.match(list, /10\.30\.3\.0\/24 \(subnet\)/);
+  assert.match(list, /10\.30\.8\.0\/24 \(subnet\)/);
+  assert.doesNotMatch(list, /code says/);
+});
+
 test('the committed firewall list is what tenet rules writes, one rule for each crossing through a firewall', () => {
   const dir = mkdtempSync(join(tmpdir(), 'landing-'));
   cpSync(example, dir, {recursive: true});
