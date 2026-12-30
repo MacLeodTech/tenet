@@ -374,9 +374,14 @@ unfilled.
 
 | Value | Taken from, first that is known |
 |---|---|
-| `address` | A private IP of the part's network interface, private endpoint or application gateway; its subnet; a host name the code states |
+| `address` | A private IP of the part's network interface, private endpoint or application gateway; its subnet; the host name of a database, app or site |
 | `sends-from` | Its static private IP; else every subnet it sends from (app services, container apps, AKS and machines) |
 | `ports` | A database's `port` (`aws_db_instance`, `aws_rds_cluster`); the front-end ports of a load balancer or application gateway, when the part receives one protocol |
+
+A value is left unfilled, never part-filled, when the plan cannot say it is the part's and the whole of it: an argument
+that may name either of two resources, `count.index` with an id not yet known, a private endpoint whose target is
+not in the plan, a network interface outside it, or an application gateway with a public frontend. A load balancer
+rule for UDP is written as `/udp`; one for all protocols is not read.
 
 Addresses are read for Azure. A value the plan does not state stays unfilled and the command says why; no port is
 assumed from the kind of resource. A value Terraform marks sensitive is not read. Connections the code has and the

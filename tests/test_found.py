@@ -163,7 +163,7 @@ class Ports(unittest.TestCase):
 
     def test_load_balancer_front_ports(self):
         lb = "azurerm_lb.front"
-        rules = [res(f"azurerm_lb_rule.r{n}", frontend_port=n, backend_port=8080) for n in (443, 80)]
+        rules = [res(f"azurerm_lb_rule.r{n}", frontend_port=n, backend_port=8080, protocol="Tcp") for n in (443, 80)]
         got = run([part("api", lb)], res(lb), *rules,
                   config=[refs(r["address"], loadbalancer_id=ref(lb)) for r in rules])
         self.assertEqual(got["parts"]["api"]["port"], [80, 443])
@@ -177,6 +177,122 @@ class Ports(unittest.TestCase):
         app = "azurerm_container_app.api"
         got = run([part("api", app)], res(app, ingress=[{"target_port": 8080}]))
         self.assertNotIn("port", got["parts"].get("api", {}))
+
+
+def app_endpoint(target=None, ip="10.30.3.4", name="azurerm_private_endpoint.api"):
+    return res(name, private_service_connection=[{"private_ip_address": ip,
+                                                  **({"private_connection_resource_id": target} if target else {})}])
+
+
+def why(got, value):
+    return [u["why"] for u in got["unfilled"] if u["value"] == value]
+
+
+class NeverAnotherResources(unittest.TestCase):
+    """The final review's findings: nothing that is not the part's own, and nothing partial."""
+    two = [res("azurerm_subnet.prod", address_prefixes=["10.1.0.0/24"]), res("azurerm_subnet.dev", address_prefixes=["10.9.0.0/24"])]
+    either = {"references": ["terraform.workspace", "azurerm_subnet.prod.id", "azurerm_subnet.prod",
+                             "azurerm_subnet.dev.id", "azurerm_subnet.dev"]}
+
+    def test_one_argument_naming_two_subnets_is_not_told(self):
+        got = run([part("api", APP)], res(APP), *self.two, config=[refs(APP, virtual_network_subnet_id=self.either)])
+        self.assertNotIn("sends-from", got["parts"].get("api", {}))
+
+    def test_one_endpoint_naming_two_apps_is_neither_ones(self):
+        other = "azurerm_linux_web_app.other"
+        got = run([part("api", APP)], res(APP, default_hostname="api.example.invalid"), res(other), app_endpoint(),
+                  config=[refs("azurerm_private_endpoint.api", private_service_connection=[{"private_connection_resource_id":
+                      {"references": [f"{APP}.id", APP, f"{other}.id", other]}}])])
+        self.assertEqual(got["parts"], {})
+
+    def test_an_endpoint_target_matches_without_case(self):
+        got = run([part("api", APP)], res(APP, id="/subscriptions/x/Sites/api", default_hostname="api.example.invalid"),
+                  app_endpoint("/SUBSCRIPTIONS/x/sites/API"))
+        self.assertEqual(got["parts"]["api"]["address"], ["10.30.3.4"])
+
+    def test_a_second_resource_with_the_apps_id_does_not_take_its_endpoint(self):
+        twin = res("azurerm_app_service_source_control.api", id="/sites/api")
+        got = run([part("api", APP)], res(APP, id="/sites/api", default_hostname="api.example.invalid"), twin,
+                  app_endpoint("/sites/api"))
+        self.assertEqual(got["parts"]["api"]["address"], ["10.30.3.4"])
+
+    def test_an_unmatched_endpoint_target_keeps_the_host_name_out(self):
+        got = run([part("api", APP)], res(APP, default_hostname="api.example.invalid"), app_endpoint("/sites/elsewhere"))
+        self.assertEqual(got["parts"], {})
+
+    def test_an_endpoint_with_no_connection_keeps_the_host_name_out(self):
+        got = run([part("api", APP)], res(APP, default_hostname="api.example.invalid"), res("azurerm_private_endpoint.api"))
+        self.assertEqual(got["parts"], {})
+
+    def test_a_subnet_association_does_not_hide_the_subnet(self):
+        join = res("azurerm_subnet_network_security_group_association.app", id="/subnets/app")
+        got = run([part("db", DB)], res(DB, delegated_subnet_id="/subnets/app"),
+                  res(SUBNET, id="/subnets/app", address_prefixes=["10.30.2.0/24"]), join)
+        self.assertEqual(got["parts"]["db"]["address"], ["10.30.2.0/24"])
+
+    def test_one_of_several_resources_missing_fills_nothing(self):
+        got = run([part("api", [f"{NIC}", "azurerm_network_interface.gone"])], nic(private_ip_address="10.0.0.4"))
+        self.assertEqual(got["parts"], {})
+        self.assertIn("azurerm_network_interface.gone is not in the plan", why(got, "address")[0])
+
+    def test_a_machine_with_an_interface_outside_the_plan_fills_nothing(self):
+        vm = "azurerm_linux_virtual_machine.api"
+        got = run([part("api", vm)], res(vm, network_interface_ids=["/nic/here", "/nic/elsewhere"]),
+                  res(NIC, id="/nic/here", ip_configuration=[{"private_ip_address": "10.0.0.4",
+                                                             "private_ip_address_allocation": "Static"}]))
+        self.assertEqual(got["parts"], {})
+        self.assertTrue(why(got, "sends-from"))
+
+    def test_an_endpoint_that_may_also_be_the_parts_fills_nothing(self):
+        got = run([part("db", DB)], res(DB), endpoint(private_ip_address="10.30.3.4"),
+                  app_endpoint(name="azurerm_private_endpoint.other"), subnet,
+                  config=[ENDPOINT, refs("azurerm_private_endpoint.other",
+                                         private_service_connection=[{"private_connection_resource_id": {"references": ["var.t"]}}])])
+        self.assertEqual(got["parts"], {})
+
+    def test_count_index_does_not_pick_a_subnet(self):
+        vm = "azurerm_network_interface.vm"
+        nets = [res(f"azurerm_subnet.s[{n}]", address_prefixes=[f"10.{n}.0.0/24"]) for n in (0, 1)]
+        config = refs(vm, ip_configuration=[{"subnet_id": {"references": ["azurerm_subnet.s", "count.index"]}}])
+        got = run([part("api", vm)], res(f"{vm}[0]", ip_configuration=[{}]), *nets, config=[config])
+        self.assertEqual(got["parts"], {})
+
+    def test_instances_of_which_only_some_send_from_a_known_place_say_so(self):
+        got = run([part("api", NIC)], res(f"{NIC}[0]", ip_configuration=[{"private_ip_address": "10.0.0.4",
+                  "private_ip_address_allocation": "Static"}]), res(f"{NIC}[1]", ip_configuration=[{}]))
+        self.assertNotIn("sends-from", got["parts"].get("api", {}))
+        self.assertTrue(why(got, "sends-from"))
+
+
+GATEWAY = "azurerm_application_gateway.edge"
+
+
+def gateway(*frontends):
+    return res(GATEWAY, frontend_ip_configuration=list(frontends), gateway_ip_configuration=[{}])
+
+
+class Entry(unittest.TestCase):
+    def test_a_public_gateway_is_not_reached_at_its_own_subnet(self):
+        got = run([part("waf", GATEWAY)], gateway({"public_ip_address_id": "/ip/one"}), subnet,
+                  config=[refs(GATEWAY, gateway_ip_configuration=[{"subnet_id": ref(SUBNET)}],
+                               frontend_ip_configuration=[{"public_ip_address_id": {"references": ["azurerm_public_ip.a.id"]}}])])
+        self.assertEqual(got["parts"], {})
+
+    def test_a_private_gateway_with_an_unknown_frontend_gives_the_frontend_subnets(self):
+        got = run([part("waf", GATEWAY)], gateway({"private_ip_address": "10.30.2.9"}, {}), subnet,
+                  config=[refs(GATEWAY, frontend_ip_configuration=[{"subnet_id": ref(SUBNET)}, {"subnet_id": ref(SUBNET)}])])
+        self.assertEqual(got["parts"]["waf"]["address"], ["10.30.2.0/24"])
+
+    def test_a_clusters_api_server_is_not_the_parts_address(self):
+        got = run([part("api", AKS)], res(AKS, fqdn="cluster.example.invalid"))
+        self.assertNotIn("address", got["parts"].get("api", {}))
+
+    def test_a_udp_balancer_port_is_udp_and_all_is_left_unfilled(self):
+        lb, rule = "azurerm_lb.front", "azurerm_lb_rule.dns"
+        for protocol, expected in (("Udp", ["53/udp"]), ("All", None)):
+            got = run([part("api", lb)], res(lb), res(rule, frontend_port=53, protocol=protocol),
+                      config=[refs(rule, loadbalancer_id=ref(lb))])
+            self.assertEqual(got["parts"].get("api", {}).get("port"), expected)
 
 
 if __name__ == "__main__":

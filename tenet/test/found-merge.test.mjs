@@ -107,8 +107,17 @@ test('tenet addresses says where typed and found disagree', () => {
   const file = design(undefined, {block: t => t.replace('db:  {type: database, zone: data}', 'db:  {type: database, zone: data, runtime: {terraform-address: aws_db_instance.db}}')});
   typed(file, '  shop-prod.db: {address: 10.9.9.9}\n');
   writeFileSync(beside(file, 'plan.json'), JSON.stringify({values: {root_module: {resources: [
-    {address: 'aws_db_instance.db', type: 'aws_db_instance', mode: 'managed', values: {fqdn: 'db.example.invalid'}}]}}}));
+    {address: 'aws_db_instance.db', type: 'aws_db_instance', mode: 'managed', values: {id: 'db-id'}},
+    {address: 'azurerm_private_endpoint.db', type: 'azurerm_private_endpoint', mode: 'managed',
+      values: {private_service_connection: [{private_connection_resource_id: 'db-id', private_ip_address: '10.30.3.4'}]}}]}}}));
   const r = tenet(file, 'addresses', 'design.tenet.yaml', '--tfshow', 'plan.json', '--environment', 'prod');
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /shop-prod\.db: code says it is reached at db\.example\.invalid/);
+  assert.match(r.stdout, /shop-prod\.db: code says it is reached at 10\.30\.3\.4/);
+});
+
+test('a range from a subnet is marked as one, whatever else the value came from', () => {
+  const found = '  shop-prod.db: {address: [10.30.3.4, 10.30.4.0/24], address-source: "azurerm_network_interface.db, subnet azurerm_subnet.data"}\n';
+  const {file} = project(found);
+  assert.equal(tenet(file, 'rules', 'design.tenet.yaml').status, 0);
+  assert.match(readFileSync(beside(file, 'design.firewall.md'), 'utf8'), /10\.30\.4\.0\/24 \(subnet\)/);
 });

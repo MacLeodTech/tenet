@@ -26,13 +26,15 @@ const runtimeOf = node => [node.metadata ?? []].flat().find(m => m?.runtime)?.ru
  * Parts whose resource a part of another environment names too. One plan cannot say which environment it is,
  * so without being told, neither is filled.
  */
-function ambiguous(arch) {
+function ambiguous(arch, resources) {
   const model = zonesOf(arch);
   const named = new Map();
   for (const node of arch.nodes) {
     const environment = model?.places[node['unique-id']]?.environment;
     if (!environment) continue;
-    for (const address of [runtimeOf(node)?.['terraform-address'] ?? []].flat())
+    // The resources a name stands for, not the name: "db" and "db[0]" may be one.
+    const written = [runtimeOf(node)?.['terraform-address'] ?? []].flat();
+    for (const address of new Set([...written, ...resources[node['unique-id']] ?? []]))
       named.set(address, [...named.get(address) ?? [], {id: node['unique-id'], environment}]);
   }
   return new Set([...named.values()].filter(list => new Set(list.map(p => p.environment)).size > 1).flatMap(list => list.map(p => p.id)));
@@ -75,17 +77,21 @@ export async function findAddresses(file, {tfshow, environment, check = false, l
   if (!ours(path)) throw new Error(`${basename(path)} was not written by tenet, so it was left alone; rename it`);
   const seen = environment === undefined ? arch : onlyEnvironment(arch, environment);
   const plan = resolve(tfshow);
-  const {parts, unfilled} = await read(seen, plan, python);
+  const {parts, unfilled, resources} = await read(seen, plan, python);
   const {findings} = await checkDeployment(seen, {kind: 'terraform', path: plan, python});
   const undesigned = findings.filter(f => f.source === 'drift' && /is given access to .* but the design has no connection/.test(f.message)).map(f => f.message);
+  // Saying nothing would read as "there are none". The crash's own text can quote the plan, so it is not repeated.
+  if (findings.some(f => f.source === 'drift' && f.message.startsWith('drift did not run')))
+    undesigned.push('The plan could not be compared with the design: connections the code has and the design does not were not looked for.');
 
   const places = zonesOf(arch)?.places;
   // With an environment only its parts are read and replaced; a part of another, or of none, is left as it was.
   const replaced = id => environment === undefined || places?.[id]?.environment === environment;
-  const shared = environment === undefined ? ambiguous(arch) : new Set();
+  const shared = environment === undefined ? ambiguous(arch, resources) : new Set();
   const protocols = received(arch);
   const missing = (part, value, why) => unfilled.push({part, value, why});
-  const ids = new Set(arch.nodes.map(node => node['unique-id']));
+  // Only what is still a part: an entry for one now removed, or now a group of parts, goes.
+  const ids = new Set(arch.nodes.map(node => node['unique-id']).filter(id => !places || places[id]));
   const before = existsSync(path) ? parse(readFileSync(path, 'utf8'))?.parts ?? {} : {};
   const next = new Map(Object.entries(before).filter(([id]) => ids.has(id) && !replaced(id)));
   for (const id of shared) missing(id, 'address', 'parts of more than one environment name its resource; run with --environment');

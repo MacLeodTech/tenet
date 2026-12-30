@@ -18,7 +18,8 @@ export const requestable = list => list.rows.filter(r => (r.status === 'approved
 const said = (value, needed) => value === null ? needed : value === 'any' ? 'any (internet)' : [value].flat().join(', ');
 
 /** How a value was come by: a found one is marked, since it may allow more than a typed one. */
-const kind = (value, origin) => !Array.isArray(value) ? '' : !origin ? 'typed' : origin.startsWith('subnet ') ? 'subnet' : 'code';
+// Any of its sources being a subnet is enough: a range must not read as exact.
+const kind = (value, origin) => !Array.isArray(value) ? '' : !origin ? 'typed' : /(^|, )subnet /.test(origin) ? 'subnet' : 'code';
 
 /** The values of one rule as they are read. `history` shows what a changed one is now too. */
 function values(rule, history) {

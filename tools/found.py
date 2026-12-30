@@ -7,17 +7,51 @@ import argparse, json, sys
 
 from access import unindexed
 from drift import InputError, addresses, holds_true, instances, load_plan, runtime, terraform_inventory
-from netrules import AZURE_SUBNET, Azure, Plan, blocks, sends_from
+from netrules import AZURE_SUBNET, UNSEEN, Azure, Plan, blocks, sends_from
 
 ENDPOINT, GATEWAY = "azurerm_private_endpoint", "azurerm_application_gateway"
 BALANCER, BALANCER_RULE = "azurerm_lb", "azurerm_lb_rule"
+NIC = "azurerm_network_interface"
 # Only ports a caller uses. A container's "target_port" is the port behind its front, so it is not one.
 DATABASES = ("aws_db_instance", "aws_rds_cluster")
+# The types whose host name is where callers reach them. A cluster's is its control plane, so it is not one.
+HOSTS = {"fqdn": ("azurerm_postgresql_flexible_server", "azurerm_postgresql_server",
+                  "azurerm_mysql_flexible_server", "azurerm_mysql_server", "azurerm_mariadb_server", "azurerm_container_group"),
+         "default_hostname": ("azurerm_linux_web_app", "azurerm_windows_web_app", "azurerm_app_service",
+                              "azurerm_linux_function_app", "azurerm_windows_function_app", "azurerm_static_web_app",
+                              "azurerm_static_site")}
+
+
+class Strict(Plan):
+    """`Plan`, never giving more than one resource for an argument that takes one, or one of several that
+    share an id. Elsewhere in tenet too much is the careful answer; for an address it is a wrong one."""
+
+    def __init__(self, plan, inventory):
+        super().__init__(plan, inventory)
+        self.by_id = {}
+        for address, r in inventory.items():
+            value = r["values"].get("id")
+            if r["mode"] == "managed" and r["type"].startswith("azurerm_") and isinstance(value, str) and value:
+                self.by_id.setdefault(value.lower(), []).append(address)   # Azure ids have no case
+
+    def known(self, value, types):
+        hits = self.by_id.get(value.lower()) if isinstance(value, str) else None
+        if not hits: return super().known(value, types)
+        mine = [a for a in hits if self.inventory[a]["type"] in types]
+        return None if len(mine) > 1 else mine[0] if mine else value
+
+    def argument(self, owner, values, written, name, types):
+        said = (written or {}).get(name) if written != UNSEEN else None
+        # `[count.index]` and `[count.index + 1]` are written alike, so only a known id says which.
+        if isinstance(said, dict) and "count.index" in (said.get("references") or []):
+            if self.known(values.get(name), types) not in self.inventory: return None
+        got = super().argument(owner, values, written, name, types)
+        return None if got and len(got) > 1 and not name.endswith("_ids") else got
 
 
 class Reader:
     def __init__(self, plan, inventory):
-        self.plan = Plan(plan, inventory)
+        self.plan = Strict(plan, inventory)
         self.azure, self.inventory = Azure(self.plan), inventory
         self.types = tuple({r["type"] for r in inventory.values() if r["mode"] == "managed"})
 
@@ -54,12 +88,40 @@ class Reader:
     def endpoints(self, address):
         """(private endpoints of the resource, whether another might be one too)."""
         mine, unsure = [], False
+        own = str(self.inventory[address]["values"].get("id") or "").lower()
         for endpoint, _, _ in self.plan.of_type(ENDPOINT):
-            for values, written in self.blocks(endpoint, "private_service_connection"):
+            connections = list(self.blocks(endpoint, "private_service_connection"))
+            if not connections: unsure = True
+            for values, written in connections:
+                target = values.get("private_connection_resource_id")
+                if isinstance(target, str) and target:
+                    # A written id is compared as it is: several resources may carry it.
+                    if target.lower() == own: mine.append(endpoint)
+                    elif target.lower() not in self.plan.by_id and target not in self.plan.ids: unsure = True
+                    continue
                 named = self.plan.argument(endpoint, values, written, "private_connection_resource_id", self.types)
-                if named is None: unsure = True
+                # An id that is no resource of the plan may still be this one's.
+                if not named or not named <= set(self.inventory): unsure = True
                 elif address in named: mine.append(endpoint)
         return mine, unsure
+
+    def whole(self, address):
+        """Whether every network interface the resource names is in the plan."""
+        kind = self.inventory[address]["type"]
+        if not kind.endswith("virtual_machine"): return True
+        values, written = self.of(address)
+        named = self.plan.argument(address, values, written, "network_interface_ids", (NIC,))
+        return named is not None and named <= set(self.inventory)
+
+    def frontends(self, address):
+        """(values, expressions) of a gateway's frontends, or None when one is public or may be."""
+        found_ = list(self.blocks(address, "frontend_ip_configuration"))
+        for values, written in found_:
+            if values.get("public_ip_address_id"): return None
+            if written == UNSEEN:
+                if "public_ip_address_id" not in values: return None
+            elif "public_ip_address_id" in (written or {}): return None
+        return found_ or None
 
     def interface_blocks(self, address):
         """(owner, values, expressions) of each ip_configuration of the resource's network interfaces."""
@@ -71,6 +133,7 @@ class Reader:
     def private_ips(self, address, endpoints):
         """(private addresses, the resources that state them); nothing when any of them is unknown."""
         stated = []   # (address or None, resource)
+        if not self.whole(address): return [], ""
         for owner, values, _ in self.interface_blocks(address):
             stated.append((None if self.hidden(owner, "ip_configuration", "private_ip_address")
                            else values.get("private_ip_address"), owner))
@@ -79,26 +142,31 @@ class Reader:
                 stated.append((None if self.hidden(endpoint, "private_service_connection", "private_ip_address")
                                else values.get("private_ip_address"), endpoint))
         if self.inventory[address]["type"] == GATEWAY:
-            for values, _ in self.blocks(address, "frontend_ip_configuration"):
-                if values.get("private_ip_address") and not self.hidden(address, "frontend_ip_configuration", "private_ip_address"):
-                    stated.append((values["private_ip_address"], address))
+            for values, _ in self.frontends(address) or ():
+                stated.append((None if self.hidden(address, "frontend_ip_configuration", "private_ip_address")
+                               else values.get("private_ip_address"), address))
         if not stated or not all(ip for ip, _ in stated): return [], ""
         return [ip for ip, _ in stated], ", ".join(sorted({owner for _, owner in stated}))
 
     def reached_subnets(self, address, endpoints):
         """The subnets the resource is reached in, or None when one cannot be told."""
+        if not self.whole(address): return None
         found_ = [self.subnets_of(owner, [(values, written)]) for owner, values, written in self.interface_blocks(address)]
         for endpoint in endpoints:
             found_.append(self.subnets_of(endpoint, [self.of(endpoint)]))
         values, written = self.of(address)
         found_.append(self.plan.argument(address, values, written, "delegated_subnet_id", (AZURE_SUBNET,)))
         if self.inventory[address]["type"] == GATEWAY:
-            found_.append(self.subnets_of(address, self.blocks(address, "gateway_ip_configuration")))
+            found_.append(self.subnets_of(address, self.frontends(address) or []))
         return None if None in found_ else set().union(*found_)
 
     def address(self, address):
         """(where the resource is reached, the source), from the first of: a private address, its subnet, a host name."""
         endpoints, unsure = self.endpoints(address)
+        # One endpoint known and another that may be this resource's too would be part of the answer.
+        if unsure and endpoints: return [], ""
+        # A gateway is reached at its frontends: the subnet its instances sit in is no way in.
+        if self.inventory[address]["type"] == GATEWAY and self.frontends(address) is None: return [], ""
         ips, source = self.private_ips(address, endpoints)
         if ips: return ips, source
         subnets = self.reached_subnets(address, endpoints)
@@ -106,7 +174,8 @@ class Reader:
         if subnets: return self.prefixes(subnets)
         # A private endpoint that may be this resource's would make its public name the wrong address.
         if unsure or endpoints: return [], ""
-        for name in ("fqdn", "default_hostname"):
+        for name, types in HOSTS.items():
+            if self.inventory[address]["type"] not in types: continue
             value = self.inventory[address]["values"].get(name)
             if value and not self.hidden(address, name): return [value], address
         return [], ""
@@ -114,6 +183,7 @@ class Reader:
     def sends(self, address):
         """(where the resource sends from, the source): static private addresses, else every subnet it sends from.
         None for the values when a subnet cannot be told."""
+        if not self.whole(address): return None, ""
         static = [(values.get("private_ip_address"), owner) for owner, values, _ in self.interface_blocks(address)
                   if str(values.get("private_ip_address_allocation")).lower() == "static"
                   and not self.hidden(owner, "ip_configuration", "private_ip_address")]
@@ -137,9 +207,13 @@ class Reader:
                 mine = self.plan.argument(rule, values, written, "loadbalancer_id", (BALANCER,))
                 if mine is None: return [], ""   # may be this balancer's, so the ports are not all known
                 if address in mine:
-                    stated.append((None if self.hidden(rule, "frontend_port") else values.get("frontend_port"), rule))
+                    port, protocol = values.get("frontend_port"), str(values.get("protocol")).lower()
+                    # "All", or one not yet known, is no transport a rule may name.
+                    if protocol == "udp" and isinstance(port, int) and port > 0: port = f"{port}/udp"
+                    elif protocol != "tcp": port = None
+                    stated.append((None if self.hidden(rule, "frontend_port") else port, rule))
         # 0 is a balancer's "every port", which no rule may ask for.
-        if not stated or not all(isinstance(port, int) and port > 0 for port, _ in stated): return [], ""
+        if not stated or not all(isinstance(port, str) or isinstance(port, int) and port > 0 for port, _ in stated): return [], ""
         return [port for port, _ in stated], ", ".join(sorted({source for _, source in stated}))
 
 
@@ -161,12 +235,13 @@ def together(read, instances_):
         if not mine: return [], ""
         values += mine
         if source not in sources: sources.append(source)
-    return sorted(set(values)), ", ".join(sources)
+    # A port is a number, or text when it is UDP.
+    return sorted(set(values), key=lambda v: (isinstance(v, str), v)), ", ".join(sources)
 
 
 def found(arch, plan, inventory):
     reader = Reader(plan, inventory)
-    filled, unfilled = {}, []
+    filled, unfilled, resolved = {}, [], {}
 
     def missing(part, value, why):
         unfilled.append({"part": part, "value": value, "why": why})
@@ -175,9 +250,12 @@ def found(arch, plan, inventory):
         if not named:
             missing(part, "address", "it has no runtime.terraform-address")
             continue
-        deployed = [i for a in addresses(named) for i in instances(inventory, a)]
-        if not deployed:
-            missing(part, "address", f"{', '.join(map(str, addresses(named)))} is not in the plan")
+        each = {a: instances(inventory, a) for a in addresses(named)}
+        deployed = [i for found_ in each.values() for i in found_]
+        resolved[part] = deployed
+        absent = [str(a) for a, found_ in each.items() if not found_]
+        if absent or not deployed:
+            missing(part, "address", f"{', '.join(absent)} is not in the plan")
             continue
         values, source = together(reader.address, deployed)
         if values: filled[part] = {"address": values, "address-source": source}
@@ -185,12 +263,14 @@ def found(arch, plan, inventory):
         senders = [reader.sends(i) for i in deployed]
         if any(mine is None for mine, _ in senders):
             missing(part, "sends-from", "the subnet it sends from cannot be told")
+        elif any(mine for mine, _ in senders) and not all(mine for mine, _ in senders):
+            missing(part, "sends-from", "where some of its instances send from cannot be told")
         elif all(mine for mine, _ in senders):
             values, source = together(reader.sends, deployed)
             filled.setdefault(part, {}).update({"sends-from": values, "sends-from-source": source})
         values, source = together(reader.ports, deployed)
         if values: filled.setdefault(part, {}).update({"port": values, "port-source": source})
-    return {"parts": filled, "unfilled": unfilled}
+    return {"parts": filled, "unfilled": unfilled, "resources": resolved}
 
 
 if __name__ == "__main__":

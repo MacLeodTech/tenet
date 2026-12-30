@@ -117,7 +117,7 @@ function readFile(file, arch, generated) {
   const walls = new Set(model?.firewalls.map(f => f.id));
   for (const [id, entry] of Object.entries(data.parts)) {
     const wrong = message => fail(`'${id}': ${message}`, at.get(id));
-    if (generated && (!ids.has(id) || walls.has(id))) continue;
+    if (generated && (!ids.has(id) || walls.has(id) || model && !model.places[id])) continue;
     if (!ids.has(id)) fail(`the design has no part called '${id}'`, at.get(id));
     if (walls.has(id)) fail(`'${id}' is a firewall; give addresses to the parts it separates`, at.get(id));
     if (model && !model.places[id]) wrong('holds other parts; give each of those its address');

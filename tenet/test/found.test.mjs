@@ -21,10 +21,11 @@ function project() {
   return file;
 }
 const resource = (address, values) => ({address, type: address.split('.')[0], mode: 'managed', values});
-function plan(file, {db = {port: 5432, fqdn: 'db.example.invalid'}, web = {default_hostname: 'web.example.invalid'}, more = []} = {}) {
+function plan(file, {db = {port: 5432}, ip = '10.30.3.4', web = {default_hostname: 'web.example.invalid'}, more = []} = {}) {
   const path = beside(file, 'plan.json');
   writeFileSync(path, JSON.stringify({planned_values: {root_module: {resources: [
-    resource('aws_db_instance.db', db), resource('azurerm_linux_web_app.web', web), ...more]}}}));
+    resource('aws_db_instance.db', {id: 'db-id', ...db}), resource('azurerm_linux_web_app.web', web),
+    ...ip ? [resource('azurerm_private_endpoint.db', {private_service_connection: [{private_connection_resource_id: 'db-id', private_ip_address: ip}]})] : [], ...more]}}}));
   return path;
 }
 const tenet = (file, ...args) => spawnSync(process.execPath, [bin, 'addresses', file, ...args], {cwd: dirname(file), encoding: 'utf8'});
@@ -34,7 +35,7 @@ test('writes the found file', () => {
   const r = tenet(file, '--tfshow', plan(file), '--environment', 'prod');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(found(file), /^# Written by tenet from Terraform\. Put corrections in design\.addresses\.yaml\.\n/);
-  assert.deepEqual(parts(file)['shop-prod.db'], {address: 'db.example.invalid', 'address-source': 'aws_db_instance.db',
+  assert.deepEqual(parts(file)['shop-prod.db'], {address: '10.30.3.4', 'address-source': 'azurerm_private_endpoint.db',
     ports: {TLS: 5432}, 'port-source': 'aws_db_instance.db'});
   assert.equal(parts(file)['shop-prod.web'].address, 'web.example.invalid');
   assert.ok(!Object.keys(parts(file)).some(id => id.startsWith('shop-staging')));
@@ -44,9 +45,9 @@ test('writes the found file', () => {
 test('one environment replaces only its own parts', () => {
   const file = project();
   assert.equal(tenet(file, '--tfshow', plan(file), '--environment', 'staging').status, 0);
-  assert.equal(tenet(file, '--tfshow', plan(file, {db: {fqdn: 'other.example.invalid'}}), '--environment', 'prod').status, 0);
-  assert.equal(parts(file)['shop-staging.db'].address, 'db.example.invalid');
-  assert.equal(parts(file)['shop-prod.db'].address, 'other.example.invalid');
+  assert.equal(tenet(file, '--tfshow', plan(file, {db: {}, ip: '10.30.3.9'}), '--environment', 'prod').status, 0);
+  assert.equal(parts(file)['shop-staging.db'].address, '10.30.3.4');
+  assert.equal(parts(file)['shop-prod.db'].address, '10.30.3.9');
 });
 
 test('parts of two environments are not filled from one resource', () => {
@@ -73,14 +74,14 @@ test('--check writes nothing and says when the file is out of date', () => {
   assert.equal(tenet(file, ...args).status, 0);
   assert.equal(tenet(file, ...args, '--check').status, 0);
   const before = found(file);
-  plan(file, {db: {fqdn: 'moved.example.invalid'}});
+  plan(file, {ip: '10.30.3.200'});
   assert.equal(tenet(file, ...args, '--check').status, 1);
   assert.equal(found(file), before);
 });
 
 test('everything unknown gives an empty file and a reason for each part', () => {
   const file = project();
-  const r = tenet(file, '--tfshow', plan(file, {db: {}, web: {}}), '--environment', 'prod');
+  const r = tenet(file, '--tfshow', plan(file, {db: {}, ip: null, web: {}}), '--environment', 'prod');
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(parts(file), {});
   assert.match(r.stdout, /shop-prod\.db.*states no address/);
@@ -88,9 +89,9 @@ test('everything unknown gives an empty file and a reason for each part', () => 
 
 test('a found value that means everything is left out', () => {
   const file = project();
-  const r = tenet(file, '--tfshow', plan(file, {db: {fqdn: '*.example.invalid'}}), '--environment', 'prod');
+  const r = tenet(file, '--tfshow', plan(file, {db: {}, ip: '0.0.0.0/0'}), '--environment', 'prod');
   assert.equal(parts(file)['shop-prod.db'], undefined);
-  assert.match(r.stdout, /shop-prod\.db.*not an IP address/);
+  assert.match(r.stdout, /shop-prod\.db.*means everything/);
 });
 
 test('a file tenet did not write is left alone', () => {
@@ -106,4 +107,30 @@ test('an unreadable plan or a missing one exits 2', () => {
   writeFileSync(beside(file, 'bad.json'), 'nope');
   assert.equal(tenet(file, '--tfshow', 'bad.json').status, 2);
   assert.equal(tenet(file).status, 2);
+});
+
+test('one environment\'s resource is not another\'s, however each names it', () => {
+  const file = design(undefined, {block: text => text.replace('db:  {type: database, zone: data}', 'db:  {type: database, zone: data, runtime: {terraform-address: aws_db_instance.db}}')});
+  writeFileSync(file, readFileSync(file, 'utf8').replace('shop-prod: {use: shop, environment: prod}',
+    'shop-prod: {use: shop, environment: prod, parts: {web: {runtime: {terraform-address: "aws_db_instance.db[0]"}}}}'));
+  writeFileSync(beside(file, 'plan.json'), JSON.stringify({values: {root_module: {resources: [resource('aws_db_instance.db[0]', {port: 5432})]}}}));
+  const r = tenet(file, '--tfshow', 'plan.json');
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(parts(file), {});
+  assert.match(r.stdout, /shop-prod\.web.*more than one environment/);
+});
+
+test('an entry for what is now a group is dropped, not an error', () => {
+  const file = project();
+  writeFileSync(beside(file, 'design.addresses.found.yaml'), '# Written by tenet from Terraform.\nparts:\n  shop-staging: {address: 10.0.0.1}\n');
+  const r = tenet(file, '--tfshow', plan(file), '--environment', 'prod');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(parts(file)['shop-staging'], undefined);
+});
+
+test('a comparison with the design that cannot run is said', () => {
+  const file = project();
+  const broken = resource('aws_security_group.x', {ingress: 5});
+  const r = tenet(file, '--tfshow', plan(file, {more: [broken]}), '--environment', 'prod');
+  assert.match(r.stdout + r.stderr, /connections the code has and the design does not were not looked for/);
 });
