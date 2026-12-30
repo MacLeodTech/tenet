@@ -7,7 +7,7 @@ import {applyZones, refuseOwnKeys} from './zones.mjs';
 
 const SCHEMA = 'https://calm.finos.org/release/1.2/meta/calm.json';
 /** Keys of the short form; everything else at the top level is CALM and passes through. */
-const OWN_KEYS = ['nodes', 'connects', 'relationships', 'standards', 'blocks', 'waivers', 'accepted', 'pattern',
+const OWN_KEYS = ['approved', 'nodes', 'connects', 'relationships', 'standards', 'blocks', 'waivers', 'accepted', 'pattern',
   'environments', 'zones'];
 const CALM_KEYS = ['$schema', '$id', 'title', 'description', 'name', 'unique-id', 'metadata', 'flows', 'controls', 'adrs', 'timelines'];
 
@@ -194,6 +194,21 @@ export function readBlocks(text) {
   if (typeof source !== 'string' || !source) fail('"blocks" needs a source');
   if (version !== undefined && typeof version !== 'string') fail('put the blocks version in quotes');
   return {source, version};
+}
+
+/** Which approved design this one is compared with, or null. */
+export function readApproved(text) {
+  const {data, line} = read(text);
+  if (!Object.hasOwn(data, 'approved')) return null;
+  const fail = message => { throw new DesignError(message, line('approved')); };
+  if (!isObject(data.approved)) fail('"approved" must be a map with a source, a version and the design');
+  const unknown = Object.keys(data.approved).find(key => !['source', 'version', 'design'].includes(key));
+  if (unknown) fail(`"approved" has no key called '${unknown}'`);
+  const {source, version, design} = data.approved;
+  if (typeof source !== 'string' || !source) fail('"approved" needs a source');
+  if (typeof design !== 'string' || !design) fail('"approved" needs the path of the design in it');
+  if (version !== undefined && typeof version !== 'string') fail('put the approved version in quotes');
+  return {source, version, design};
 }
 
 export function convert(text, library) {

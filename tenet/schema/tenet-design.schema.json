@@ -54,6 +54,7 @@
         }
       }
     },
+    "approved": {"description": "The approved design this one is compared with.", "type": "object", "additionalProperties": false, "required": ["source", "design"], "properties": {"source": {"type": "string"}, "version": {"type": "string"}, "design": {"type": "string"}}},
     "environments": {
       "description": "Where the system runs, as columns of the grid: name to settings.",
       "type": "object",
