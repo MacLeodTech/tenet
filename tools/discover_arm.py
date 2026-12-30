@@ -50,6 +50,8 @@ def template_files(repo, files):
 def parsed(raw):
     """The template as YAML nodes, which know their lines. Raises ValueError if it is not one."""
     clean = TOKENS.sub(lambda m: m[1] or re.sub(r"[^\n]", " ", m[0]), raw)
+    # Azure also takes a comma before the end of an object or an array, outside a string.
+    clean = re.sub(r'("(?:[^"\\]|\\.)*")|,(?=\s*[\]}])', lambda m: m[1] or " ", clean)
     top = json.loads(clean, strict=False)
     if not isinstance(top, dict) or not re.search(r"deploymentTemplate\.json", str(top.get("$schema")), re.IGNORECASE):
         raise ValueError("not a template")

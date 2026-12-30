@@ -47,7 +47,21 @@ def discover(repo, files, plan=None, claims=(), manifests=None, arm_file=None, t
     skipped = replaced | set(template_files(repo, files))    # the values in a template are not settings
     rest = [f for f in files if f not in skipped]
     founds += [config(repo, rest, parts, given), routes(repo, files, parts)]
-    return merge(founds, added(claims))
+    return showcased(merge(founds, added(claims)))
+
+
+# Folders of things to try the system with, or to measure it with.
+SHOWCASE = {"lab", "labs", "demo", "demos", "bench", "benchmark", "benchmarks"}
+
+
+def showcased(found):
+    """What is declared in such a folder is not what is deployed, unless there is nothing else."""
+    inside = {p.key: next(iter(SHOWCASE.intersection(p.file.split("/")[:-1])), None) for p in found.parts}
+    if any(p.certainty == "fact" and not inside[p.key] for p in found.parts):
+        for part in found.parts:
+            if part.certainty == "fact" and inside[part.key]:
+                part.certainty, part.rule = "guess", f"{part.rule}, in a {inside[part.key]} folder"
+    return found
 
 
 def comment(text):

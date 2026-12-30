@@ -116,6 +116,7 @@ def compose(repo, files):
         with reading(found, file):
             for doc in docs:
                 for name, (line, service) in entries(at(doc, "services")).items():
+                    profiled = at(service, "profiles") is not None   # `up` does not start it unless asked to
                     image = text(at(service, "image"))
                     build = at(service, "build")
                     context = text(build) or text(at(build, "context")) or ("." if build is not None else None)
@@ -125,7 +126,8 @@ def compose(repo, files):
                     part = parts.get((project, name)) or dockerfile and next(
                         (p for p in found.parts if p.name == name and p.build == dockerfile), None)
                     if not part:
-                        part = Part(unique(name, project, keys), "service", file, line, rule, certainty, hosts={name}, name=name, off=file in off)
+                        sure = (f"{rule}, behind a profile", "guess") if profiled else (rule, certainty)
+                        part = Part(unique(name, project, keys), "service", file, line, *sure, hosts={name}, name=name, off=file in off)
                         found.parts.append(part)
                     parts[project, name] = part
                     part.ids.add(("compose", project, name))
@@ -148,6 +150,15 @@ def compose(repo, files):
 DOCKERFILE = re.compile(r"(^|/)([\w.-]+\.)?Dockerfile(\.[\w.-]+)?$", re.IGNORECASE)
 TEMPLATED = re.compile(r"^[ \t]*(-[ \t]+)?([\w.-]+:[ \t]+)?\{\{", re.MULTILINE)
 WORKLOADS = ("Deployment", "StatefulSet", "DaemonSet", "CronJob", "Job")
+# Custom resources that a well-known operator turns into running pods: (API group, kind) and the type of part.
+OPERATED = {("monitoring.coreos.com", "Prometheus"): "service", ("monitoring.coreos.com", "Alertmanager"): "service",
+            ("postgresql.cnpg.io", "Cluster"): "database", ("kafka.strimzi.io", "Kafka"): "database"}
+
+
+def operated(doc):
+    """The type of part an operator makes of this document, or None."""
+    group = (text(at(doc, "apiVersion")) or "").partition("/")[0]
+    return OPERATED.get((group, text(at(doc, "kind"))))
 
 
 def dockerfiles(repo, files):
@@ -224,6 +235,10 @@ def kubernetes(repo, files, rendered=None):
                     runtime={"kubernetes-workload": f"{kind}/{name}"}, ids={("kubernetes", space, name, kind)},
                     chart=source.partition("/templates/")[0] if source and "/templates/" in source else "")
         if any(kind_of(i) == "database" for i in images): part.type = "database"
+        if made := operated(doc):   # no workload of this name exists, so there is nothing to compare it with
+            part.type, part.runtime = made, {}
+        if "helm.sh/hook" in entries(at(doc, "metadata", "annotations")):
+            part.certainty, part.rule = "guess", f"{part.rule}, run only when Helm installs, upgrades or tests"
         if part.type == "database": part.family = next(filter(None, map(family, images)), None)
         parts[space, name, kind] = part
         pods.append((part, labels(at(spec, "template", "metadata", "labels")
@@ -237,7 +252,7 @@ def kubernetes(repo, files, rendered=None):
             policies.append((file, doc))
         if kind == "Service" and name:
             services.append((name, namespace_of(doc), labels(at(spec, "selector"))))
-        if kind in WORKLOADS and name: workload(doc, file, kind, name, spec, source)
+        if (kind in WORKLOADS or operated(doc)) and name: workload(doc, file, kind, name, spec, source)
 
     for file, doc, source in rendered or ():
         with reading(found, file):

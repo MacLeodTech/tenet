@@ -44,7 +44,13 @@ RUN_FROM = {"AWS::ECS::TaskDefinition", "AWS::EC2::LaunchTemplate", "AWS::AutoSc
 JOINS = {"AWS::ApiGateway::Method": ("RestApiId", "Integration"),
          "AWS::ApiGatewayV2::Integration": ("ApiId", "IntegrationUri"),
          "AWS::Lambda::EventSourceMapping": ("FunctionName", "EventSourceArn"),
-         "AWS::SNS::Subscription": ("TopicArn", "Endpoint")}
+         "AWS::SNS::Subscription": ("TopicArn", "Endpoint"),
+         "AWS::Events::Rule": ("EventBusName", "Targets"),
+         "AWS::Pipes::Pipe": ("Source", "Target")}
+TARGET_GROUP = "AWS::ElasticLoadBalancingV2::TargetGroup"
+# What sends a load balancer's traffic to target groups. A rule names its listener, which names the load balancer.
+ROUTES = {"AWS::ElasticLoadBalancingV2::Listener": ("LoadBalancerArn", "DefaultActions"),
+          "AWS::ElasticLoadBalancingV2::ListenerRule": ("ListenerArn", "Actions")}
 # ${Name} and ${Name.Attribute} in Fn::Sub; ${!Name} is a literal, and AWS::Region and the like name no resource.
 VARIABLE = re.compile(r"\$\{\s*([A-Za-z0-9]+)(?:\.[^}]*)?\s*\}")
 
@@ -136,7 +142,20 @@ def template(found, file, declared, keys):
         if source and target and source is not target:
             found.links.append(Link(source.key, target.key, "TCP", file, line, "cloudformation reference", "guess"))
 
+    groups = {logical for logical, (_, _, kind) in declared.items() if kind == TARGET_GROUP}
+    # What is behind each target group: what it lists, and each part that names it, such as an ECS service.
+    behind = {group: [meant(n) for n in references(at(declared[group][1], "Properties", "Targets"))] for group in groups}
+    for logical, part in parts.items():
+        for group in groups.intersection(references(at(declared[logical][1], "Properties"))): behind[group].append(part)
+
     for logical, (line, node, kind) in declared.items():
+        if kind in ROUTES:
+            start, actions = (references(at(node, "Properties", name)) for name in ROUTES[kind])
+            listener = declared.get(next(iter(start), None))
+            if listener and listener[2] in ROUTES: start = references(at(listener[1], "Properties", "LoadBalancerArn"))
+            for source in start:
+                for group in groups.intersection(actions):
+                    for target in behind[group]: link(meant(source), target, line)
         if kind in JOINS:
             start, end = (references(at(node, "Properties", name)) for name in JOINS[kind])
             for source in start:
