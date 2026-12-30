@@ -12,7 +12,7 @@ const ORDER = ['failed', 'to validate', 'waived', 'met'];
 const RULES = ['SEC-ZONE-01', 'SEC-ZONE-02', 'SEC-ZONE-03', 'SEC-ZONE-04'];
 const cell = value => markdown(String(value).replace(/\s+/g, ' '));
 
-function names(arch) {
+export function names(arch) {
   const model = zonesOf(arch);
   const environments = new Map(model.environments.map(e => [e.id, e.name]));
   const where = new Map([...arch.nodes.map(n => [n['unique-id'], model.places[n['unique-id']]?.environment]),

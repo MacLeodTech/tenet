@@ -68,7 +68,7 @@ export async function libraryFor(file, text, {library = [], updateStandards, loc
 }
 
 /** Today's date where the check runs, as YYYY-MM-DD. */
-const today = () => new Date().toLocaleDateString('en-CA');
+export const today = () => new Date().toLocaleDateString('en-CA');
 
 /**
  * Convert, check and draw one design. Writes nothing but tenet.lock. Throws DesignError for a bad file.
