@@ -185,3 +185,84 @@ test('a cell of thousands of addresses is quick', () => {
   assert.equal(result([`fw,big,${many},${many},tcp,"80,443,5432",allow`]), 'in place');
   assert.ok(Date.now() - started < 3000, `${Date.now() - started}ms`);
 });
+
+// The second review.
+const csv = (extra, ...rows) => readDeployed([file([`${HEAD},${extra}`, ...rows, ''].join('\n'))], walls);
+const read1 = (got, rows = [rule()]) => checkRules({rows, rules: got.rules, own: []}).rows[0].result;
+
+test('any negation column that is set leaves nothing to cover', () => {
+  for (const column of ['src-negate', 'src negated', 'dst_negate', 'service-negate', 'port-negate', 'negate'])
+    assert.equal(read1(csv(column, `${OK},true`)), 'cannot tell', column);
+});
+
+test('a word that does not say on or off is refused', () => {
+  for (const [column, value] of [['status', 'disable'], ['state', 'expired'], ['enabled', 'off'], ['enabled', 'disabled'], ['disabled', 'x'], ['disabled', 'on']])
+    assert.equal(csv(column, `${OK},${value}`).rules.length, 0, `${column}=${value}`);
+  for (const [column, value] of [['status', 'pending'], ['enabled', ''], ['enabled', 'maybe'], ['disabled', 'maybe']])
+    assert.throws(() => csv(column, `${OK},${value}`), /line 2/, `${column}=${value}`);
+  for (const [column, value] of [['status', 'active'], ['status', ''], ['enabled', 'Yes'], ['disabled', ''], ['disabled', 'no']])
+    assert.equal(csv(column, `${OK},${value}`).rules.length, 1, `${column}=${value}`);
+});
+
+test('IPv6 sources count against a rule open to any', () => {
+  const rows = status => [rule({source: 'any', destination: ['2001:db8::4'], status})];
+  const got = source => readDeployed([file(`${HEAD}\nfw,x,${source},2001:db8::4,tcp,5432,allow\n`)], walls);
+  assert.equal(read1(got('::/0'), rows('to close')), 'still open');
+  assert.equal(read1(got('2001:db9::/32'), rows('not approved')), 'open before approval');
+  assert.equal(read1(got('::/0'), rows('approved')), 'in place');
+  assert.notEqual(read1(got('0.0.0.0/0'), rows('approved')), 'in place');
+});
+
+test('a listed host name excuses a single address, never a range', () => {
+  const rows = [rule({destination: ['api.example.com']})];
+  for (const destination of ['0.0.0.0/0', '172.16.0.0/12', '0.0.0.0/0 ::/0'])
+    assert.equal(beyond([`fw,x,10.0.1.0/24,${destination},tcp,5432,allow`], rows).join(), 'not on the list', destination);
+  assert.deepEqual(beyond(['fw,x,10.0.1.0/24,172.16.0.1,tcp,5432,allow'], rows), ['cannot tell']);
+});
+
+test('an unread allow does not hide that a closed or unapproved rule is open', () => {
+  const lines = ['fw,a,10.0.1.0/25,10.0.2.4,tcp,5432,allow', 'fw,g,GROUP,10.0.2.4,tcp,5432,allow'];
+  assert.equal(result(lines, {status: 'to close'}), 'still open');
+  assert.equal(result(lines, {status: 'not approved'}), 'open before approval');
+});
+
+test('other ways of writing a negation or a mask are not read as addresses', () => {
+  for (const word of ['-10.0.1.7', '~10.0.1.7', '^10.0.1.7', 'not:10.0.1.7', 'EXCEPT:10.0.1.7', 'without 10.0.1.7', 'any other than 10.0.1.7'])
+    assert.equal(result([`fw,x,10.0.1.0/24 ${word},10.0.2.4,tcp,5432,allow`]), 'cannot tell', word);
+  assert.equal(result(['fw,x,10.0.1.0 0.0.254.0,10.0.2.4,tcp,5432,allow']), 'cannot tell');
+  for (const column of ['source mask', 'wildcard', 'prefix-length'])
+    assert.throws(() => csv(column, `${OK},255.0.0.0`), /mask/, column);
+  assert.equal(csv('source mask', `${OK},`).rules.length, 1);
+});
+
+test('a lone address that looks like a mask is an address', () => {
+  assert.equal(result([OK, 'fw,m,any,224.0.0.0,any,any,deny']), 'in place');
+  assert.equal(result([OK, 'fw,b,255.255.255.255,any,any,any,deny']), 'in place');
+});
+
+test('a rule that may be one still lacking a value cannot be told', () => {
+  assert.deepEqual(beyond([OK], [rule({port: null})]), ['cannot tell']);
+  assert.deepEqual(beyond([OK], [rule({destination: null})]), ['cannot tell']);
+  assert.deepEqual(beyond(['fw,x,any,any,any,any,allow'], [rule({destination: null})]), ['not on the list']);
+});
+
+test('a short name and its full name may be one host', () => {
+  const rows = status => [rule({destination: ['dbhost'], status})];
+  const got = readDeployed([file(`${HEAD}\nfw,x,10.0.1.0/24,dbhost.corp.example,tcp,5432,allow\n`)], walls);
+  assert.equal(read1(got, rows('to close')), 'cannot tell');
+});
+
+test('a space after a closing quote is allowed', () => {
+  assert.equal(read(`fw,"x" ,any,any,tcp,1,allow`).rules[0].name, 'x');
+});
+
+test('large cells inside wide listed ranges are quick, and what is left is cut short', () => {
+  const hosts = (a, n, step = 1) => Array.from({length: n}, (_, i) => `10.${a}.${(i * step) >> 8}.${(i * step) & 255}`).join(' ');
+  const wide = {source: ['10.1.0.0/16'], destination: ['10.2.0.0/16']};
+  const started = Date.now();
+  assert.equal(result([`fw,big,${hosts(1, 1200)},${hosts(2, 1200)},tcp,5432,allow`], wide), 'partly');
+  assert.ok(Date.now() - started < 3000, `${Date.now() - started}ms`);
+  const got = check([rule()], [`fw,odd,${hosts(0, 0)}10.0.1.1 10.0.1.3 10.0.1.5 10.0.1.7 10.0.1.9 10.0.1.11 10.0.1.13,10.0.2.4,tcp,5432,allow`]).rows[0].open;
+  assert.equal(got.length, 6);
+  assert.match(got[5], /^and \d+ more$/);
+});

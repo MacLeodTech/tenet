@@ -420,11 +420,13 @@ edge,web-in,any,10.30.1.4,tcp,443,allow
 | `port` | A number, a range `8000-8010`, a list, or `any` |
 | `action` | `allow` or `deny` |
 
-Put the rules in force in it, with object groups resolved to addresses. A row with `enabled` false, `disabled` true, or a
-`status` or `state` of disabled, inactive or off is left out. A host name has a dot, or is one the design's address file
+Put the rules in force in it, with object groups resolved to addresses. A row that `enabled`, `disabled`, `status` or `state` says is off
+is left out, and a word there that says neither on nor off is refused, as is a column of masks. A host name has a dot, or is one the design's address file
 uses; any other single word is taken for a group. A value that is
 not read, such as a group name or a service tag, makes what depends on it "cannot tell". Rule order, NAT, routing and
-DNS are not worked out. A cell that negates (`not`, `!`, `except`) or holds a netmask is not read. A part with no IP
+DNS are not worked out. A cell that negates (`not`, `!`, `except`) or holds a netmask is not read, and a set `negate` column leaves its side
+unread. Since order is not worked out, a closing `any any deny` row makes every listed rule "cannot tell": leave it
+out of the export. A part with no IP
 address cannot be recognised in an export; the report names such parts.
 
 | A listed rule reads | Means |
@@ -434,7 +436,7 @@ address cannot be recognised in an export; the report names such parts.
 | missing | None of it is allowed |
 | cannot tell | A deny or an unread value overlaps it, it still needs a value, or a host name meets an address |
 | not checked | No rule was given for its firewall |
-| still needed | A rule to close whose access another approved rule needs |
+| still needed | A rule to close, or not approved, whose access another approved rule needs |
 | still open, closed | A rule to close that is, or is not, still allowed |
 | open before approval, not open | A rule the board has not approved that is, or is not, already allowed |
 

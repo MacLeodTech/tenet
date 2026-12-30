@@ -53,9 +53,16 @@ const boxMeets = (a, b) => a.every((span, i) => meets(span, b[i]));
 const sidesOf = rule => [rule.source, rule.destination, rule.ports];
 /** Whether what a rule says on every side reaches into one of the boxes: the same as any box of it doing so. */
 const reaches = (rule, boxes) => boxes.some(box => sidesOf(rule).every((side, i) => side.spans.some(span => meets(span, box[i]))));
+/** Spans that touch or overlap made one, so a long list of neighbouring hosts is not a long product. */
+const merged = spans => [...spans].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).reduce((out, [low, high]) => {
+  const last = out.at(-1);
+  if (last && low <= last[1]) last[1] = high > last[1] ? high : last[1];
+  else out.push([low, high]);
+  return out;
+}, []);
 /** The boxes of a rule, without the addresses and ports that reach none of the wanted ones. */
 const cut = (rule, wanted) => {
-  const [sources, destinations, ports] = sidesOf(rule).map((side, i) => side.spans.filter(span => wanted.some(box => meets(span, box[i]))));
+  const [sources, destinations, ports] = sidesOf(rule).map((side, i) => merged(side.spans.filter(span => wanted.some(box => meets(span, box[i])))));
   return product(sources, destinations, ports);
 };
 
@@ -74,7 +81,14 @@ function without(box, hole) {
 
 const subtract = (boxes, holes) => holes.reduce((left, hole) => left.length ? left.flatMap(box => without(box, hole)) : left, boxes);
 const product = (sources, destinations, ports) => sources.flatMap(s => destinations.flatMap(d => ports.map(p => [s, d, p])));
-const boxesOf = rule => product(rule.source.spans, rule.destination.spans, rule.ports.spans);
+const boxesOf = rule => product(...[rule.source, rule.destination, rule.ports].map(side => merged(side.spans)));
+
+/** Whether one of two names is the first label of the other: they may be the same host. */
+function alias(a, b) {
+  if (!isName(a) || !isName(b)) return false;
+  const [one, two] = [a, b].map(span => [...names.keys()][Number(span[0] - V6)]);
+  return !two.includes('.') && one.startsWith(`${two}.`) || !one.includes('.') && two.startsWith(`${one}.`);
+}
 
 /**
  * Whether a real rule may apply to what is wanted without its saying so: one side of it is not read,
@@ -85,6 +99,7 @@ function mayApply(rule, wanted) {
     const sides = [rule.source, rule.destination, rule.ports].map((side, i) => {
       if (side.spans.some(span => meets(span, box[i]))) return 'yes';
       if (side.unknown) return 'maybe';
+      if (i < 2 && side.spans.some(span => alias(span, box[i]))) return 'maybe';
       return i < 2 && (side.spans.some(isName) && isAddress(box[i]) || side.spans.some(isAddress) && isName(box[i])) ? 'maybe' : 'no';
     });
     return !sides.includes('no') && sides.includes('maybe');
@@ -98,14 +113,31 @@ const portSpan = port => {
   return [base + BigInt(from), base + BigInt(to) + 1n];
 };
 
-/** The combinations a listed rule asks for, each with its box; none when it still needs a value. */
-function asked(rule) {
+/**
+ * The combinations a listed rule asks for, each with its box; none when it still needs a value.
+ * For "any (internet)", `whole` asks for every source there is: what a rule to close, or an unapproved one, may
+ * be open to. Otherwise it is in place once all of the destination's own family may come in.
+ */
+function asked(rule, whole = false) {
   if (rule.source === null || rule.destination === null || rule.port === null) return [];
-  // "any (internet)" is in place once all of IPv4 may come in; nothing says the design needs IPv6 as well.
-  const sources = rule.source === 'any' ? [['any (internet)', [0n, V4]]] : rule.source.map(s => [s, spanOf(s)]);
-  return sources.flatMap(([source, from]) => rule.destination.map(destination =>
-    ({parts: [source, destination, rule.port], box: [from, spanOf(destination), portSpan(rule.port)]})));
+  const from = destination => whole ? [0n, END] : destination[0] >= V4 && destination[1] <= V6 ? [V4, V6] : [0n, V4];
+  const sources = rule.source === 'any' ? [['any (internet)', null]] : rule.source.map(s => [s, spanOf(s)]);
+  return sources.flatMap(([source, span]) => rule.destination.map(destination => {
+    const to = spanOf(destination);
+    return {parts: [source, destination, rule.port], box: [span ?? from(to), to, portSpan(rule.port)]};
+  }));
 }
+
+/** The boxes a listed rule may use: `any` there is all of everything, so a real "any" is not wider. */
+const allowed = rule => asked(rule, true).map(({box}) => box);
+
+/**
+ * What a listed rule still lacking a value may turn out to use: what it does say, and anything where it says
+ * nothing. A real rule inside that may be this one.
+ */
+const perhaps = rule => asked({...rule, source: rule.source ?? 'any', destination: rule.destination ?? ['any'], port: rule.port ?? '1/tcp'}, true)
+  .map(({box}) => ({box: [box[0], box[1], rule.port === null ? [0n, 196608n] : box[2]],
+    open: [rule.source === null, rule.destination === null]}));
 
 /** A span as an address, a range or a port range again. */
 function spanText([low, high], side) {
@@ -127,29 +159,30 @@ const leftText = (box, {box: whole, parts}) => {
   return `${source} -> ${destination} ${port}`;
 };
 
-/** The boxes a listed rule may use: `any` there is all of everything, so a real "any" is not wider. */
-const allowed = rule => asked(rule).map(({box}) => rule.source === 'any' ? [[0n, END], box[1], box[2]] : box);
-
 /** What one listed rule reads against the real rules of its firewall. `needed` is what other approved rules ask. */
 function judge(rule, real, needed) {
-  const wanted = asked(rule);
+  const ending = rule.status === 'to close' || rule.status === 'not approved';
+  const wanted = asked(rule, ending);
   if (!real.length) return {result: 'not checked', by: [], open: []};
   if (!wanted.length) return {result: 'cannot tell', by: [], open: []};
   let boxes = wanted.map(w => w.box);
   // Access another approved rule needs is not this one's to close, or early.
-  if (rule.status === 'to close' || rule.status === 'not approved') {
+  if (ending) {
     boxes = subtract(boxes, needed);
     if (!boxes.length) return {result: 'still needed', by: [], open: []};
   }
   const touching = list => list.filter(r => reaches(r, boxes));
   const allows = touching(real.filter(r => r.action === 'allow'));
   const holes = allows.flatMap(r => cut(r, wanted.map(w => w.box)));
-  const open = wanted.flatMap(w => subtract([w.box], holes).map(box => leftText(box, w)));
+  const pieces = wanted.flatMap(w => subtract([w.box], holes).map(box => leftText(box, w)));
+  const open = pieces.length > 5 ? [...pieces.slice(0, 5), `and ${pieces.length - 5} more`] : pieces;
   const left = subtract(boxes, holes);
   const denies = real.filter(r => r.action === 'deny' && (touching([r]).length || mayApply(r, boxes)));
   const unsure = [...denies, ...left.length ? real.filter(r => r.action === 'allow' && mayApply(r, left)) : []];
   const some = allows.length > 0;
-  const result = unsure.length ? 'cannot tell'
+  // An unread allow can only add access, so it cannot make what is plainly open any less so.
+  const result = ending && some && !denies.length ? rule.status === 'to close' ? 'still open' : 'open before approval'
+    : unsure.length ? 'cannot tell'
     : rule.status === 'to close' ? some ? 'still open' : 'closed'
       : rule.status === 'not approved' ? some ? 'open before approval' : 'not open'
         : !left.length ? 'in place' : some ? 'partly' : 'missing';
@@ -177,8 +210,11 @@ const outside = (spans, boxes, i) => subtract(spans.map(span => [span]), boxes.m
  */
 function certainlyMore(rule, listed) {
   if (rule.ports.spans.length && outside(rule.ports.spans, listed, 2).length) return true;
-  return [rule.source, rule.destination].some((side, i) => !listed.some(box => isName(box[i]))
-    && outside(side.spans, listed, i).some(([span]) => !isName(span)));
+  return [rule.source, rule.destination].some((side, i) => {
+    const named = listed.some(box => isName(box[i]));
+    // A listed name may stand for one address, never for a range of them.
+    return outside(side.spans, listed, i).some(([span]) => !isName(span) && (!named || span[1] - span[0] > 1n));
+  });
 }
 
 /** Whether what can be read of a rule meets one of the boxes. */
@@ -192,12 +228,14 @@ export function checkRules({rows, rules, own}) {
     on.get(rule.firewall).push(rule);
   }
   const approved = r => r.status !== 'to close' && r.status !== 'not approved';
-  const needed = new Map(), reported = new Map();
+  const needed = new Map(), reported = new Map(), here = new Map();
   for (const id of new Set(rules.map(r => r.firewall))) {
-    const here = rows.filter(r => r.firewall === id);
-    needed.set(id, here.filter(approved).flatMap(allowed));
+    const mine = rows.filter(r => r.firewall === id);
+    // Those still lacking a value: a real rule may be one of them.
+    here.set(id, mine.filter(r => r.source === null || r.destination === null || r.port === null));
+    needed.set(id, mine.filter(approved).flatMap(allowed));
     // What a rule to close or one not yet approved opens is said on its own line, not twice.
-    reported.set(id, here.flatMap(allowed));
+    reported.set(id, mine.flatMap(allowed));
   }
   const listed = rows.map(rule => ({...rule, ...judge(rule, on.get(rule.firewall) ?? [], needed.get(rule.firewall) ?? [])}));
 
@@ -225,6 +263,13 @@ export function checkRules({rows, rules, own}) {
     const named = mayApply(rule, all) || [rule.source, rule.destination].some(s => s.spans.some(isName) && !overlap(s.spans, all.flatMap(b => b.slice(0, 2))));
     // A name may be a listed address, so an excess that rests on one is not certain.
     const sure = whose === 'ours' && !unread && (!named || certainlyMore(rule, all));
+    const maybe = whose === 'ours' && !unread && here.get(rule.firewall).flatMap(perhaps)
+      // Where the listed rule names no address, a real "any" is still not that address.
+      .filter(p => !p.open.some((open, i) => open && everything([rule.source, rule.destination][i])));
+    if (maybe && maybe.length && !subtract(boxesOf(rule), [...all, ...maybe.map(p => p.box)]).length) {
+      beyond.push({rule, result: 'cannot tell'});
+      continue;
+    }
     const covers = reaches(rule, mine);
     beyond.push({rule, result: !sure ? 'cannot tell' : covers ? 'wider than asked' : 'not on the list'});
   }

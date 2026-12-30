@@ -159,3 +159,20 @@ test('any-sided rules of other hosts are shown in their own table', () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(report(file), /## Open from or to any address[^]*\| datafw \| theirs \| any \| 172\.16\.0\.9 \|/);
 });
+
+test('a negated twin of a rule is not waived with it, and only one reason is given', () => {
+  const file = project(EXACT, text => text + waiver(', rule: jump'));
+  writeFileSync(beside(file, 'export.csv'), [`${HEAD},source-negate`, ...EXACT.map(row => `${row},`),
+    'datafw,jump,10.9.9.9,10.4.1.4,tcp,22,allow,', 'datafw,jump,10.9.9.9,10.4.1.4,tcp,22,allow,true', ''].join('\n'));
+  const r = against(file);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /different rules/);
+  assert.doesNotMatch(r.stdout, /covers no error/);
+});
+
+test('a part reached by host name is named, though it sends from an address', () => {
+  const file = project();
+  writeFileSync(beside(file, 'design.addresses.yaml'), ADDRESSES.replace('address: 10.4.1.4', 'address: db.example.com, sends-from: 10.4.1.4'));
+  against(file);
+  assert.match(report(file), /no IP address[^\n]*shop-prod/i);
+});

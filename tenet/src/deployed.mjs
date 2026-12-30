@@ -26,7 +26,7 @@ function rows(text, fail) {
       else field += c;
     } else if (c === ',') next();
     else if (c === '\n') { next(); out.push({fields: row, line: start}); row = []; start = line; }
-    else if (c === '\r') continue;
+    else if (c === '\r' || closed && (c === ' ' || c === '\t')) continue;
     else if (closed) fail(`line ${start}: there is text after a closing quote`);
     else if (c === '"' && !field) quoted = true;
     else field += c;
@@ -37,7 +37,9 @@ function rows(text, fail) {
   return out.filter(r => r.fields.some(f => f.trim()));
 }
 
-const NEGATES = /^(not|except|excluding|excludes?|excluded|negated?|but|minus)$|[!()]/i;
+const NEGATES = /^(not|except|excluding|excludes?|excluded|negated?|but|minus|without|other|than)$|[!()]/i;
+/** Something that holds an address and is not one: what is around it may turn it round. */
+const HOLDS_ADDRESS = /(\d{1,3}\.){3}\d{1,3}|[0-9a-f]*:[0-9a-f]*:/i;
 
 /** A netmask or wildcard mask such as 255.255.0.0 or 0.0.255.255: ones then zeroes, or zeroes then ones. */
 function isMask(word) {
@@ -51,15 +53,22 @@ function addresses(cell, negated, known) {
   const words = cell.split(/[\s;]+/).filter(Boolean);
   const out = {spans: [], unknown: !words.length};
   const text = [];
-  for (const word of words) {
+  let odd = false;
+  for (const [i, word] of words.entries()) {
     const all = ANY.includes(word.toLowerCase());
     const span = spanOf(all ? 'any' : word, {host: (HOST.test(word) || known.has(word.toLowerCase())) && !isIP(word)});
     if (span) out.spans.push(span);
-    else out.unknown = true;
+    else {
+      out.unknown = true;
+      odd ||= HOLDS_ADDRESS.test(word);
+    }
+    // After an address, a mask changes what it means; alone, only 0.0.0.0 cannot be an address.
+    const after = i > 0 && isIP(words[i - 1].split('/')[0]) === 4;
+    odd ||= word === '0.0.0.0' || after && (isMask(word) || /^0\.\d+\.\d+\.\d+$/.test(word));
     text.push(all ? 'any' : word);
   }
   // A negation turns the rest inside out, and a mask changes what the address before it means: none of the cell is cover.
-  if (negated || words.some(word => NEGATES.test(word) || isMask(word))) Object.assign(out, {spans: [], unknown: true});
+  if (negated || odd || words.some(word => NEGATES.test(word))) Object.assign(out, {spans: [], unknown: true});
   return {...out, text: text.join(' ')};
 }
 
@@ -82,9 +91,20 @@ function ports(protocol, port) {
   return {spans: at.flatMap(base => ranges.map(([from, to]) => [base + BigInt(from), base + BigInt(to) + 1n])), unknown: false};
 }
 
-const YES = ['true', 'yes', 'y', '1'];
-const NO = ['false', 'no', 'n', '0'];
-const OFF = ['disabled', 'inactive', 'off'];
+/** For each column that can turn a rule off: the words for "it is in force" and "it is not". Another word is refused. */
+const YES = ['true', 'yes', 'y', 't', '1', 'on', 'x'];
+const NO = ['false', 'no', 'n', 'f', '0', 'off'];
+const ON = ['enabled', 'enable', 'active', 'on', ''];
+const OFF = ['disabled', 'disable', 'inactive', 'expired', 'off'];
+const SWITCHES = {
+  enabled: {on: [...YES, 'enabled', 'enable'], off: [...NO, 'disabled', 'disable']},
+  disabled: {on: [...NO, 'enabled', ''], off: [...YES, 'disabled', 'disable']},
+  status: {on: ON, off: OFF},
+  state: {on: ON, off: OFF},
+};
+const MASK = /mask|wildcard|prefix.?len/;
+/** Which sides a negation column turns round: all of them unless its name says one. */
+const sidesOf = column => /^(source|src)/.test(column) ? ['source'] : /^(destination|dest|dst)/.test(column) ? ['destination'] : ['source', 'destination', 'ports'];
 
 /** `hosts` are the single-word host names the design uses; any other single word is not read. */
 export function readDeployed(paths, firewalls, hosts = []) {
@@ -111,22 +131,29 @@ export function readDeployed(paths, firewalls, hosts = []) {
       if (fields.slice(columns.length).some(field => field.trim()))
         fail(`line ${line}: it has more fields than the header; quote a list such as "80,443"`);
       const cell = column => String(fields[columns.indexOf(column)] ?? '').trim();
-      const has = (column, words) => columns.includes(column) && words.includes(cell(column).toLowerCase());
       // A rule that is off allows nothing, and must not stand as one in place.
-      if (has('enabled', NO) || has('disabled', YES) || has('status', OFF) || has('state', OFF)) { disabled++; continue; }
+      const off = Object.entries(SWITCHES).filter(([column]) => columns.includes(column)).map(([column, {on, off}]) => {
+        const value = cell(column).toLowerCase();
+        if (!on.includes(value) && !off.includes(value)) fail(`line ${line}: "${column}" does not say whether the rule is in force: '${value}'`);
+        return off.includes(value);
+      });
+      if (off.includes(true)) { disabled++; continue; }
+      const mask = columns.find((column, i) => MASK.test(column) && String(fields[i] ?? '').trim());
+      if (mask) fail(`line ${line}: the column '${mask}' holds a mask, which changes what an address means; write addresses as CIDR ranges`);
       const firewall = cell('firewall'), action = cell('action').toLowerCase();
       if (!firewalls.has(firewall)) fail(`line ${line}: the design has no firewall called '${firewall}'`);
       if (action !== 'allow' && action !== 'deny') fail(`line ${line}: "action" is "allow" or "deny", not '${action}'`);
-      const negated = side => columns.some((column, i) => /negat/.test(column) && (column.startsWith(side) || column.startsWith('negat'))
-        && !['', ...NO].includes(String(fields[i] ?? '').trim().toLowerCase()));
-      const [source, destination] = ['source', 'destination'].map(side => addresses(cell(side), negated(side), known));
+      const negated = new Set(columns.flatMap((column, i) =>
+        /negat/.test(column) && !['', ...NO].includes(String(fields[i] ?? '').trim().toLowerCase()) ? sidesOf(column) : []));
+      const [source, destination] = ['source', 'destination'].map(side => addresses(cell(side), negated.has(side), known));
+      const service = negated.has('ports') ? {spans: [], unknown: true} : ports(cell('protocol'), cell('port'));
       const where = `${name} line ${line}`;
-      rules.push({firewall, action, source, destination, ports: ports(cell('protocol'), cell('port')), where,
+      rules.push({firewall, action, source, destination, ports: service, where,
         name: columns.includes('name') ? cell('name') : '',
         text: {source: source.text, destination: destination.text, protocol: cell('protocol'), port: cell('port')}});
     }
     files.push({name, count: body.length - disabled, disabled,
-      unread: columns.filter(column => column && !KNOWN.includes(column) && !/negat/.test(column))});
+      unread: columns.filter(column => column && !KNOWN.includes(column) && !/negat/.test(column) && !MASK.test(column))});
   }
   return {rules, files};
 }

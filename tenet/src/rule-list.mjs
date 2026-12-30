@@ -57,7 +57,7 @@ function checkAgainst(paths, {side, asBuilt, listed, addresses}) {
   // A single word is a group or a tag unless the design itself uses it as a host name.
   const {rules, files} = readDeployed(paths, walls, own.filter(a => !prefixOf(a) && !a.includes('.')));
   const check = checkRules({rows: listed, rules, own});
-  const blind = unrecognised(asBuilt.arch, addresses);
+  const blind = unrecognised([asBuilt.arch, side.arch], addresses);
   const open = check.beyond.filter(b => b.result !== 'cannot tell').map(b => ({beyond: b, finding: {severity: 'error', source: 'rules',
     element: b.rule.firewall, control: RULE_EXTRA, rule: b.rule.name, message: `'${ruleName(b.rule)}' is ${b.result}`, file: null, line: null}}));
   // A name two different rules share would let one waiver cover a rule nobody has seen.
@@ -66,15 +66,16 @@ function checkAgainst(paths, {side, asBuilt, listed, addresses}) {
     if (!rule.name) continue;
     const key = JSON.stringify([rule.firewall, rule.name]);
     const group = byName.get(key) ?? {rule, different: new Set(), findings: []};
-    group.different.add(JSON.stringify(rule.text));
+    group.different.add(JSON.stringify([rule.text, rule.source.unknown, rule.destination.unknown, rule.ports.unknown]));
     group.findings.push(finding);
     byName.set(key, group);
   }
   const waivers = side.waivers.filter(w => w?.control === RULE_EXTRA);
   const shared = [...byName.values()].filter(g => g.different.size > 1
     && waivers.some(w => w.element === g.rule.firewall && w.rule === g.rule.name));
-  for (const finding of shared.flatMap(g => g.findings)) finding.rule = '';
-  const judged = applyWaivers(open.map(o => o.finding), waivers, today());
+  // A waiver that cannot be used is left out whole, so only the reason for that is said of it.
+  const usable = waivers.filter(w => !shared.some(g => w.element === g.rule.firewall && w.rule === g.rule.name));
+  const judged = applyWaivers(open.map(o => o.finding), usable, today());
   open.forEach(({beyond}, i) => {
     if (judged[i].severity !== 'error') beyond.waived = `${beyond.result}${judged[i].message.slice(open[i].finding.message.length)}`;
   });
@@ -88,20 +89,23 @@ function checkAgainst(paths, {side, asBuilt, listed, addresses}) {
       message: `waiver of ${RULE_EXTRA} on '${w.element}' is not in the approved design, so it is not used`}))];
   // Plain values only: this is also printed as JSON.
   const plain = ({firewall, name, where, text}) => ({firewall, name, where, ...text});
-  return {files, elsewhere: check.elsewhere.map(plain), others: check.others, anySided: check.anySided, unchecked: check.unchecked, blind,
+  return {files, elsewhere: check.elsewhere.map(plain), others: check.others, unchecked: check.unchecked, blind,
     rows: check.rows.map(r => ({...r, by: r.by.map(ruleName)})),
     beyond: check.beyond.map(({rule, ...rest}) => ({...rest, rule: plain(rule)})),
     findings: [...judged.filter((f, i) => i >= open.length || f.severity !== 'error'), ...notes]};
 }
 
-/** The parts a real rule cannot be known by: they are somewhere, and no IP address says where. */
-function unrecognised(arch, addresses) {
-  const label = names(arch).label;
-  const known = id => addresses.some(map => {
-    const entry = map?.get(id);
-    return [...entry?.address ?? [], ...entry?.sendsFrom ?? []].some(a => prefixOf(a));
-  });
-  return Object.entries(zonesOf(arch)?.places ?? {})
-    .filter(([id, place]) => place.zone !== 'internet' && !zonesOf(arch).firewalls.some(f => f.id === id) && !known(id))
-    .map(([id]) => label(id));
+/**
+ * The parts a real rule cannot be known by: no IP address says where they are reached. Where one sends from
+ * does not say that.
+ */
+function unrecognised(archs, addresses) {
+  const known = id => addresses.some(map => map?.get(id)?.address.some(a => prefixOf(a)));
+  const blind = new Map();
+  for (const arch of archs) {
+    const {label} = names(arch), model = zonesOf(arch);
+    for (const [id, place] of Object.entries(model?.places ?? {}))
+      if (place.zone !== 'internet' && !model.firewalls.some(f => f.id === id) && !known(id)) blind.set(id, label(id));
+  }
+  return [...blind.values()];
 }
