@@ -83,6 +83,67 @@ def settings(repo, file, found):
     return result
 
 
+CADDYFILE = re.compile(r"(^|/)(Caddyfile(\.[\w-]+)?|[\w.-]+\.caddyfile)$", re.IGNORECASE)
+TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|`[^`]*`|\S+')
+ARGUMENT = re.compile(r"\{args(?:\[|\.)(\d+)\]?\}")
+ROUTES = ("reverse_proxy", "forward_auth")
+
+
+def blocks(text):
+    """(snippets, sites) of a Caddyfile: each a list of (line, words), by the snippet's name for the first."""
+    snippets, sites, inside, depth = {}, [], None, 0
+    for number, line in enumerate(text.splitlines(), 1):
+        words = []
+        for word in TOKEN.findall(line):
+            if word.startswith("#"): break
+            words.append(word.strip('"`'))
+        if not words: continue
+        if depth == 0 and words[-1] == "{":
+            name = words[0]
+            inside = snippets.setdefault(name[1:-1], []) if name.startswith("(") else sites
+        elif inside is not None and depth:
+            inside.append((number, words))
+        depth += (words[-1] == "{") - (words[0] == "}")
+    return snippets, sites
+
+
+def upstreams(snippets, lines, args=(), written=None, seen=()):
+    """(line, address) of every place these lines send requests to, imported snippets and their arguments followed.
+    The line is the one the address is written on."""
+    proxy = 0
+    for number, words in lines:
+        filled = [ARGUMENT.sub(lambda m: args[int(m[1])][0] if int(m[1]) < len(args) else m[0], w) for w in words]
+        where = [args[int(m[1])][1] if (m := ARGUMENT.fullmatch(w)) and int(m[1]) < len(args) else written or number
+                 for w in words]
+        opens = words[-1] == "{"
+        if opens: filled, where = filled[:-1], where[:-1]
+        if words[0] == "import" and len(filled) > 1 and filled[1] in snippets and filled[1] not in seen:
+            yield from upstreams(snippets, snippets[filled[1]], list(zip(filled[2:], where[2:])), seen=(*seen, filled[1]))
+        elif filled and filled[0] in ROUTES:
+            targets = list(zip(filled, where))[1:]
+            if targets and targets[0][0].startswith(("@", "/", "*")): targets = targets[1:]
+            yield from ((at_line, target) for target, at_line in targets)
+        elif proxy and filled and filled[0] == "to":
+            yield from ((at_line, target) for target, at_line in list(zip(filled, where))[1:])
+        if proxy: proxy += opens - (words[0] == "}")
+        elif opens and filled and filled[0] in ROUTES: proxy = 1
+
+
+def routes(repo, files, parts):
+    """A link from the proxy to each place its Caddyfile sends requests to."""
+    found = Found()
+    proxy = next((p.key for p in sorted(parts, key=lambda p: (p.certainty != "fact", p.key)) if "caddy" in p.names()), "caddy")
+    for file in chosen(found, files, CADDYFILE.search):
+        with reading(found, file):
+            snippets, sites = blocks((repo / file).read_text(encoding="utf-8", errors="replace"))
+            for line, target in upstreams(snippets, sites):
+                if "{" in target: continue
+                where = address(target if "://" in target else f"http://{target}")
+                if where and elsewhere(where[1]):
+                    found.links.append(Link(proxy, where[1], protocol(where[0]), file, line, "Caddyfile route", "fact"))
+    return found
+
+
 def config(repo, files, parts):
     """A link for each setting of a part that names another part, or an address elsewhere."""
     found, names = Found(), Names(parts)

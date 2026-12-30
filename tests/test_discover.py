@@ -22,6 +22,107 @@ def repo(**files):
     return folder
 
 
+def service(*names):
+    return "services:\n" + "".join(f"  {n}: {{image: nginx}}\n" for n in names)
+
+
+class Included(unittest.TestCase):
+    def certainty(self, **files):
+        parts, _, _ = drafted({name.replace("__", "/"): text for name, text in files.items()})
+        return {key: p.certainty for key, p in parts.items()}
+
+    def test_a_file_the_include_list_leaves_out_is_a_guess(self):
+        root = "include:\n  - a/compose.yaml\n  # - b/compose.yaml\n" + service("front")
+        self.assertEqual(self.certainty(**{"compose.yaml": root, "a__compose.yaml": service("live"),
+                                           "b__compose.yaml": service("gone")}),
+                         {"front": "fact", "live": "fact", "gone": "guess"})
+
+    def test_includes_are_followed_through_variables_long_forms_and_other_files(self):
+        root = """include:
+  - ${STACKS}/a/compose.yaml
+  - path: ["${DIR:-b}/compose.yaml"]
+    env_file: b/.env
+"""
+        self.assertEqual(self.certainty(**{"compose.yaml": root, "stacks__a__compose.yaml": "include: [../c/compose.yaml]\n" + service("one"),
+                                           "b__compose.yaml": service("two"), "stacks__c__compose.yaml": service("three"),
+                                           "d__compose.yaml": service("gone")}),
+                         {"one": "fact", "two": "fact", "three": "fact", "gone": "guess"})
+
+    def test_a_project_with_its_own_name_is_still_deployed(self):
+        self.assertEqual(self.certainty(**{"compose.yaml": "include: [a/compose.yaml]\n", "a__compose.yaml": service("one"),
+                                           "mon__compose.yaml": "name: monitoring\n" + service("two")}),
+                         {"one": "fact", "two": "fact"})
+
+    def test_nothing_is_demoted_when_an_include_cannot_be_read(self):
+        self.assertEqual(self.certainty(**{"compose.yaml": "include: ['${STACK}']\n" + service("one"),
+                                           "a__compose.yaml": service("two")}), {"one": "fact", "two": "fact"})
+
+    def test_a_dockerfile_does_not_bring_back_a_service_left_out(self):
+        self.assertEqual(self.certainty(**{"compose.yaml": "include: [a/compose.yaml]\n", "a__compose.yaml": service("one"),
+                                           "qr__compose.yaml": "services:\n  qr: {build: .}\n",
+                                           "qr__Dockerfile": "FROM alpine\n"}), {"one": "fact", "qr": "guess"})
+
+    def test_a_file_named_for_a_project_is_a_compose_file(self):
+        self.assertEqual(self.certainty(**{"autoscale.compose.yaml": service("scaler")}), {"scaler": "fact"})
+
+
+class Proxy(unittest.TestCase):
+    COMPOSE = """services:
+  caddy: {image: caddy}
+  blog: {image: nginx}
+  home: {image: nginx}
+  torrent: {image: nginx, container_name: torr}
+  login: {image: nginx}
+"""
+
+    def links(self, caddyfile):
+        _, links, _ = drafted({"compose.yaml": self.COMPOSE, "Caddyfile": caddyfile})
+        return links
+
+    def test_each_upstream_of_a_route_is_a_connection(self):
+        self.assertEqual(self.links("""{
+  email a@example.com
+}
+a.example.com {
+  reverse_proxy blog:4321  # reverse_proxy home:1
+  # reverse_proxy home:3000
+}
+b.example.com {
+  forward_auth login:4180 {
+    uri /auth
+  }
+  reverse_proxy @lan https://torr:9091 {
+    transport http
+  }
+}
+"""), {("caddy", "blog"): "fact", ("caddy", "login"): "fact", ("caddy", "torrent"): "fact"})
+
+    def test_upstreams_passed_to_a_snippet_are_followed(self):
+        self.assertEqual(self.links("""(wake) {
+  handle {
+    reverse_proxy {args[1]}
+  }
+}
+(page) {
+  import wake {args[0]} {args[1]}
+}
+(unused) {
+  reverse_proxy blog:1
+}
+a.example.com {
+  import page home home:3000
+}
+"""), {("caddy", "home"): "fact"})
+
+    def test_an_address_that_is_no_part_is_a_guess_and_this_machine_is_nothing(self):
+        self.assertEqual(self.links("""a.example.com {
+  reverse_proxy 10.0.0.9:80
+  reverse_proxy localhost:8080
+  reverse_proxy {$UPSTREAM}
+}
+"""), {("caddy", "part-10-0-0-9"): "guess"})
+
+
 class Compose(unittest.TestCase):
     def test_compose_parts_and_their_lines(self):
         found = compose(FIXTURE, ["compose.yaml"])

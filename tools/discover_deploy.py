@@ -5,7 +5,7 @@ import yaml
 
 from discover_model import Found, Link, Part, built, chosen, family, reading, unique
 
-COMPOSE = re.compile(r"(^|/)(docker-)?compose([.-][\w.-]+)?\.ya?ml$")
+COMPOSE = re.compile(r"(^|/)([\w.-]+\.)?(docker-)?compose([.-][\w.-]+)?\.ya?ml$")
 # Images whose container holds data.
 STORES = {"postgres", "postgis", "mysql", "mariadb", "mongo", "redis", "valkey", "elasticsearch", "cassandra",
           "mssql", "rabbitmq", "kafka"}
@@ -63,10 +63,52 @@ def folder(file, relative):
     return posixpath.normpath(posixpath.join(posixpath.dirname(file), relative))
 
 
+VARIABLE = re.compile(r"\$\{(\w+)(?::?-([^}]*))?[^}]*\}|\$(\w+)")
+
+
+def named(file, path, candidates):
+    """The candidates an `include` of `file` means; None if that cannot be told. A variable's value is kept in a file
+    that is not read, so a path that starts with one is matched by the rest of it."""
+    path = VARIABLE.sub(lambda m: m[2] if m[2] is not None else "\0", path)
+    if "\0" not in path: return {folder(file, path)} & candidates
+    head, _, rest = path.partition("\0")
+    if not head: rest = rest.lstrip("/")
+    if not rest: return None
+    pattern = ".*".join(re.escape(piece) for piece in rest.split("\0"))
+    pattern = (re.escape(folder(file, head + "x")[:-1]) + ".*" if head else "(.*/)?") + pattern
+    return {f for f in candidates if re.fullmatch(pattern, f)}
+
+
+def left_out(repo, files):
+    """The Compose files that an `include` list at the top of the repository leaves out. A file with a project name of
+    its own is run by itself, so it is not one of them."""
+    waiting = [f for f in files if "/" not in f]
+    reached, listed, own = set(waiting), False, set()
+    while waiting:
+        file = waiting.pop()
+        for doc in documents(repo, file) or ():
+            if at(doc, "name") is not None: own.add(file)
+            for entry in items(at(doc, "include")):
+                listed = True
+                path = entry if text(entry) is not None else at(entry, "path")
+                for one in [path] if text(path) is not None else items(path):
+                    matched = named(file, text(one) or "", files)
+                    if matched is None: return set()
+                    waiting += matched - reached
+                    reached |= matched
+    if not listed: return set()
+    return {f for f in files - reached - own
+            if not any(at(doc, "name") is not None for doc in documents(repo, f) or ())}
+
+
 def compose(repo, files):
     """The files of one folder are one project; a service of the same name in another folder is another service."""
     found, parts, keys, needs = Found(), {}, set(), {}
-    for file in chosen(found, files, COMPOSE.search):
+    taken = list(chosen(found, files, COMPOSE.search))
+    off = left_out(repo, set(taken))
+    # What is deployed first, so that it gets the plain names.
+    for file in sorted(taken, key=lambda f: f in off):
+        rule, certainty = ("compose service, not in the include list", "guess") if file in off else ("compose service", "fact")
         docs, project = documents(repo, file), posixpath.dirname(file)
         if docs is None:
             found.unread.append((file, "not YAML"))
@@ -83,7 +125,7 @@ def compose(repo, files):
                     part = parts.get((project, name)) or dockerfile and next(
                         (p for p in found.parts if p.name == name and p.build == dockerfile), None)
                     if not part:
-                        part = Part(unique(name, project, keys), "service", file, line, "compose service", hosts={name}, name=name)
+                        part = Part(unique(name, project, keys), "service", file, line, rule, certainty, hosts={name}, name=name, off=file in off)
                         found.parts.append(part)
                     parts[project, name] = part
                     part.ids.add(("compose", project, name))

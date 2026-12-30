@@ -6,7 +6,7 @@ import argparse, json, sys
 from pathlib import Path
 
 from discover_code import code
-from discover_config import config
+from discover_config import config, routes
 from discover_deploy import compose, dockerfiles, kubernetes, terraform
 from discover_model import Found, Link, Part, merge
 from drift import InputError
@@ -29,7 +29,8 @@ def added(claims):
 def discover(repo, files, plan=None, claims=()):
     founds = [compose(repo, files), kubernetes(repo, files), terraform(repo, files, plan),
               dockerfiles(repo, files), code(repo, files)]
-    founds.append(config(repo, files, merge(founds).parts))
+    parts = merge(founds).parts
+    founds += [config(repo, files, parts), routes(repo, files, parts)]
     return merge(founds, added(claims))
 
 
