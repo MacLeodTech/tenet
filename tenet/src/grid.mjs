@@ -106,7 +106,8 @@ export function place(model, parts, sizeOf, gutters = {}) {
   const drawn = bars.map(({id, axis, gap, column, level}) => {
     if (axis === 'columns')
       return {id, x: channels.columns[gap].start + level * LEVEL + 2, y: HEADER, width: BAR, height: y - HEADER, vertical: true};
-    const over = columns.find(c => c.id === column) ?? span;
+    // A firewall for every environment reaches over the outer gutters too, so no line can seem to go round it.
+    const over = columns.find(c => c.id === column) ?? {x: channels.columns[0].start, width: x - channels.columns[0].start};
     return {id, x: over.x, y: channels.rows[gap].start + level * LEVEL + 2, width: over.width, height: BAR, vertical: false};
   });
   return {width: x, height: y, columns, rows, boxes, bars: drawn, channels};

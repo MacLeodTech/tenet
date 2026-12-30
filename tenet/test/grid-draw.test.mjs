@@ -7,6 +7,7 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {drawGrid, staleGrids, writeGrids} from '../src/grid-draw.mjs';
 import {run} from '../src/pipeline.mjs';
+import {hopsOf} from '../src/zones.mjs';
 import {write} from './zones-fixture.mjs';
 
 const ALL = 'controls: [SEC-ZONE-01, SEC-ZONE-02, SEC-ZONE-03, SEC-ZONE-04]\n';
@@ -29,6 +30,25 @@ test('the grid names every part, column, row and firewall, and marks what fails'
   assert.equal(svg.match(/class="tenet-bar"/g).length, 3);
   assert.match(lineOf(svg, 'r-shop-staging.api-shop-prod.db'), /data-result="failed"[\s\S]*✖ TLS/);
   assert.match(lineOf(svg, 'r-customer-waf'), /data-result="met"/);
+});
+
+test('a dot marks each firewall a connection passes, and none it only crosses', async () => {
+  const result = await run(write({extra: ALL}));
+  const svg = drawGrid(result.arch, result.findings, result);
+  const dots = id => [...lineOf(svg, id).matchAll(/class="tenet-pass" data-for="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(dots('r-customer-waf'), ['edge']);
+  // This one is drawn across the data firewall's bar on its way out, and passes no firewall.
+  assert.deepEqual(dots('r-shop-prod.api-fraud'), []);
+});
+
+test('no line can go round a firewall it passes', async () => {
+  const file = fileURLToPath(new URL('../../examples/landing-zones/design.tenet.yaml', import.meta.url));
+  const result = await run(file);
+  const svg = drawGrid(result.arch, result.findings, result);
+  for (const r of result.arch.relationships)
+    for (const hop of hopsOf(r))
+      assert.deepEqual([...lineOf(svg, r['unique-id']).matchAll(/class="tenet-pass" data-for="([^"]+)"/g)].map(m => m[1]).sort(),
+        [...hop.firewalls].sort(), r['unique-id']);
 });
 
 test('with no zone rule a crossing is marked to validate', async () => {
