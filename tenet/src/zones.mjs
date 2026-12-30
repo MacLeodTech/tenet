@@ -128,3 +128,29 @@ export function applyZones(arch, written, fail) {
   });
   setMeta(arch, PLACES, model);
 }
+
+/** The design as one environment sees it: without the parts, firewalls and connections of the others. */
+export function onlyEnvironment(arch, id) {
+  const model = zonesOf(arch);
+  if (!model) throw new Error('--environment needs a design with environments and zones');
+  if (!model.environments.some(e => e.id === id))
+    throw new Error(`there is no environment called '${id}'; the design has ${model.environments.map(e => e.id).join(', ')}`);
+  const gone = new Set(arch.nodes.filter(n => n.environment !== undefined && n.environment !== id).map(n => n['unique-id']));
+  const relationships = arch.relationships.flatMap(r => {
+    const type = r['relationship-type'];
+    const [kind] = Object.keys(type);
+    const held = type['composed-of'] ?? type['deployed-in'];
+    if (held) {
+      const nodes = held.nodes.filter(n => !gone.has(n));
+      return nodes.length && !gone.has(held.container) ? [{...r, 'relationship-type': {[kind]: {...held, nodes}}}] : [];
+    }
+    const ends = type.connects ? [type.connects.source.node, type.connects.destination.node]
+      : type.interacts ? [type.interacts.actor, type.interacts.nodes].flat() : [];
+    return ends.some(end => gone.has(end)) ? [] : [r];
+  });
+  // A group of the other environment's parts only has nothing left to stand for.
+  const holders = list => new Set(list.map(r => (r['relationship-type']['composed-of'] ?? r['relationship-type']['deployed-in'])?.container));
+  const emptied = [...holders(arch.relationships)].filter(c => c !== undefined && !holders(relationships).has(c));
+  emptied.forEach(c => gone.add(c));
+  return {...arch, nodes: arch.nodes.filter(n => !gone.has(n['unique-id'])), relationships};
+}

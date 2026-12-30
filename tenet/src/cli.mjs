@@ -24,6 +24,7 @@ const USAGE = `Usage:
   tenet check  <file.yaml>   the same, plus repository, Compose and Terraform plan checks
   tenet compare <file.yaml>  how a deployment differs from the design, drawn in <name>.compare.svg;
                            takes exactly one of --compose, --tfshow or --kubernetes
+                           --environment <name>: compare only that environment's parts, for a zoned design
   tenet diff <approved.yaml> <as-built.yaml>
                            parts, connections and controls that differ, drawn in <as-built>.diff.svg
   tenet pipeline [<file.yaml>] [--repo <dir>]
@@ -60,7 +61,7 @@ const OPTIONS = {
   library: {type: 'string', multiple: true}, format: {type: 'string', default: 'text'},
   design: {type: 'string'}, repo: {type: 'string'}, compose: {type: 'string'}, tfshow: {type: 'string'}, kubernetes: {type: 'string'}, arm: {type: 'string'},
   cloudformation: {type: 'string', multiple: true},
-  'update-standards': {type: 'boolean'}, add: {type: 'string'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'},
+  'update-standards': {type: 'boolean'}, add: {type: 'string'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'}, environment: {type: 'string'},
   manifests: {type: 'string'},
   stdio: {type: 'boolean'},   // lsp: some editors name the transport
   views: {type: 'boolean'},   // render, watch
@@ -193,6 +194,7 @@ export async function main(argv) {
       || !['text', 'json', 'markdown'].includes(values.format) || (command === 'watch' && values['update-standards'])
       || (values.views && !['render', 'watch'].includes(command))
       || (values['tf-dir'] && !(command === 'compare' && values.tfshow))
+      || (values.environment !== undefined && command !== 'compare')
       || (values.locked && values['update-standards']) || (values.strict && !['check', 'compare'].includes(command))) {
     console.error(USAGE);
     return 2;
