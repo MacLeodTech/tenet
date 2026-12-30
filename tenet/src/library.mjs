@@ -9,10 +9,13 @@ const domainOf = id => {
   return DOMAINS[name] ?? name;
 };
 
+export const RULE_WIDTH = 'SEC-FW-01';
+
 /** Each dir holds url-map.json, schemas/ and examples/, as controls/ does. Later dirs win. */
 export function loadLibrary(dirs) {
   const controls = new Map();
   const urlMap = {};
+  let limits;
   for (const dir of dirs) {
     if (!statSync(dir, {throwIfNoEntry: false})?.isDirectory()) throw new Error(`library ${dir} is not a directory`);
     const mapFile = join(dir, 'url-map.json');
@@ -23,8 +26,10 @@ export function loadLibrary(dirs) {
     for (const name of readdirSync(examples).filter(n => n.endsWith('.control.json')).sort()) {
       const {config, ...rest} = readJson(join(examples, name));
       const id = config['control-id'];
+      // Settings for every firewall rule, not a control a part can carry.
+      if (id === RULE_WIDTH) { limits = config; continue; }
       controls.set(id, {requirementUrl: rest['requirement-url'], config, domain: domainOf(id)});
     }
   }
-  return {controls, urlMap};
+  return {controls, urlMap, limits};
 }

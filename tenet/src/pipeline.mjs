@@ -5,7 +5,7 @@ import {checkDesign, checkRepo} from './check.mjs';
 import {isLink, writeOwn} from './write.mjs';
 import {draw} from './diagram.mjs';
 import {resolveStandards} from './fetch.mjs';
-import {loadLibrary} from './library.mjs';
+import {loadLibrary, RULE_WIDTH} from './library.mjs';
 import {judge, pipelineRules} from './pipelines/judge.mjs';
 import {readPipelines} from './pipelines/read.mjs';
 import {evaluate, loadStandards, patternsFor} from './standards.mjs';
@@ -104,7 +104,8 @@ export async function run(file, {repoChecks = false, repo = '.', compose, tfshow
     found.push(...judge(pipelines, rules, unread).findings);
   }
   // Without those rules a waiver for one has nothing to cover, and is left for the run that has them.
-  const waivers = rules.length ? meta.waivers : meta.waivers.filter(w => !String(w?.control).startsWith('PIPE-'));
+  // A waiver of the rule width is judged by "tenet rules", which is what reads the widths.
+  const waivers = meta.waivers.filter(w => w?.control !== RULE_WIDTH && (rules.length || !String(w?.control).startsWith('PIPE-')));
   // Said last, so that waivers and acceptances match what the checks themselves reported.
   const named = f => meta.blocks.has(f.element) ? {...f, message: `${f.message} (from block ${meta.blocks.get(f.element)})`} : f;
   const all = [...applyWaivers(found, waivers, today()).map(named),
