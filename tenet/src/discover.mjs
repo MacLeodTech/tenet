@@ -13,7 +13,7 @@ import {isLink} from './write.mjs';
 const DISCOVER = fileURLToPath(new URL('../../tools/discover.py', import.meta.url));
 
 /** What tools/discover.py finds in these files of a repository. Throws with its message if it cannot. */
-async function found(repo, files, {tfshow, claims = [], python, timeout}) {
+async function found(repo, files, {tfshow, arm, claims = [], python, timeout}) {
   const scratch = mkdtempSync(join(tmpdir(), 'tenet-discover-'));
   try {
     const list = join(scratch, 'files.json');
@@ -22,7 +22,7 @@ async function found(repo, files, {tfshow, claims = [], python, timeout}) {
     writeFileSync(added, JSON.stringify(claims));
     return await new Promise((done, fail) => execFile(python,
       ['-X', 'utf8', '-B', DISCOVER, '--repo', repo, '--files', list, '--add', added,
-        ...(tfshow ? ['--tfshow', resolve(tfshow)] : [])],
+        ...(tfshow ? ['--tfshow', resolve(tfshow)] : []), ...(arm ? ['--arm', resolve(arm)] : [])],
       {maxBuffer: 64 * 1024 * 1024, timeout, killSignal: 'SIGKILL'}, (error, stdout, stderr) =>
         // Exit 2 carries a message written to be shown. A crash does not: its text can quote a file.
         error ? fail(new Error(error.killed ? `reading the files took longer than ${Math.ceil(timeout / 1000)} seconds, so it was stopped`
@@ -94,13 +94,14 @@ function checked(additions, ids, repo, files, hidden) {
 }
 
 /** The earlier run's record, if the design is still as discover wrote it. */
-function earlier(out, evidence, tfshow) {
+function earlier(out, evidence, tfshow, arm) {
   if (!existsSync(out) || !existsSync(evidence)) throw new Error(`run tenet discover first: ${out} and ${evidence} are needed`);
   if (isLink(out) || isLink(evidence)) throw new Error(`${out} or ${evidence} is a link; remove it first`);
   const record = JSON.parse(readFileSync(evidence, 'utf8'));
   if (record.design !== sha256(readFileSync(out, 'utf8')))
     throw new Error(`${out} has been edited since discover wrote it, so it is left alone; add by hand, or draft anew with --out`);
   if (record.plan !== Boolean(tfshow)) throw new Error(`give --tfshow as on the first run: it was ${record.plan ? '' : 'not '}used`);
+  if (Boolean(record.arm) !== Boolean(arm)) throw new Error(`give --arm as on the first run: it was ${record.arm ? '' : 'not '}used`);
   return record;
 }
 
@@ -115,9 +116,9 @@ const unreadList = (shown, unread) => [
  * `tenet discover`: a draft design, its diagram and discover.json beside it. The design is a person's from the
  * first edit, so only one still as discover wrote it is written again, to take in the agent's checked claims.
  */
-export async function discover({repo = '.', tfshow, out = 'draft.tenet.yaml', add} = {}, {python = findPython(), timeout = 120000} = {}) {
+export async function discover({repo = '.', tfshow, arm, out = 'draft.tenet.yaml', add} = {}, {python = findPython(), timeout = 120000} = {}) {
   const evidence = join(dirname(out), 'discover.json');
-  const record = add ? earlier(out, evidence, tfshow) : null;
+  const record = add ? earlier(out, evidence, tfshow, arm) : null;
   const taken = !add && [out, evidence, outputsFor(out).svg, outputsFor(out).json].find(existsSync);
   if (taken) throw new Error(`${taken} already exists; move it, or name another design with --out in another folder`);
   const {shown, hidden} = await scanFiles(repo);
@@ -128,9 +129,9 @@ export async function discover({repo = '.', tfshow, out = 'draft.tenet.yaml', ad
     const seen = new Set(claims.map(c => JSON.stringify(c)));
     claims.push(...report.accepted.filter(c => !seen.has(JSON.stringify(c))));
   }
-  const {yaml, items, unread} = await found(repo, shown.files, {tfshow, claims, python, timeout});
+  const {yaml, items, unread} = await found(repo, shown.files, {tfshow, arm, claims, python, timeout});
   writeFileSync(out, yaml, {flag: add ? 'w' : 'wx'});
-  writeFileSync(evidence, `${JSON.stringify({design: sha256(yaml), plan: Boolean(tfshow), items, claims}, null, 2)}\n`,
+  writeFileSync(evidence, `${JSON.stringify({design: sha256(yaml), plan: Boolean(tfshow), arm: Boolean(arm), items, claims}, null, 2)}\n`,
     {flag: add ? 'w' : 'wx'});
   const result = await run(out);
   writeArch(out, result.arch);

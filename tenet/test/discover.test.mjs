@@ -178,3 +178,18 @@ test('a run that takes too long is stopped and says so', async () => {
   await assert.rejects(discover({repo: dir, out: join(dir, 'draft.tenet.yaml')}, {timeout: 1}), /longer than/);
   assert.ok(!existsSync(join(dir, 'draft.tenet.yaml')));
 });
+
+test('discover --arm reads a compiled template, and --add asks for it again', () => {
+  const template = {$schema: 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#',
+    resources: [{type: 'Microsoft.Web/sites', name: 'shop-api', dependsOn: ['shop-db']},
+      {type: 'Microsoft.Sql/servers', name: 'shop-db'}]};
+  const dir = repo({'main.bicep': '// compiled outside tenet\n', 'app/note.txt': 'hello\n'});
+  writeFileSync(join(dir, 'main.json'), JSON.stringify(template, null, 2));   // not tracked, as a build's output
+  const r = tenet(dir, 'discover', '--arm', 'main.json');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(draftOf(dir), /^ {2}shop-api: \{type: service\} +# main\.json:\d+ arm resource$/m);
+  assert.match(draftOf(dir), /^ {2}# - shop-api -> shop-db: TCP +# main\.json:\d+ arm dependsOn$/m);
+  const without = tenet(dir, 'discover', '--add', 'none.json');
+  assert.equal(without.status, 2);
+  assert.match(without.stderr, /give --arm as on the first run/);
+});
