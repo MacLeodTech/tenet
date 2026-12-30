@@ -109,5 +109,51 @@ class Address(unittest.TestCase):
         self.assertEqual(got["parts"], {})
 
 
+NIC = "azurerm_network_interface.vm"
+AKS, POOL = "azurerm_kubernetes_cluster.main", "azurerm_kubernetes_cluster_node_pool.jobs"
+
+
+def nic(**ip):
+    return res(NIC, ip_configuration=[ip])
+
+
+class SendsFrom(unittest.TestCase):
+    def test_static_nic_ip(self):
+        got = run([part("api", NIC)], nic(private_ip_address="10.0.0.4", private_ip_address_allocation="Static"))
+        self.assertEqual(got["parts"]["api"]["sends-from"], ["10.0.0.4"])
+        self.assertEqual(got["parts"]["api"]["sends-from-source"], NIC)
+
+    def test_dynamic_nic_sends_from_its_subnet(self):
+        got = run([part("api", NIC)], nic(private_ip_address_allocation="Dynamic"), subnet,
+                  config=[refs(NIC, ip_configuration=[{"subnet_id": ref(SUBNET)}])])
+        self.assertEqual(got["parts"]["api"]["sends-from"], ["10.30.2.0/24"])
+        self.assertEqual(got["parts"]["api"]["address"], ["10.30.2.0/24"])
+
+    def test_app_sends_from_its_subnet_and_is_reached_at_its_endpoint(self):
+        out = res("azurerm_subnet.out", address_prefixes=["10.30.8.0/24"])
+        endpoint_ = res("azurerm_private_endpoint.api", private_service_connection=[{"private_ip_address": "10.30.3.9"}])
+        got = run([part("api", APP)], res(APP), endpoint_, out, config=[
+            refs(APP, virtual_network_subnet_id=ref("azurerm_subnet.out")),
+            refs("azurerm_private_endpoint.api", private_service_connection=[{"private_connection_resource_id": ref(APP)}])])
+        self.assertEqual(got["parts"]["api"], {"address": ["10.30.3.9"], "address-source": "azurerm_private_endpoint.api",
+                                              "sends-from": ["10.30.8.0/24"], "sends-from-source": "subnet azurerm_subnet.out"})
+
+    def aks(self, pool_refs):
+        one = res("azurerm_subnet.one", address_prefixes=["10.1.0.0/24"])
+        two = res("azurerm_subnet.two", address_prefixes=["10.2.0.0/24"])
+        return run([part("api", AKS)], res(AKS, default_node_pool=[{}]), res(POOL), one, two, config=[
+            refs(AKS, default_node_pool=[{"vnet_subnet_id": ref("azurerm_subnet.one")}]),
+            refs(POOL, kubernetes_cluster_id=ref(AKS), vnet_subnet_id=pool_refs)])
+
+    def test_aks_every_pool_subnet(self):
+        got = self.aks(ref("azurerm_subnet.two"))
+        self.assertEqual(got["parts"]["api"]["sends-from"], ["10.1.0.0/24", "10.2.0.0/24"])
+
+    def test_one_unresolved_pool_leaves_it_unfilled(self):
+        got = self.aks({"references": ["var.subnet"]})
+        self.assertNotIn("sends-from", got["parts"].get("api", {}))
+        self.assertIn({"part": "api", "value": "sends-from", "why": "the subnet it sends from cannot be told"}, got["unfilled"])
+
+
 if __name__ == "__main__":
     unittest.main()

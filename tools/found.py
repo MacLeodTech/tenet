@@ -7,7 +7,7 @@ import argparse, json, sys
 
 from access import unindexed
 from drift import InputError, addresses, holds_true, instances, load_plan, runtime, terraform_inventory
-from netrules import AZURE_SUBNET, Azure, Plan, blocks
+from netrules import AZURE_SUBNET, Azure, Plan, blocks, sends_from
 
 ENDPOINT, GATEWAY = "azurerm_private_endpoint", "azurerm_application_gateway"
 
@@ -108,6 +108,19 @@ class Reader:
             if value and not self.hidden(address, name): return [value], address
         return [], ""
 
+    def sends(self, address):
+        """(where the resource sends from, the source): static private addresses, else every subnet it sends from.
+        None for the values when a subnet cannot be told."""
+        static = [(values.get("private_ip_address"), owner) for owner, values, _ in self.interface_blocks(address)
+                  if str(values.get("private_ip_address_allocation")).lower() == "static"
+                  and not self.hidden(owner, "ip_configuration", "private_ip_address")]
+        if static and len(static) == len(list(self.interface_blocks(address))) and all(ip for ip, _ in static):
+            return [ip for ip, _ in static], ", ".join(sorted({owner for _, owner in static}))
+        subnets, complete = sends_from(self.plan, self.azure, address)
+        if not complete: return None, ""
+        ranges, source = self.prefixes(subnets)
+        return (ranges, source) if ranges or not subnets else (None, "")
+
 
 def parts(arch):
     """The nodes that are deployed somewhere: not firewalls, actors, outside systems or groups."""
@@ -148,6 +161,12 @@ def found(arch, plan, inventory):
         values, source = together(reader.address, deployed)
         if values: filled[part] = {"address": values, "address-source": source}
         else: missing(part, "address", "the plan states no address for it")
+        senders = [reader.sends(i) for i in deployed]
+        if any(mine is None for mine, _ in senders):
+            missing(part, "sends-from", "the subnet it sends from cannot be told")
+        elif all(mine for mine, _ in senders):
+            values, source = together(reader.sends, deployed)
+            filled.setdefault(part, {}).update({"sends-from": values, "sends-from-source": source})
     return {"parts": filled, "unfilled": unfilled}
 
 
