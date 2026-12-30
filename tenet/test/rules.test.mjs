@@ -109,3 +109,8 @@ test('a waiver of SEC-FW-01 is not reported by check or render', async () => {
   const {findings} = await run(file, {offline: true});
   assert.deepEqual(findings.filter(f => f.control === 'SEC-FW-01'), []);
 });
+
+test('a source address is where the part sends from', () => {
+  const found = rule(DB, {'shop-prod.api': {...part('10.0.1.4'), sendsFrom: ['10.0.2.0/24']}});
+  assert.deepEqual(found.source, ['10.0.2.0/24']);
+});

@@ -59,23 +59,27 @@ export const rulesCsv = list => [HEADER, ...requestable(list).map(rule => column
 
 const markerFor = file => `<!--tenet-firewall ${basename(outputsFor(file).svg, '.svg').replace(/[<>]/g, '')}-->`;
 const startsWith = (path, start) => isLink(path) || !existsSync(path) || readFileSync(path, 'utf8').startsWith(start);
+/** Ours when it has our header, also after a spreadsheet saved it with a byte order mark or Windows line endings. */
+const ourCsvAt = path => isLink(path) || !existsSync(path)
+  || readFileSync(path, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] === HEADER;
 
 export function writeRules(file, list) {
   const {firewallMd: md, firewallCsv: csv} = outputsFor(file);
-  const ourCsv = startsWith(csv, `${HEADER}\n`);
+  const ourCsv = ourCsvAt(csv);
   for (const [path, ours] of [[md, startsWith(md, markerFor(file))], [csv, ourCsv || list.draft]])
     if (!ours) throw new Error(`${basename(path)} was not written by tenet, so it was left alone; rename it`);
   writeOwn(md, `${markerFor(file)}\n${rulesMarkdown(list)}`);
   if (!list.draft) writeOwn(csv, rulesCsv(list));
   // A list of rules to request from an earlier approval must not sit beside a draft.
-  else if (ourCsv && !isLink(csv)) rmSync(csv, {force: true});
+  else if (ourCsv) rmSync(csv, {force: true});   // a link itself goes, never what it points to
   return list.draft ? [md] : [md, csv];
 }
 
 /** A list from an earlier run must not be read, or sent, as this one's. */
 export function staleRules(file, message) {
   const {firewallMd: md, firewallCsv: csv} = outputsFor(file);
-  if (existsSync(md) && !isLink(md) && startsWith(md, markerFor(file)))
+  // A link is replaced or removed, never followed.
+  if ((isLink(md) || existsSync(md)) && startsWith(md, markerFor(file)))
     writeOwn(md, `${markerFor(file)}\n# Out of date\n\nThe rules could not be listed: ${cell(message)}\n`);
-  if (existsSync(csv) && !isLink(csv) && startsWith(csv, `${HEADER}\n`)) rmSync(csv);
+  if (ourCsvAt(csv)) rmSync(csv, {force: true});
 }

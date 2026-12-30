@@ -4,6 +4,7 @@
  */
 import {existsSync, readFileSync} from 'node:fs';
 import {isIP} from 'node:net';
+import {basename} from 'node:path';
 import {isMap, LineCounter, parseDocument} from 'yaml';
 import {DesignError} from './design-error.mjs';
 import {outputsFor} from './pipeline.mjs';
@@ -93,7 +94,12 @@ function refused(address) {
 export function readAddresses(designFile, arch) {
   const file = outputsFor(designFile).addresses;
   const found = new Map();
-  if (!existsSync(file)) return found;
+  if (!existsSync(file)) {
+    // A design may end .yml, so this is an easy mistake, and every value would quietly read as needed.
+    const other = file.replace(/yaml$/, 'yml');
+    if (existsSync(other)) throw Object.assign(new DesignError(`name the address file ${basename(file)}`), {file: other});
+    return found;
+  }
   const lines = new LineCounter();
   const doc = parseDocument(readFileSync(file, 'utf8'), {lineCounter: lines});
   const fail = (message, offset) => {
@@ -117,16 +123,20 @@ export function readAddresses(designFile, arch) {
     if (!ids.has(id)) fail(`the design has no part called '${id}'`, at.get(id));
     if (walls.has(id)) fail(`'${id}' is a firewall; give addresses to the parts it separates`, at.get(id));
     if (model && !model.places[id]) wrong('holds other parts; give each of those its address');
-    if (!isObject(entry)) wrong('what a part has is a map with "address" and "ports"');
-    const unknown = Object.keys(entry).find(key => key !== 'address' && key !== 'ports');
+    if (!isObject(entry)) wrong('what a part has is a map with "address", "sends-from" and "ports"');
+    const unknown = Object.keys(entry).find(key => !['address', 'sends-from', 'ports'].includes(key));
     if (unknown !== undefined) wrong(`there is no key called '${unknown}'`);
 
-    const address = entry.address === undefined ? [] : [entry.address].flat();
-    if (entry.address !== undefined && !address.length) wrong('"address" is empty');
-    for (const one of address) {
-      const why = refused(one);
-      if (why) wrong(why);
-    }
+    const addressesOf = key => {
+      const list = entry[key] === undefined ? [] : [entry[key]].flat();
+      if (entry[key] !== undefined && !list.length) wrong(`"${key}" is empty`);
+      for (const one of list) {
+        const why = refused(one);
+        if (why) wrong(why);
+      }
+      return list;
+    };
+    const [address, sendsFrom] = [addressesOf('address'), addressesOf('sends-from')];
     const ports = new Map();
     if (entry.ports !== undefined && !isObject(entry.ports)) wrong('"ports" is a map of protocol to port');
     for (const [protocol, value] of Object.entries(entry.ports ?? {})) {
@@ -135,7 +145,7 @@ export function readAddresses(designFile, arch) {
       if (ports.has(protocol.toLowerCase())) wrong(`${protocol} is written twice`);
       ports.set(protocol.toLowerCase(), `${port.from}${port.to > port.from ? `-${port.to}` : ''}/${port.transport}`);
     }
-    found.set(id, {address, ports});
+    found.set(id, {address, ports, ...sendsFrom.length ? {sendsFrom} : {}});
   }
   return found;
 }
@@ -162,22 +172,28 @@ const ports = port => {
 
 /**
  * Changes of address and port between two address files, for the parts both designs have; a part that is new or
- * gone is said by the change list already.
+ * gone is said by the change list already. Wider is a security change, another port is the board's to see, and
+ * anything else is noted.
  */
 export function addressChanges(approved, current, parts) {
   const list = [];
-  const say = (id, what, was, now, security) => list.push({group: security ? 'security' : 'noted', element: id,
-    message: `'${id}' ${what}: ${was} -> ${now}`, control: null, ...security ? {} : {warn: true}, was, now});
+  const say = (id, what, was, now, group) => list.push({group, element: id, message: `'${id}' ${what}: ${was} -> ${now}`,
+    control: null, ...group === 'noted' ? {warn: true} : {}, was, now});
   const said = values => values.join(', ') || 'none';
+  const differ = (a, b) => JSON.stringify([...a].sort()) !== JSON.stringify([...b].sort());
   for (const {id, internet} of parts) {
     const [was, now] = [approved.get(id), current.get(id)];
-    const [old, built] = [was?.address ?? [], now?.address ?? []];
-    if (JSON.stringify([...old].sort()) !== JSON.stringify([...built].sort()))
-      // With no address an internet source reads "any" again. Elsewhere a value that was needed is only filled.
-      say(id, 'address', said(old), said(built), old.length > 0 && (built.length ? allowsMore(old, built) : internet));
+    const separate = !!(was?.sendsFrom || now?.sendsFrom);
+    // With no address to send from, an internet source reads "any" again. A value that was needed is only filled.
+    const compare = (what, old, built, anyWhenGone) => {
+      if (differ(old, built)) say(id, what, said(old), said(built),
+        old.length > 0 && (built.length ? allowsMore(old, built) : anyWhenGone) ? 'security' : 'noted');
+    };
+    compare('address', was?.address ?? [], now?.address ?? [], internet && !separate);
+    if (separate) compare('sends-from', was?.sendsFrom ?? was?.address ?? [], now?.sendsFrom ?? now?.address ?? [], internet);
     for (const protocol of new Set([...was?.ports.keys() ?? [], ...now?.ports.keys() ?? []])) {
       const [a, b] = [was?.ports.get(protocol), now?.ports.get(protocol)];
-      if (a !== b) say(id, `${protocol} port`, a ?? 'none', b ?? 'none', !!a && !!b && ports(b) > ports(a));
+      if (a !== b) say(id, `${protocol} port`, a ?? 'none', b ?? 'none', !a || !b ? 'noted' : ports(b) > ports(a) ? 'security' : 'board');
     }
   }
   return list;

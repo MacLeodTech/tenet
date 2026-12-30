@@ -38,7 +38,22 @@ test('a narrower range, another host or a filled value is noted and pointed out'
   assert.deepEqual(found(new Map(), has('10.0.0.0/24')), NOTED);
   assert.deepEqual(found(has('10.0.0.1'), new Map()), NOTED);
   assert.deepEqual(found(has('10.0.0.1'), has('10.0.0.1', {tls: '5432/tcp'})), NOTED);
-  assert.deepEqual(found(has('10.0.0.1', {tls: '5432/tcp'}), has('10.0.0.1', {tls: '5433/tcp'})), NOTED);
+});
+
+test('a port changed for another goes back to the board', () => {
+  assert.deepEqual(found(has('10.0.0.1', {https: '443/tcp'}), has('10.0.0.1', {https: '22/tcp'})), [['board', false]]);
+  assert.deepEqual(found(has('10.0.0.1', {https: '443/tcp'}), has('10.0.0.1', {https: '443/udp'})), [['board', false]]);
+  assert.deepEqual(found(has('10.0.0.1', {https: '443/tcp'}), has('10.0.0.1')), NOTED);
+});
+
+const sends = (address, from) => new Map([['db', {address: [address], sendsFrom: [from], ports: new Map()}]]);
+
+test('where a part sends from is compared too', () => {
+  assert.deepEqual(found(has('10.0.0.1'), sends('10.0.0.1', '10.0.2.0/24')), SECURITY);
+  assert.deepEqual(found(sends('10.0.0.1', '10.0.2.4'), sends('10.0.0.1', '10.0.2.0/24')), SECURITY);
+  assert.deepEqual(found(sends('10.0.0.1', '10.0.2.4'), sends('10.0.0.1', '10.0.2.5')), NOTED);
+  assert.deepEqual(found(sends('10.0.0.1', '10.0.2.4'), has('10.0.0.1')), NOTED);
+  assert.deepEqual(found(sends('10.0.0.1', '10.0.2.4'), new Map(), true), [['noted', true], ['security', false]]);
 });
 
 test('the same values in another order are no change', () => {

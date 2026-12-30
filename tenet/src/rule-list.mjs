@@ -21,7 +21,8 @@ export async function ruleList(file, {library = [], locked = false, updateStanda
   const limits = limitsOf(side.library);
   const key = f => JSON.stringify([f.element, f.message]);
   const found = new Map();
-  const perRow = rows.map(rule => [rule, rule.now].map(values => values ? breaches(values, limits) : []));
+  // A rule being removed asks for nothing, however wide it is.
+  const perRow = rows.map(rule => [rule, rule.now].map(values => values && rule.status !== 'to close' ? breaches(values, limits) : []));
   for (const f of perRow.flat(2)) found.set(key(f), f);
   const judged = applyWaivers([...found.values()], side.waivers.filter(w => w?.control === RULE_WIDTH), today());
   const after = new Map([...found.keys()].map((k, i) => [k, judged[i]]));
@@ -33,7 +34,11 @@ export async function ruleList(file, {library = [], locked = false, updateStanda
     return {...rule, blocked: own.some(f => f.severity === 'error'), problems: [...new Set([...own, ...now].map(f => f.message))],
       labels: {firewall: label(rule.firewall), from: label(rule.from), to: label(rule.to)}};
   });
+  const approvedWaivers = new Set((approved?.waivers ?? []).map(w => JSON.stringify(w)));
+  const unused = approval ? asBuilt.waivers.filter(w => w?.control === RULE_WIDTH && !approvedWaivers.has(JSON.stringify(w))).map(w =>
+    ({severity: 'info', source: 'rules', element: w.element ?? null, control: RULE_WIDTH,
+      message: `waiver of ${RULE_WIDTH} on '${w.element}' is not in the approved design, so it is not used`, file: null, line: null})) : [];
   const warnings = approval?.warning ? [{severity: 'warning', source: 'rules', element: null, control: null, message: approval.warning, file: null, line: null}] : [];
   return {title: String(side.arch.title ?? 'Design'), draft: !approval, approval, rows: listed, bare: current.bare,
-    findings: [...judged, ...warnings], needed: listed.filter(r => r.status !== 'to close').reduce((n, r) => n + missing(r), 0)};
+    findings: [...judged, ...unused, ...warnings], needed: listed.filter(r => r.status !== 'to close').reduce((n, r) => n + missing(r), 0)};
 }

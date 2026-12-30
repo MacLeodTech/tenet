@@ -2,7 +2,7 @@ import './scratch.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {design} from './changes-fixture.mjs';
@@ -114,4 +114,40 @@ test('a bad address file exits 2 and marks an earlier list out of date', () => {
   assert.match(r.stderr, /design\.addresses\.yaml:2: .*no part called 'nope'/);
   assert.match(md(file), /# Out of date/);
   assert.equal(existsSync(beside(file, 'design.firewall.csv')), false);
+});
+
+test('a linked CSV does not stay beside a draft or a failed run', () => {
+  for (const spoil of [file => writeFileSync(file, readFileSync(file, 'utf8').replace(/approved: .*\n/, '')),
+    file => writeFileSync(beside(file, 'design.addresses.yaml'), 'parts: {nope: {}}\n')]) {
+    const file = project();
+    writeFileSync(beside(file, 'elsewhere.csv'), 'old\n');
+    symlinkSync(beside(file, 'elsewhere.csv'), beside(file, 'design.firewall.csv'));
+    spoil(file);
+    tenet(file);
+    assert.equal(existsSync(beside(file, 'design.firewall.csv')), false);
+    assert.equal(readFileSync(beside(file, 'elsewhere.csv'), 'utf8'), 'old\n');
+  }
+});
+
+test('a rule being closed does not fail the job for its width', () => {
+  const approved = FULL.replace('10.3.1.4', '10.0.0.0/8');
+  const file = project({approved, current: approved.replace(/^  shop-staging\..*\n/gm, ''),
+    edit: t => t.replace('  shop-staging: {use: shop, environment: staging}\n', '')});
+  const r = tenet(file);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(md(file), /to close/);
+});
+
+test('a CSV saved again by a spreadsheet is still ours', () => {
+  const file = project();
+  assert.equal(tenet(file).status, 0);
+  writeFileSync(beside(file, 'design.firewall.csv'), `\uFEFF${csv(file).replaceAll('\n', '\r\n')}`);
+  const r = tenet(file);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('a waiver that is not approved is said to be unused', () => {
+  const waiver = 'waivers:\n  - {control: SEC-FW-01, element: shop-prod.db, reason: r, approved-by: Sam, expires: "2099-01-01"}\n';
+  const r = tenet(project({edit: t => t + waiver}));
+  assert.match(r.stdout, /waiver of SEC-FW-01 on 'shop-prod\.db' is not in the approved design, so it is not used/);
 });

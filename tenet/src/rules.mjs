@@ -21,7 +21,9 @@ export function ruleRows(arch, addresses) {
   const model = zonesOf(arch);
   if (!model) throw new Error('firewall rules need a design with environments and zones');
   const rows = new Map(), bare = new Set();
-  const address = id => addresses.get(id)?.address.length ? addresses.get(id).address : null;
+  const some = list => list?.length ? list : null;
+  const reached = id => some(addresses.get(id)?.address);
+  const sends = id => some(addresses.get(id)?.sendsFrom) ?? reached(id);
   for (const relationship of arch.relationships ?? []) {
     const protocol = typeof relationship.protocol === 'string' ? relationship.protocol : '';
     for (const {from: {id: from}, to: {id: to}, borders, firewalls} of hopsOf(relationship)) {
@@ -32,8 +34,8 @@ export function ruleRows(arch, addresses) {
         const key = [firewall, from, to, protocol || 'none'].map(part => part.replace(/[\\:]/g, '\\$&')).join(':');
         rows.set(key, {key, firewall, from, to, protocol,
           // The design itself says anyone on the internet may be the source.
-          source: address(from) ?? (model.places[from].zone === 'internet' ? 'any' : null),
-          destination: address(to),
+          source: sends(from) ?? (model.places[from].zone === 'internet' ? 'any' : null),
+          destination: reached(to),
           port: addresses.get(to)?.ports.get(protocol.toLowerCase()) ?? null});
       }
     }

@@ -104,3 +104,16 @@ test('containment', () => {
   assert.deepEqual(prefixOf('2001:db8::/48'), {family: 6, prefix: 48});
   assert.equal(prefixOf('db.example.invalid'), null);
 });
+
+test('a part may send from somewhere other than where it is reached', () => {
+  const got = read('parts:\n  shop-prod.api: {address: 10.0.1.4, sends-from: 10.0.2.0/24}\n').get('shop-prod.api');
+  assert.deepEqual([got.address, got.sendsFrom], [['10.0.1.4'], ['10.0.2.0/24']]);
+  fails('parts:\n  shop-prod.api: {sends-from: any}\n', /means everything|not an IP/);
+  fails('parts:\n  shop-prod.api: {sends-from: []}\n', /"sends-from" is empty/);
+});
+
+test('an address file ending .yml is pointed out, not passed over', () => {
+  const file = write();
+  writeFileSync(outputsFor(file).addresses.replace(/yaml$/, 'yml'), 'parts: {}\n');
+  assert.throws(() => readAddresses(file, arch), /design\.addresses\.yaml/);
+});

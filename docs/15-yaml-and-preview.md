@@ -314,13 +314,16 @@ tied to no vendor. Addresses and ports are written beside the design, in `design
 ```yaml
 parts:
   shop-prod.web: {address: 10.30.2.4, ports: {HTTPS: 443}}   # ports are what the part listens on, by protocol
-  shop-prod.api: {address: [10.30.2.5, 10.30.2.6]}
+  shop-prod.api: {address: [10.30.2.5, 10.30.2.6], sends-from: 10.30.8.0/24}
   payments: {address: api.payments.example.invalid, ports: {HTTPS: 443}}
 ```
 
+`address` is where a part is reached. Where it sends from a different place, such as an app that sends from its subnet
+and is reached at a private endpoint, write that as `sends-from`; without it `address` serves both.
+
 An address is an IP address, a CIDR range or a host name. A port is a number or a range, with `/udp` for UDP. `any`,
 `0.0.0.0/0`, wildcard host names, a range with bits set past its prefix and a part the design does not have are
-errors. A part in the `internet` zone reads "any (internet)" as a source unless an address is written. A value that
+errors, as is an IPv6 range that reaches IPv4. A part in the `internet` zone reads "any (internet)" as a source unless an address is written. A value that
 is not written reads "address needed" or "port needed"; it is never guessed.
 
 The rules come from the **approved** design and the address file in the board's folder:
@@ -350,7 +353,8 @@ Security sets other numbers in `sec-fw-01.control.json` of the standards library
 whose address or port is too wide, and only once that waiver is in the approved design.
 
 `tenet diff` compares the address files too. A wider range, an added address or a wider port range is a security
-change; another address or port is noted, and listed under **Noted, but worth a look**.
+change. Another port goes back to the board. Another address of the same size or narrower, and a value filled in where
+one was needed, are noted and listed under **Noted, but worth a look**.
 
 | Exit | Means |
 |---|---|
