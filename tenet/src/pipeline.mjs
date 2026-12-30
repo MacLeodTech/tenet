@@ -6,6 +6,8 @@ import {isLink, writeOwn} from './write.mjs';
 import {draw} from './diagram.mjs';
 import {resolveStandards} from './fetch.mjs';
 import {loadLibrary} from './library.mjs';
+import {judge, pipelineRules} from './pipelines/judge.mjs';
+import {readPipelines} from './pipelines/read.mjs';
 import {evaluate, loadStandards, patternsFor} from './standards.mjs';
 import {applyWaivers} from './waivers.mjs';
 import {acceptedProblems, applyAccepted} from './accepted.mjs';
@@ -89,9 +91,17 @@ export async function run(file, {repoChecks = false, repo = '.', compose, tfshow
 
   let found = unique([...findings, ...checks.flatMap(c => c.findings)]);
   if (repoChecks) found = applyAccepted(found, meta.accepted, today(), {repo: resolve(repo), design: resolve(file), text});
+  // What the standards require before production, read from the repository's own pipeline files.
+  const rules = repoChecks && standards ? pipelineRules(standards, sets) : [];
+  if (rules.length) {
+    const {pipelines, unread} = readPipelines(resolve(repo));
+    found.push(...judge(pipelines, rules, unread).findings);
+  }
+  // Without those rules a waiver for one has nothing to cover, and is left for the run that has them.
+  const waivers = rules.length ? meta.waivers : meta.waivers.filter(w => !String(w?.control).startsWith('PIPE-'));
   // Said last, so that waivers and acceptances match what the checks themselves reported.
   const named = f => meta.blocks.has(f.element) ? {...f, message: `${f.message} (from block ${meta.blocks.get(f.element)})`} : f;
-  const all = [...applyWaivers(found, meta.waivers, today()).map(named),
+  const all = [...applyWaivers(found, waivers, today()).map(named),
     ...acceptedProblems(meta.accepted)];
   const ran = checks.every(c => c.ran);
   return {arch, svg: await draw(arch, all, {checked: ran, passed, subtitle}), findings: all, ran, where, passed};

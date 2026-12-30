@@ -8,6 +8,7 @@ import {doctor} from './doctor.mjs';
 import {draftFile} from './draft.mjs';
 import {withBanner} from './diagram.mjs';
 import {lastSvg, run, writeArch, writeSvg} from './pipeline.mjs';
+import {bannerPipelines, runPipelines} from './pipelines/run.mjs';
 import {format} from './report.mjs';
 import {collapse, scanContext, scanVerify} from './scan.mjs';
 import {bannerViews, tryViews} from './views.mjs';
@@ -23,6 +24,9 @@ const USAGE = `Usage:
                            takes exactly one of --compose, --tfshow or --kubernetes
   tenet diff <approved.yaml> <as-built.yaml>
                            parts, connections and controls that differ, drawn in <as-built>.diff.svg
+  tenet pipeline [<file.yaml>] [--repo <dir>]
+                           the CI/CD pipelines of a repository against the steps required before production:
+                           <name>.pipeline.md and a picture of each (without a design: pipeline.md in the repository)
   tenet draft --tfshow <file> [--out <file.yaml>] [--tf-dir <dir>]
                            write a first design from a Terraform plan (default draft.tenet.yaml);
                            --tf-dir (also compare --tfshow): the folder of its .tf files, to read how references are written (needs python-hcl2)
@@ -38,10 +42,10 @@ Options:
   --library <dir>     add a control library (repeatable; not with "standards" in the design)
   --update-standards  accept a moved standards tag and rewrite tenet.lock (not with watch)
   --locked            for CI: fail instead of adding a pin to tenet.lock
-  --strict            check, compare: fail when a control's check is not verified
+  --strict            check, compare, pipeline: fail when a control's check is not verified
   --format <style>    text (default), json or markdown
   --design <file>     scan-verify: apply the design's "accepted" list
-  --repo <dir>        check, compare, scan-*: repository (default: current directory)
+  --repo <dir>        check, compare, pipeline, scan-*: repository (default: current directory)
   --compose <file>    check, compare: Compose file, relative to --repo (check default compose.yaml)
   --tfshow <file>     check, compare: output of 'tofu show -json' or 'terraform show -json'
   --kubernetes <path> compare, check: rendered manifests, a file or a folder, relative to --repo`;
@@ -94,6 +98,34 @@ async function draft(values) {
   }
 }
 
+async function pipeline(file, values) {
+  const repo = values.repo ?? '.';
+  try {
+    const {findings, written, ran, unread} = await runPipelines({design: file, repo, library: values.library,
+      locked: values.locked, updateStandards: values['update-standards']});
+    if (findings.length || ran) console.log(format(findings, values.format));
+    if (!ran) {
+      console.error(`no pipeline was read in ${repo}` + unread.map(u => `\n  ${u.file}: ${u.why}`).join(''));
+      return 2;
+    }
+    if (values.format === 'text') console.log(`Wrote ${written.join(', ')}`);
+    const unverified = values.strict ? findings.filter(f => f.unverified).length : 0;
+    if (unverified) console.error(`--strict: ${unverified} not verified`);
+    return unverified || findings.some(f => f.severity === 'error') ? 1 : 0;
+  } catch (error) {
+    const design = error.name === 'DesignError';
+    const message = `${file ? `${basename(error.file ?? file)}${design && error.line ? `:${error.line}` : ''}: ` : ''}${explain(error)}`;
+    (design ? console.log : console.error)(message);
+    try {
+      bannerPipelines(file, repo, [message]);
+    } catch (failed) {
+      console.error(explain(failed));
+      return 2;
+    }
+    return design ? 1 : 2;
+  }
+}
+
 export async function main(argv) {
   let args;
   try {
@@ -123,6 +155,21 @@ export async function main(argv) {
       console.error(explain(error));
       return 2;
     }
+  }
+  if (command === 'pipeline') {
+    if (extra.length || !['text', 'json', 'markdown'].includes(values.format) || (values.locked && values['update-standards'])) {
+      console.error(USAGE);
+      return 2;
+    }
+    if (file && !(/\.ya?ml$/i.test(file) && existsSync(file))) {
+      console.error(existsSync(file) ? 'the input must be a .yaml or .yml file' : `no such file: ${file}`);
+      return 2;
+    }
+    if (!statSync(values.repo ?? '.', {throwIfNoEntry: false})?.isDirectory()) {
+      console.error(`--repo is not a directory: ${values.repo}`);
+      return 2;
+    }
+    return pipeline(file, values);
   }
   if (command === 'draft') {
     if (file || !values.tfshow || (values.out && !/\.ya?ml$/i.test(values.out))) {

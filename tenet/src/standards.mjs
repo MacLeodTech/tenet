@@ -2,12 +2,15 @@ import {existsSync, readFileSync, realpathSync} from 'node:fs';
 import {join, relative, resolve, sep} from 'node:path';
 import {parse} from 'yaml';
 import {loadLibrary} from './library.mjs';
+import {KINDS} from './pipelines/classify.mjs';
 
 export const MANIFEST = 'standards.yaml';
 const RELATIONSHIPS = ['connects', 'interacts', 'composed-of', 'deployed-in'];
 
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const onlyKeys = (value, keys) => isObject(value) && Object.keys(value).every(k => keys.includes(k));
+const LEVELS = ['error', 'warn', 'show'];
+const names = v => Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'string' && x.trim() !== '');
 const describeTarget = on => on['node-type'] ? `node-type ${on['node-type']}` : `${on.relationship} relationships`;
 
 /**
@@ -37,7 +40,19 @@ export function loadStandards(dir, {contained = false} = {}) {
     if (!Array.isArray(rules) || !rules.length) fail(`set '${name}' must be a list of rules`);
     return [name, rules.map(rule => {
       if (onlyKeys(rule, ['pattern'])) return {pattern: local(rule.pattern, `pattern of set '${name}'`)};
-      if (!onlyKeys(rule, ['control', 'on'])) fail(`set '${name}': a rule is {control, on} or {pattern}, not ${JSON.stringify(rule)}`);
+      if (isObject(rule) && 'pipeline' in rule) {
+        const bad = what => fail(`set '${name}': ${what} in ${JSON.stringify(rule)}`);
+        if (!onlyKeys(rule, ['pipeline', 'before', 'level', 'also', 'environments']))
+          bad('a pipeline rule is {pipeline, before, level, also?, environments?}; unknown key');
+        if (!KINDS.includes(rule.pipeline) || rule.pipeline === 'deploy')
+          bad(`"pipeline" is one of ${KINDS.filter(k => k !== 'deploy').join(', ')}`);
+        if (rule.before !== 'production') bad('"before" can only be production');
+        if (!LEVELS.includes(rule.level)) bad(`"level" is one of ${LEVELS.join(', ')}`);
+        for (const key of ['also', 'environments'])
+          if (key in rule && !names(rule[key])) bad(`"${key}" is a list of names`);
+        return rule;
+      }
+      if (!onlyKeys(rule, ['control', 'on'])) fail(`set '${name}': a rule is {control, on}, {pattern} or {pipeline, before, level}, not ${JSON.stringify(rule)}`);
       if (!controls.has(rule.control)) fail(`set '${name}' names a control the library does not have: ${rule.control}`);
       const {on} = rule;
       if (!onlyKeys(on, ['node-type', 'relationship']) || Object.keys(on).length !== 1)

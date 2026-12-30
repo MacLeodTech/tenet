@@ -56,6 +56,9 @@ cd /path/to/your/project
 tenet check architecture/design.tenet.yaml --compose compose.yaml
 ```
 
+`tenet pipeline` draws your CI/CD pipelines and says which required steps, such as tests and scans, run before
+production ([how](docs/15-yaml-and-preview.md#check-the-pipelines)).
+
 `tenet doctor` says whether your machine has what `tenet` needs.
 
 ### On Windows, from a clone
