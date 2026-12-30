@@ -119,9 +119,8 @@ test('no value of a design can change or go without being seen', async () => {
   const silent = [];
   for (const path of paths) {
     const where = path.join('.');
-    // What a connection is called matters only to what names it; a control's domain heading is wording.
-    if (/^arch\.relationships\.\d+\.unique-id$|^arch\.\$schema$/.test(where)
-      || /controls\.[^.]+\.description$/.test(where) || /metadata\..*tenet-/.test(where)) continue;
+    // "$schema" is tested above.
+    if (/^arch\.\$schema$/.test(where) || /metadata\..*tenet-/.test(where)) continue;
     for (const remove of [false, true]) {
       const copy = structuredClone({arch: side.arch, data: side.data});
       const last = path.at(-1);

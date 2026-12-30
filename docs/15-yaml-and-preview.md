@@ -281,10 +281,14 @@ Every difference goes in one of three groups:
 |---|---|
 | **Security controls removed or weakened** | A firewall removed or moved, and each connection that no longer passes one; a control removed or its settings changed; a waiver or accepted finding added, extended or widened; an environment no longer production or newly shared; a zone newly a DMZ or in another cloud; standards or a pattern changed or removed; `runtime.external` or `allowed-sources`; a deployment setting removed, or an address emptied or given fewer resources |
 | **Other changes that need the board** | Parts, connections, environments, zones and firewalls added or removed; a type, zone, environment or protocol changed; a deployment address added, or given more resources; **and anything not in the other two groups** |
-| **Noted only** | Names, descriptions, titles, icons, decision records; a control, set or `production` mark added; a waiver removed or shortened; a deployment address renamed |
+| **Noted only** | Names, descriptions, titles, icons, decision records; a control, set or `production` mark added; a waiver removed or shortened; a deployment address renamed; a connection or relationship id changed |
 
 What `tenet` reads is compared, after blocks and standards, not the text: a change inside a block is found, and
 reordering a file is not a change. A part whose id changes reads as one removed and one added.
+
+A renamed deployment address and a changed id pass, but either can point something elsewhere, so they are printed as
+warnings and listed under **Noted, but worth a look**. The job's output ends with what it compared and a count of each
+group.
 
 | Exit | Means |
 |---|---|
@@ -344,7 +348,8 @@ app's repository, see [page 16](16-standards-repository.md).
 
 This applies to standards from Git. The first run writes `tenet.lock` beside the design, with the commit behind the tag (one entry for each
 source and version used by a design in that folder). **Commit it.** A tag
-that later points elsewhere is an error; `--update-standards` accepts the new commit, and the change to
+that later points elsewhere is an error; `--update-standards` accepts the new commit (`--update-approval` for an
+approval's tag), and the change to
 `tenet.lock` shows in your pull request. Fetched standards are cached in `~/.cache/tenet/standards`
 (`TENET_CACHE` changes it), so later runs need no network. A cached copy that has been edited is fetched again. In CI, `--locked` fails instead of
 adding a missing pin; `templates/starter/ci/tenet.yml` is an example job.

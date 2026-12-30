@@ -48,23 +48,23 @@ export function compareDesigns(approved, asBuilt) {
  * How a design differs from the approved one: the file given, or else the approval the design names.
  * Neither design is checked.
  */
-export async function diff(approvedFile, asBuiltFile, {library = [], locked = false, updateStandards} = {}) {
+export async function diff(approvedFile, asBuiltFile, {library = [], locked = false, updateStandards, updateApproval} = {}) {
   let approval = {source: approvedFile};
   let approved;
   if (approvedFile) approved = await readSide(approvedFile, {library, locked});
   else {
     // A library of the project's own would change what the approved design's controls say.
     if (library.length) throw new Error('--library cannot be used with the approval a design names');
-    approval = await approvedDesign(asBuiltFile, {locked, updateStandards});
+    approval = await approvedDesign(asBuiltFile, {locked, updateApproval});
     if (!approval) throw new Error(`${basename(asBuiltFile)} names no approved design; add "approved:" to it, or give both files`);
     if (realpathSync(approval.path) === realpathSync(asBuiltFile))
       throw new Error(`${basename(asBuiltFile)} names itself as its approval, so it would be compared with itself`);
     // The approval's own pins decide what it means, and nothing is written into it.
     approved = await readSide(approval.path, {locked: true, within: approval.within});
   }
-  const asBuilt = await readSide(asBuiltFile, {library, locked});
+  const asBuilt = await readSide(asBuiltFile, {library, locked, updateStandards});
   const list = changes(approved, asBuilt);
-  const findings = list.map(c => ({severity: c.group === 'noted' ? 'info' : 'error', source: 'diff', element: c.element,
+  const findings = list.map(c => ({severity: c.warn ? 'warning' : c.group === 'noted' ? 'info' : 'error', source: 'diff', element: c.element,
     control: c.control, group: c.group, message: c.group === 'security' ? `[security] ${c.message}` : c.message, file: null, line: null}));
   // An approval that is not pinned can change with the project: the job's output says so, not only the list.
   if (approval.warning)

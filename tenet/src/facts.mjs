@@ -33,6 +33,7 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
   const controls = (kind, holder, element, given, mark = requirement => requirement) => {
     for (const [name, domain] of Object.entries(given ?? {})) {
       const {description, requirements = [], ...settings} = domain;
+      if (description !== undefined) collect(['wording', kind, holder, name], description, element);
       for (const requirement of requirements)
         collect(['control', kind, holder, requirement.config?.['control-id'] ?? requirement['requirement-url']], mark(requirement), element);
       if (Object.keys(settings).length) collect(['control', kind, holder, `${name} settings`], settings, element);
@@ -101,6 +102,7 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
       const ends = connects ? {...connects, source: {...connects.source, node: undefined}, destination: {...connects.destination, node: undefined}}
         : {...interacts, actor: undefined, nodes: undefined};
       collect([...key, 'records'], {...own, ends, ...others}, named);
+      if (!idsMatter) collect([...key, 'id'], id, id);
       // With several copies, which of them holds a control counts.
       controls('connection', JSON.stringify([from, to]), named, given,
         copies.get(JSON.stringify([from, to])) > 1 ? requirement => ({protocol: rest.protocol ?? null, requirement}) : undefined);
@@ -112,6 +114,7 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
     const where = holder ? holder.container : id;
     const {container, nodes, ...held} = holder ?? {};
     collect(['relationship', where], {...own, type: holder ? held : type}, where);
+    if (!idsMatter) collect(['relationship', where, 'id'], id, where);
     controls('relationship', where, where, given);
     for (const [field, value] of wording) collect(['relationship', where, field], value, where);
     for (const member of holder ? [holder.nodes].flat() : []) add(['contains', holder.container, member], true, member);

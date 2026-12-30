@@ -54,8 +54,12 @@ function kept(was, now) {
 
 const addresses = value => [value].flat().filter(a => typeof a === 'string' && a.trim()).length;
 
+/** A new id for something otherwise the same: nothing has to change for it, but it is pointed out. */
+const isId = ([kind, , b, c]) => (kind === 'connection' && c === 'id') || (kind === 'relationship' && b === 'id');
+
 function groupOf(path, was, now) {
   const [kind] = path;
+  if (isId(path) || kind === 'wording') return 'noted';
   if (kind === 'waiver' || kind === 'accepted') return exemption(kind, was, now);
   if (['standards', 'set', 'rule', 'pattern'].includes(kind)) return was === undefined ? 'noted' : 'security';
   const field = kind === 'connection' ? path[3] : ['node', 'design', 'environment', 'zone', 'flow', 'relationship'].includes(kind) ? path.at(-1) : undefined;
@@ -83,12 +87,16 @@ const happened = (was, now) => was === undefined ? 'added' : now === undefined ?
 const said = value => value === undefined ? 'none' : typeof value === 'string' ? value
   : Array.isArray(value) && value.every(v => typeof v !== 'object') ? value.join(', ') || 'none' : JSON.stringify(value);
 
+const holderOf = (kind, id) => kind === 'connection' ? JSON.parse(id).join(' -> ')
+  : kind === 'design' ? 'the design' : kind === 'flow' ? `flow '${id}'` : `'${id}'`;
+
 function messageOf(path, was, now) {
   const [kind, a, b] = path;
   const moved = `${said(was)} -> ${said(now)}`;
+  if (kind === 'wording') return `${holderOf(a, b)} description of control group ${path[3]}: ${moved}`;
+  if (isId(path)) return `${kind === 'connection' ? `${a} -> ${b} connection` : `the relationship of '${a}'`} id: ${moved}`;
   if (kind === 'control') {
-    const holder = a === 'connection' ? JSON.parse(b).join(' -> ') : a === 'design' ? 'the design' : a === 'flow' ? `flow '${b}'` : b;
-    return `${holder}: ${path[3]} ${happened(was, now)}`;
+    return `${a === 'node' ? b : holderOf(a, b)}: ${path[3]} ${happened(was, now)}`;
   }
   const until = list => list?.map(e => e?.expires).join(', ');
   if (kind === 'waiver' || kind === 'accepted') {
@@ -149,19 +157,25 @@ function wholes(before, after) {
       if (theirs.has(key)) continue;
       if (['node', 'environment', 'zone'].includes(kind) && path.length === 2) {
         if (kind === 'node') parts.add(a);
+        const has = (...rest) => mine.get(JSON.stringify(rest))?.value === true;
         const wall = kind === 'node' && mine.has(JSON.stringify(['firewall', a]));
-        list.push({group: wall && was ? 'security' : 'board', element,
-          message: `${wall ? 'firewall' : kind === 'node' ? 'part' : kind} '${a}' is ${word}`,
+        const production = kind === 'environment' && has(kind, a, 'production'), dmz = kind === 'zone' && has(kind, a, 'dmz');
+        const what = wall ? 'firewall' : kind === 'node' ? 'part' : production ? 'production environment' : dmz ? 'DMZ zone' : kind;
+        const outside = !was && kind === 'node' && has('runtime', a, 'external') ? ' (an outside system)' : '';
+        list.push({group: was && (wall || production || dmz) ? 'security' : 'board', element,
+          message: `${what} '${a}' is ${word}${outside}`,
           control: null, was: was ? short(said(value === true ? 'present' : value)) : 'none', now: was ? 'none' : short(said(value === true ? 'present' : value))});
       } else if (kind === 'connection' && path.length === 3) {
         pairs.add(JSON.stringify([a, b]));
-        list.push({group: 'board', element, message: `connection ${a} -> ${b} (${said(value) === 'none' ? 'no protocol' : said(value)}) is ${word}`,
+        const walls = !was && mine.get(JSON.stringify(['walls', a, b]))?.value;
+        const passing = walls ? `, passing ${walls.length ? said(walls) : 'no firewall'}` : '';
+        list.push({group: 'board', element, message: `connection ${a} -> ${b} (${said(value) === 'none' ? 'no protocol' : said(value)}) is ${word}${passing}`,
           control: null, was: was ? `${a} -> ${b}` : 'none', now: was ? 'none' : `${a} -> ${b}`});
       }
     }
   const covered = ([kind, a, b]) =>
     (['node', 'runtime', 'firewall'].includes(kind) && parts.has(a))
-    || (kind === 'control' && ((a === 'node' && parts.has(b)) || (a === 'relationship' && parts.has(b)) || (a === 'connection' && pairs.has(b))))
+    || ((kind === 'control' || kind === 'wording') && ((a === 'node' && parts.has(b)) || (a === 'relationship' && parts.has(b)) || (a === 'connection' && pairs.has(b))))
     || (kind === 'relationship' && parts.has(a))
     || (['connection', 'walls'].includes(kind) && pairs.has(JSON.stringify([a, b])))
     || (kind === 'contains' && (parts.has(a) || parts.has(b)))
@@ -177,28 +191,52 @@ export function changes(approved, asBuilt) {
     const [old, now] = [before.get(key), after.get(key)];
     const {path, element} = now ?? old;
     if (covered(path) || JSON.stringify(old?.value) === JSON.stringify(now?.value)) continue;
+    // A copy added or taken away has its own line; its id coming or going says nothing more.
+    if (isId(path) && old?.value.length !== now?.value.length) continue;
+    // A group of controls that came or went with its controls is said by them.
+    if (path[0] === 'wording' && !(old && now)) {
+      const held = map => JSON.stringify([...map.values()].filter(f => f.path[0] === 'control' && f.path[1] === path[1] && f.path[2] === path[2])
+        .map(f => f.path[3]).sort());
+      if (held(before) !== held(after)) continue;
+    }
+    // A description nobody wrote follows the name, which is said already.
+    if (path[0] === 'node' && path[2] === 'description' && old && now) {
+      const name = JSON.stringify(['node', path[1], 'name']);
+      if (before.get(name)?.value === old.value && after.get(name)?.value === now.value) continue;
+    }
     // A new protocol is said once, not again for the connection that carries it.
     if (path[0] === 'connection' && path[3] === 'records' && old && now) {
       const pair = JSON.stringify(path.slice(0, 3));
       const bare = fact => JSON.stringify(fact.value.map(({protocol, ...rest}) => JSON.stringify(rest)).sort());
       if (JSON.stringify(before.get(pair).value) !== JSON.stringify(after.get(pair).value) && bare(old) === bare(now)) continue;
     }
-    list.push({group: groupOf(path, old?.value, now?.value), element, message: messageOf(path, old?.value, now?.value),
-      control: controlOf(path), was: shown(path, old?.value, now?.value), now: shown(path, now?.value, old?.value)});
+    const group = groupOf(path, old?.value, now?.value);
+    // Nothing to approve, yet it can point somewhere else: an id, or an address renamed.
+    const warn = isId(path) || (group === 'noted' && path[0] === 'runtime' && ADDRESSES.includes(path[2]));
+    list.push({group, element, message: messageOf(path, old?.value, now?.value),
+      control: controlOf(path), ...warn ? {warn} : {}, was: shown(path, old?.value, now?.value), now: shown(path, now?.value, old?.value)});
   }
-  return list.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || String(a.element ?? '').localeCompare(String(b.element ?? '')));
+  return list.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || Number(!!b.warn) - Number(!!a.warn) || String(a.element ?? '').localeCompare(String(b.element ?? '')));
 }
 
-const HEADINGS = {security: 'Security controls removed or weakened', board: 'Other changes that need the board', noted: 'Noted only'};
+/** The sections of the list, in the order a reader should look. */
+const SECTIONS = [['Security controls removed or weakened', c => c.group === 'security'], ['Other changes that need the board', c => c.group === 'board'],
+  ['Noted, but worth a look', c => c.group === 'noted' && c.warn], ['Noted only', c => c.group === 'noted' && !c.warn]];
+
+export function summary(list) {
+  const [security, board, look, noted] = SECTIONS.map(([, has]) => list.filter(has).length);
+  return `For the board: ${security} security, ${board} other. Worth a look: ${look}. Noted: ${noted}.`;
+}
+
+export const against = ({source, version, commit}) => commit ? `${source}, tag ${version} (commit ${commit})` : source;
 const cell = value => String(value).replace(/\s+/g, ' ').replace(/</g, '&lt;').replace(/\|/g, '\\|');
 
-export function changesMarkdown(list, {title, source, version, commit, warning}) {
-  const against = commit ? `${source}, tag ${version} (commit ${commit})` : source;
-  const groups = GROUPS.flatMap(group => {
-    const rows = list.filter(c => c.group === group).map(c => `| ${[c.message, c.was, c.now].map(cell).join(' | ')} |`);
-    return [`## ${HEADINGS[group]}`, '', ...rows.length ? ['| Change | Was | Now |', '|---|---|---|', ...rows] : ['None.'], ''];
+export function changesMarkdown(list, {title, warning, ...about}) {
+  const groups = SECTIONS.flatMap(([heading, has]) => {
+    const rows = list.filter(has).map(c => `| ${[c.message, c.was, c.now].map(cell).join(' | ')} |`);
+    return [`## ${heading}`, '', ...rows.length ? ['| Change | Was | Now |', '|---|---|---|', ...rows] : ['None.'], ''];
   });
-  return [`# ${cell(title)}: changes from the approved design`, '', `Compared with ${cell(against)}.`,
+  return [`# ${cell(title)}: changes from the approved design`, '', `Compared with ${cell(against(about))}.`, '', summary(list),
     ...warning ? ['', `**${cell(warning)}.**`] : [], '', ...groups].join('\n');
 }
 

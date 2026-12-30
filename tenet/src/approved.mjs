@@ -17,12 +17,12 @@ function inside(folder, path) {
  * The approved design a design names: where it is, the commit behind its tag, and the folder it must stay in.
  * The pin goes in the tenet.lock beside the design that names it.
  */
-export async function approvedDesign(file, {locked = false, updateStandards} = {}) {
+export async function approvedDesign(file, {locked = false, updateApproval} = {}) {
   const wanted = readApproved(readFileSync(file, 'utf8'));
   if (!wanted) return null;
   const {design} = wanted;
   const found = await resolveStandards(wanted, {projectDir: dirname(resolve(file)), cacheDir: process.env.TENET_CACHE || undefined,
-    update: updateStandards, locked, what: 'approved design',
+    update: updateApproval, locked, what: 'approved design',
     holds: path => existsSync(join(path, design)) && !existsSync(join(path, 'HEAD'))});
   if (found.commit === null && wanted.version !== undefined)
     throw new Error(`an approved design in the folder ${wanted.source} is read as it is, so it takes no version`);
@@ -56,12 +56,12 @@ function contained(file, text, within) {
 }
 
 /** A design as tenet reads it, after its blocks, without checking it. `lib` shares one control library. */
-export async function readSide(file, {library = [], locked = false, lib, within} = {}) {
+export async function readSide(file, {library = [], locked = false, updateStandards, lib, within} = {}) {
   const text = readFileSync(file, 'utf8');
   if (within) contained(file, text, within);
-  const found = await libraryFor(file, text, {library, locked, contained: !!within});
+  const found = await libraryFor(file, text, {library, locked, updateStandards, contained: !!within});
   try {
-    const {blocks} = await blocksFor(file, text, {locked});
+    const {blocks} = await blocksFor(file, text, {updateStandards, locked});
     const {arch, meta} = convert(text, {...lib ?? found.lib, blocks});
     const data = parse(text);
     return {arch, blocks: meta.blocks, data, sets: rulesOf(found), pattern: typeof data.pattern === 'string' ? contents(resolve(dirname(file), data.pattern)) : undefined};

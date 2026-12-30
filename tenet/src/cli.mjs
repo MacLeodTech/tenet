@@ -4,7 +4,7 @@ import {parseArgs} from 'node:util';
 import {compare} from './compare.mjs';
 import {staleCrossings} from './crossings.mjs';
 import {staleChangeGrids, staleGrids, writeChangeGrids, writeReview} from './grid-draw.mjs';
-import {staleChanges, writeChanges} from './changes.mjs';
+import {against, staleChanges, summary, writeChanges} from './changes.mjs';
 import {diff} from './diff.mjs';
 import {discover} from './discover.mjs';
 import {doctor} from './doctor.mjs';
@@ -47,6 +47,7 @@ const USAGE = `Usage:
 Options:
   --library <dir>     add a control library (repeatable; not with "standards" in the design)
   --update-standards  accept a moved standards tag and rewrite tenet.lock (not with watch)
+  --update-approval   diff: accept a moved approval tag and rewrite tenet.lock
   --locked            for CI: fail instead of adding a pin to tenet.lock
   --strict            check, compare, pipeline: fail when a control's check is not verified
   --format <style>    text (default), json or markdown
@@ -64,7 +65,7 @@ const OPTIONS = {
   library: {type: 'string', multiple: true}, format: {type: 'string', default: 'text'},
   design: {type: 'string'}, repo: {type: 'string'}, compose: {type: 'string'}, tfshow: {type: 'string'}, kubernetes: {type: 'string'}, arm: {type: 'string'},
   cloudformation: {type: 'string', multiple: true},
-  'update-standards': {type: 'boolean'}, add: {type: 'string'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'}, environment: {type: 'string'},
+  'update-standards': {type: 'boolean'}, 'update-approval': {type: 'boolean'}, add: {type: 'string'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'}, environment: {type: 'string'},
   manifests: {type: 'string'},
   stdio: {type: 'boolean'},   // lsp: some editors name the transport
   views: {type: 'boolean'},   // render, watch
@@ -169,7 +170,7 @@ export async function main(argv) {
     }
   }
   if (command === 'pipeline') {
-    if (extra.length || !['text', 'json', 'markdown'].includes(values.format) || (values.locked && values['update-standards'])) {
+    if (extra.length || !['text', 'json', 'markdown'].includes(values.format) || (values.locked && values['update-standards']) || values['update-approval']) {
       console.error(USAGE);
       return 2;
     }
@@ -198,7 +199,8 @@ export async function main(argv) {
       || (values.views && !['render', 'watch'].includes(command))
       || (values['tf-dir'] && !(command === 'compare' && values.tfshow))
       || (values.environment !== undefined && command !== 'compare')
-      || (values.locked && values['update-standards']) || (values.strict && !['check', 'compare'].includes(command))) {
+      || (values.locked && values['update-standards']) || (values['update-approval'] && (values.locked || command !== 'diff'))
+      || (values.strict && !['check', 'compare'].includes(command))) {
     console.error(USAGE);
     return 2;
   }
@@ -235,7 +237,7 @@ export async function main(argv) {
   const diffing = command === 'diff';
   const output = comparing ? 'compareSvg' : diffing ? 'diffSvg' : 'svg';
   const drawn = diffing ? extra[0] ?? file : file;   // the file the diagram is named after
-  const options = {...values, updateStandards: values['update-standards']};
+  const options = {...values, updateStandards: values['update-standards'], updateApproval: values['update-approval']};
   try {
     const result = comparing ? await compare(file, options)
       : diffing ? await diff(extra.length ? file : null, drawn, options)
@@ -243,9 +245,18 @@ export async function main(argv) {
     if (!comparing && !diffing) writeArch(file, result.arch);
     writeSvg(drawn, result.svg, output);
     if (result.findings.length || result.ran) console.log(format(result.findings, values.format));
+    // Last on the screen, so that a long run of lines still ends with what matters.
+    if (diffing && values.format === 'text') console.log(`Compared with ${against(result.approval)}. ${summary(result.changes)}`);
     if (diffing) {
       try {
         writeChanges(drawn, result.changes, result.approval);
+      } catch (error) {
+        console.error(explain(error));
+        // The grid of an earlier run must not be read as this one's either.
+        staleChangeGrids(drawn, [explain(error)]);
+        return 2;
+      }
+      try {
         writeChangeGrids(drawn, result);
       } catch (error) {
         console.error(explain(error));
