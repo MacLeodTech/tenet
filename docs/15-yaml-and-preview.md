@@ -702,8 +702,9 @@ them with `cdk synth`, then give each one with `--cloudformation` (repeat it for
   Manager secrets. Other kinds of resource are left out.
 - **Connections** are guesses: one resource naming another with `Ref`, `Fn::GetAtt`, `Fn::Sub` or `DependsOn`. An ECS
   service has the references of its task definition. API methods and integrations, event source mappings and SNS
-  subscriptions join the two resources they name. IAM policies and load balancer target groups are not followed, and
-  neither are values imported from another stack.
+  subscriptions join the two resources they name, as do EventBridge rules (from their bus) and pipes. A load balancer
+  reaches what is behind the target groups its listeners and rules send to. IAM policies and values imported from
+  another stack are not followed.
 - A resource under a `Condition` may not be deployed, so it is left as a comment.
 - Only logical ids, types and references are kept, never a property's value. Parameters, `NoEcho` ones among them, are
   not looked at.
