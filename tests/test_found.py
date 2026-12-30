@@ -1,0 +1,113 @@
+"""Tests for tools/found.py. Run from the repository root: python3 -m unittest tests.test_found"""
+import sys, unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import drift, found   # noqa: E402
+
+SUBNET = "azurerm_subnet.app"
+APP, DB = "azurerm_linux_web_app.api", "azurerm_postgresql_flexible_server.db"
+
+
+def res(address, sensitive=None, **values):
+    kind = address.split(".")[0]
+    return {"address": address, "type": kind, "mode": "managed", "values": values, "sensitive_values": sensitive or {}}
+
+
+def refs(address, **expressions):
+    return {"address": address.split("[")[0], "mode": "managed", "type": address.split(".")[0],
+            "name": address.split(".")[1].split("[")[0], "expressions": expressions}
+
+
+def ref(address):
+    return {"references": [f"{address}.id", address]}
+
+
+def part(nid, terraform=None, type_="service", **runtime):
+    node = {"unique-id": nid, "node-type": type_, "name": nid}
+    if terraform: runtime["terraform-address"] = terraform
+    if runtime: node["metadata"] = [{"runtime": runtime}]
+    return node
+
+
+def run(nodes, *resources, config=()):
+    plan = {"planned_values": {"root_module": {"resources": list(resources)}},
+            "configuration": {"root_module": {"resources": list(config)}}}
+    inventory = {r["address"]: {"type": r["type"], "mode": r["mode"], "values": r["values"],
+                                "sensitive": r["sensitive_values"]} for r in resources}
+    return found.found({"nodes": nodes, "relationships": []}, plan, inventory)
+
+
+subnet = res(SUBNET, address_prefixes=["10.30.2.0/24"])
+
+
+def endpoint(**connection):
+    return res("azurerm_private_endpoint.db", private_service_connection=[connection])
+
+
+ENDPOINT = refs("azurerm_private_endpoint.db", subnet_id=ref(SUBNET),
+                private_service_connection=[{"private_connection_resource_id": ref(DB)}])
+
+
+class Address(unittest.TestCase):
+    def test_private_endpoint_ip(self):
+        got = run([part("db", DB)], res(DB, fqdn="db.example.invalid"), endpoint(private_ip_address="10.30.3.4"),
+                  subnet, config=[ENDPOINT])
+        self.assertEqual(got["parts"], {"db": {"address": ["10.30.3.4"], "address-source": "azurerm_private_endpoint.db"}})
+        self.assertEqual(got["unfilled"], [])
+
+    def test_private_endpoint_subnet_when_ip_unknown(self):
+        got = run([part("db", DB)], res(DB), endpoint(), subnet, config=[ENDPOINT])
+        self.assertEqual(got["parts"]["db"], {"address": ["10.30.2.0/24"], "address-source": f"subnet {SUBNET}"})
+
+    def test_delegated_subnet(self):
+        got = run([part("db", DB)], res(DB), subnet, config=[refs(DB, delegated_subnet_id=ref(SUBNET))])
+        self.assertEqual(got["parts"]["db"]["address"], ["10.30.2.0/24"])
+
+    def test_host_name_last(self):
+        got = run([part("api", APP)], res(APP, default_hostname="api.example.invalid"))
+        self.assertEqual(got["parts"]["api"], {"address": ["api.example.invalid"], "address-source": APP})
+
+    def test_several_instances_give_every_address(self):
+        vm = "azurerm_network_interface.vm"
+        got = run([part("api", vm)], res(f"{vm}[0]", ip_configuration=[{"private_ip_address": "10.0.0.4"}]),
+                  res(f"{vm}[1]", ip_configuration=[{"private_ip_address": "10.0.0.5"}]))
+        self.assertEqual(got["parts"]["api"]["address"], ["10.0.0.4", "10.0.0.5"])
+
+    def test_one_instance_unknown_fills_nothing(self):
+        vm = "azurerm_network_interface.vm"
+        got = run([part("api", vm)], res(f"{vm}[0]", ip_configuration=[{"private_ip_address": "10.0.0.4"}]),
+                  res(f"{vm}[1]", ip_configuration=[{}]))
+        self.assertEqual(got["parts"], {})
+
+    def test_unknown_value_is_unfilled_with_why(self):
+        got = run([part("api", APP)], res(APP))
+        self.assertEqual(got["parts"], {})
+        self.assertEqual(got["unfilled"], [{"part": "api", "value": "address", "why": "the plan states no address for it"}])
+
+    def test_sensitive_value_is_not_read(self):
+        got = run([part("api", APP)], res(APP, {"default_hostname": True}, default_hostname="secret.example.invalid"))
+        self.assertEqual(got["parts"], {})
+        self.assertNotIn("secret", str(got))
+
+    def test_part_without_terraform_address_is_unfilled(self):
+        got = run([part("api"), part("shop", external=True), part("customer", type_="actor")])
+        self.assertEqual(got["unfilled"], [{"part": "api", "value": "address", "why": "it has no runtime.terraform-address"}])
+
+    def test_address_not_in_the_plan_is_unfilled(self):
+        got = run([part("api", APP)], subnet)
+        self.assertIn("not in the plan", got["unfilled"][0]["why"])
+
+    def test_existing_subnet_by_id_is_unfilled(self):
+        got = run([part("db", DB)], res(DB, delegated_subnet_id="/subscriptions/x/subnets/y"))
+        self.assertEqual(got["parts"], {})
+
+    def test_endpoint_that_may_be_the_parts_keeps_the_host_name_out(self):
+        got = run([part("db", DB)], res(DB, fqdn="db.example.invalid"), endpoint(), subnet,
+                  config=[refs("azurerm_private_endpoint.db", private_service_connection=[
+                      {"private_connection_resource_id": {"references": ["var.target"]}}])])
+        self.assertEqual(got["parts"], {})
+
+
+if __name__ == "__main__":
+    unittest.main()
