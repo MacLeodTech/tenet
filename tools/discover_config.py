@@ -52,12 +52,26 @@ def environment(node):
             yield name, value, item.start_mark.line + 1
 
 
-def workload_settings(doc):
-    """[(id, key, value, line)] of the environment values written in a Kubernetes workload."""
+def workload_settings(doc, maps={}):
+    """[(id, key, value, line)] of the environment values written in a Kubernetes workload, or named from a ConfigMap.
+
+    `maps` is {(namespace, name): {key: node}} of the ConfigMaps there are."""
     whose = ("kubernetes", namespace_of(doc), text(at(doc, "metadata", "name")), text(at(doc, "kind")))
-    variables = [v for container in containers(at(doc, "spec")) for v in items(at(container, "env"))]
-    return [(whose, text(at(v, "name")) or "", value.value, value.start_mark.line + 1)
-            for v in variables if text(value := at(v, "value")) is not None]
+    def held(reference):
+        return maps.get((whose[1], text(at(reference, "name"))), {})
+
+    found = []
+    for container in containers(at(doc, "spec")):
+        for source in items(at(container, "envFrom")):
+            prefix = text(at(source, "prefix")) or ""
+            found += [(prefix + key, value) for key, value in held(at(source, "configMapRef")).items()]
+        for variable in items(at(container, "env")):
+            value = at(variable, "value")
+            if value is None:
+                named = at(variable, "valueFrom", "configMapKeyRef")
+                value = held(named).get(text(at(named, "key")))
+            found.append((text(at(variable, "name")) or "", value))
+    return [(whose, key, value.value, value.start_mark.line + 1) for key, value in found if text(value) is not None]
 
 
 def settings(repo, file, found):

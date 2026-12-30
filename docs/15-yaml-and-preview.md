@@ -687,7 +687,10 @@ For several releases, append each to the one file, putting a line holding `---` 
 - The file takes the place of the repository's Kubernetes manifests, which are listed as not read. Add any that are
   applied by themselves to the file.
 - Workloads are parts, Services and NetworkPolicies are read, and an address in a workload's `env` value is a
-  connection. ConfigMaps and Secrets are not read.
+  connection, also when the value is named from a ConfigMap in the file (`configMapKeyRef`, `envFrom`). Secrets are
+  not read, and nothing else of a ConfigMap is kept.
+- What a known operator creates is a part too: Prometheus, Alertmanager, CloudNativePG clusters and Strimzi Kafka.
+- A job Helm runs only when it installs, upgrades or tests a release is left as a comment.
 - A part from a chart names its template, from the `# Source:` line.
 - Rendered output can hold passwords. Keep it out of Git, and delete it when you are done.
 

@@ -92,6 +92,66 @@ class Manifests(unittest.TestCase):
         self.assertEqual(links, {("api", "db"): ("TCP", "fact"), ("web", "api"): ("HTTP", "fact"),
                                  ("api", "pay-example-com"): ("HTTPS", "guess")})
 
+    def test_settings_named_from_a_config_map_give_connections_and_keep_nothing_else(self):
+        one = found("""apiVersion: v1
+kind: ConfigMap
+metadata: {name: conf}
+data: {redis.server: "cache:6379", PASSWORD: hunter2, DB_URL: "postgres://u:hunter2@db/x"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api}
+spec: {template: {spec: {containers: [{image: x, env: [
+  {name: REDIS_SERVER, valueFrom: {configMapKeyRef: {name: conf, key: redis.server}}},
+  {name: GONE_URL, valueFrom: {configMapKeyRef: {name: conf, key: missing}}}]}]}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: worker}
+spec: {template: {spec: {containers: [{image: x, envFrom: [{configMapRef: {name: conf}}]}]}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cache}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: db}
+""")
+        self.assertEqual(sorted((l.source, l.target) for l in one.links), [("api", "cache"), ("worker", "cache"), ("worker", "db")])
+        self.assertNotIn("hunter2", repr(one) + repr(written(one)))
+
+    def test_a_job_helm_runs_only_on_install_is_a_guess(self):
+        one = found("""apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: setup, annotations: {"helm.sh/hook": pre-install}}
+""")
+        self.assertEqual({p.key: p.certainty for p in one.parts}, {"api": "fact", "setup": "guess"})
+
+    def test_what_a_known_operator_creates_is_a_part(self):
+        one = found("""apiVersion: apps/v1
+kind: Deployment
+metadata: {name: operator}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Prometheus
+metadata: {name: metrics}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: orders}
+---
+apiVersion: example.com/v1
+kind: Cluster
+metadata: {name: other}
+""")
+        self.assertEqual({p.key: (p.type, p.runtime) for p in one.parts if p.key != "operator"},
+                         {"metrics": ("service", {}), "orders": ("database", {})})
+
     def test_no_secret_or_value_is_kept(self):
         one = found()
         text = repr(one) + repr(written(one))
