@@ -1,6 +1,7 @@
 import './scratch.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {symlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {jobsOf, repo, why} from './pipelines-repo.mjs';
@@ -164,4 +165,11 @@ test('a workflow folder that links outside the repository is not listed', () => 
   assert.deepEqual(found.pipelines, []);
   assert.match(found.unread[0].why, /outside the repository/);
   assert.doesNotMatch(JSON.stringify(found), /secret/);
+});
+
+test('a named pipe or a folder posing as a workflow is listed, without waiting on it', {skip: process.platform === 'win32'}, () => {
+  const dir = repo({[`${WF}/d.yml/keep`]: ''});
+  execFileSync('mkfifo', [join(dir, WF, 'p.yml')]);
+  const found = readPipelines(dir);
+  assert.deepEqual(found.unread.map(u => [u.file, u.why]), [[`${WF}/d.yml`, 'not a file'], [`${WF}/p.yml`, 'not a file']]);
 });

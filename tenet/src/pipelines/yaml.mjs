@@ -1,6 +1,6 @@
 // Reads pipeline files as data. Nothing outside the repository is read, and nothing here throws for what a
 // repository holds: a file that cannot be read says why.
-import {readdirSync, readFileSync, realpathSync, statSync} from 'node:fs';
+import {closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, realpathSync} from 'node:fs';
 import {isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {isAlias, isMap, isSeq, LineCounter, parseDocument, Scalar, visit} from 'yaml';
 
@@ -49,27 +49,34 @@ export function listYaml(repo, folder) {
 const cache = new Map();
 
 function parse(real) {
-  const stat = statSync(real);
-  if (!stat.isFile()) return {why: 'not a file'};
-  if (stat.size > LIMIT) return {why: 'over 1 MB'};
-  const key = `${real}\0${stat.mtimeMs}\0${stat.size}`;
-  if (!cache.has(key)) {
-    let read;
-    try {
-      const lines = new LineCounter();
-      // Azure repeats a `${{ if }}` key, and every system takes the last of two equal keys. Checking for them
-      // also takes minutes on a file with very many keys.
-      const doc = parseDocument(readFileSync(real, 'utf8'), {lineCounter: lines, merge: true, logLevel: 'silent', uniqueKeys: false});
-      if (doc.errors.length) throw doc.errors[0];
-      // GitLab's `!reference` points elsewhere in the pipeline: it must not read as the list of names it is written as.
-      visit(doc, {Seq: (_, node) => node.tag === '!reference' ? new Scalar('!reference') : undefined});
-      read = {data: doc.toJS({maxAliasCount: 100}), doc, lines, aliases: new Map(), keys: new Map()};
-    } catch {
-      read = {why: 'not valid YAML'};
-    }
-    cache.set(key, read);
+  // One handle for the checks and the read, so what was checked is what is read. Not blocking: a named pipe
+  // opened the ordinary way waits for a writer.
+  const file = openSync(real, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const stat = fstatSync(file);
+    if (!stat.isFile()) return {why: 'not a file'};
+    if (stat.size > LIMIT) return {why: 'over 1 MB'};
+    const key = `${real}\0${stat.mtimeMs}\0${stat.size}`;
+    if (!cache.has(key)) cache.set(key, read(readFileSync(file, 'utf8')));
+    return cache.get(key);
+  } finally {
+    closeSync(file);
   }
-  return cache.get(key);
+}
+
+function read(source) {
+  try {
+    const lines = new LineCounter();
+    // Azure repeats a `${{ if }}` key, and every system takes the last of two equal keys. Checking for them
+    // also takes minutes on a file with very many keys.
+    const doc = parseDocument(source, {lineCounter: lines, merge: true, logLevel: 'silent', uniqueKeys: false});
+    if (doc.errors.length) throw doc.errors[0];
+    // GitLab's `!reference` points elsewhere in the pipeline: it must not read as the list of names it is written as.
+    visit(doc, {Seq: (_, node) => node.tag === '!reference' ? new Scalar('!reference') : undefined});
+    return {data: doc.toJS({maxAliasCount: 100}), doc, lines, aliases: new Map(), keys: new Map()};
+  } catch {
+    return {why: 'not valid YAML'};
+  }
 }
 
 /** The line of the key or item at a path, or of the last part of it that exists. */
@@ -105,7 +112,12 @@ export function open(repo, path, seen = []) {
   if (seen.length >= DEPTH) return {why: `more than ${DEPTH} files deep`};
   const found = inside(repo, join(path));
   if (found.why) return found;
-  const read = parse(found.real);
+  let read;
+  try {
+    read = parse(found.real);
+  } catch {
+    return {why: 'could not be read'};
+  }
   return read.why ? read : {data: read.data, lineOf: (...at) => lineAt(read, at)};
 }
 
