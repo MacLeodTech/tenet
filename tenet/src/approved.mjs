@@ -62,9 +62,9 @@ export async function readSide(file, {library = [], locked = false, lib, within}
   const found = await libraryFor(file, text, {library, locked});
   try {
     const {blocks} = await blocksFor(file, text, {locked});
-    const {arch} = convert(text, {...lib ?? found.lib, blocks});
+    const {arch, meta} = convert(text, {...lib ?? found.lib, blocks});
     const data = parse(text);
-    return {arch, data, sets: rulesOf(found), pattern: typeof data.pattern === 'string' ? contents(resolve(dirname(file), data.pattern)) : undefined};
+    return {arch, blocks: meta.blocks, data, sets: rulesOf(found), pattern: typeof data.pattern === 'string' ? contents(resolve(dirname(file), data.pattern)) : undefined};
   } catch (error) {
     if (error instanceof DesignError) error.file = file;
     throw error;

@@ -16,9 +16,15 @@ const STYLE = {
   failed: {colour: '#C0392B', width: 2.4, dash: '', sign: '✖ '},
   'to validate': {colour: '#8A6D00', width: 1.8, dash: '4 3', sign: '? '},
   waived: {colour: '#6B7280', width: 1.6, dash: '9 3', sign: 'waived: '},
+  added: {colour: '#1E7D32', width: 2.4, dash: '', sign: '+ '},
+  removed: {colour: '#C0392B', width: 2.4, dash: '7 4', sign: '− '},
+  changed: {colour: '#1F5FBF', width: 2.4, dash: '', sign: '~ '},
   plain: {colour: '#6B7280', width: 1.4, dash: '', sign: ''},
 };
 const RANK = {failed: 3, 'to validate': 2, waived: 1};
+/** What differs from the approved design. "moved" is for parts and firewalls. */
+const MARKS = {added: {colour: '#1E7D32', sign: '+'}, removed: {colour: '#C0392B', sign: '−'},
+  moved: {colour: '#1F5FBF', sign: '→'}, changed: {colour: '#1F5FBF', sign: '~'}};
 const styleOf = result => STYLE[result] ?? STYLE.plain;
 const worse = (a, b) => (RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a;
 
@@ -109,7 +115,8 @@ function drawLines(lines, connections, bars, names) {
     const words = `${style.sign}${protocol}`.trim();
     const d = pathOf(line.points, uprights.filter((_, k) => k !== i).flat());
     const title = `${names.get(from) ?? from} → ${names.get(to) ?? to}${protocol && ` (${protocol})`}`;
-    return `<g class="tenet-line" data-for="${escapeXml(line.id)}" data-result="${escapeXml(result)}"><title>${escapeXml(title)}</title>` +
+    const mark = result in MARKS ? ` data-mark="${result}"` : '';
+    return `<g class="tenet-line" data-for="${escapeXml(line.id)}"${mark} data-result="${escapeXml(result)}"><title>${escapeXml(title)}</title>` +
       `<path d="${d}" fill="none" stroke="transparent" stroke-width="9"/>` +
       `<path class="tenet-run" d="${d}" fill="none" stroke="${style.colour}" ` +
       `stroke-width="${style.width}"${style.dash && ` stroke-dasharray="${style.dash}"`} marker-end="url(#grid-${name})"/>` +
@@ -121,13 +128,23 @@ const reach = b => b.reach && b.reach.width > b.width
   ? `<line class="tenet-reach" data-for="${escapeXml(b.id)}" x1="${b.reach.x}" x2="${b.reach.x + b.reach.width}" ` +
     `y1="${b.y + b.height / 2}" y2="${b.y + b.height / 2}" stroke="#B4453B" stroke-dasharray="3 4"/>` : '';
 
-const bar = (b, name) => `<g class="tenet-bar" data-for="${escapeXml(b.id)}">` +
-  `<rect x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}" rx="3" fill="#FDE8E8" stroke="#B4453B"/>` +
+const bar = (b, label, mark) => {
+  const name = mark ? `${MARKS[mark].sign} ${label} ${mark}` : label;
+  const edge = mark ? `stroke="${MARKS[mark].colour}" stroke-width="2.4"${mark === 'removed' ? ' stroke-dasharray="7 4"' : ''}` : 'stroke="#B4453B"';
+  return `<g class="tenet-bar" data-for="${escapeXml(b.id)}"${mark ? ` data-mark="${mark}"` : ''}>` +
+  `<rect x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}" rx="3" fill="#FDE8E8" ${edge}/>` +
   (b.vertical ? svgText(0, 0, name, `transform="translate(${b.x + 11} ${b.y + 8}) rotate(90)" fill="#8A2F27" font-weight="bold"`, 10)
     : svgText(b.x + b.width - 8, b.y + 11, name, 'text-anchor="end" fill="#8A2F27" font-weight="bold"', 10)) + '</g>';
+};
+
+/** A part that differs from the approved design: an outline and the word for it. */
+const flag = (at, {mark, word}) => `<g class="tenet-mark" data-for="${escapeXml(at.id)}" data-mark="${mark}">` +
+  `<rect x="${at.x - 3}" y="${at.y - 3}" width="${at.width + 6}" height="${at.height + 6}" rx="9" fill="none" stroke="${MARKS[mark].colour}" ` +
+  `stroke-width="3"${mark === 'removed' ? ' stroke-dasharray="7 4"' : ''}/>` +
+  svgText(at.x, at.y - 6, `${MARKS[mark].sign} ${word}`, `font-weight="bold" fill="${MARKS[mark].colour}" stroke="#fff" stroke-width="3" paint-order="stroke"`, 10.5) + '</g>';
 
 /** One grid: the parts and connections given, placed by the model. */
-function picture({model, parts, connections, names, title, subtitle, findings, ran, holds = new Map()}) {
+function picture({model, parts, connections, names, title, subtitle, findings, ran, holds = new Map(), marks, walls = new Map(), legend}) {
   const size = node => sizeOf(node, controlIds(node));
   const placed = layoutGrid(model, parts, connections, size);
   const byId = new Map(parts.map(n => [n['unique-id'], n]));
@@ -143,10 +160,11 @@ function picture({model, parts, connections, names, title, subtitle, findings, r
       (r.cloud ? svgText(0, r.y + r.height / 2 + 14, r.cloud, `fill="${GREY}"`, 10.5) : '')),
   ];
   const boxes = placed.boxes.map(at => box(byId.get(at.id), controlIds(byId.get(at.id)), {...at, failed: failing.has(at.id)}) +
+    (marks?.has(at.id) ? flag(at, marks.get(at.id)) : '') +
     (failing.has(at.id) ? `<rect class="tenet-fail" data-for="${escapeXml(at.id)}" x="${at.x - 3}" y="${at.y - 3}" width="${at.width + 6}" height="${at.height + 6}" rx="9" fill="none" stroke="#C0392B" stroke-width="3"/>` : ''));
-  const bars = placed.bars.map(b => bar(b, names.get(b.id) ?? b.id));
+  const bars = placed.bars.map(b => bar(b, names.get(b.id) ?? b.id, walls.get(b.id)));
 
-  const rows = [['Red ✖ breaks a rule. Amber dashed ? is for a person to validate. A firewall\'s own rules are not read.', GREY],
+  const rows = legend ? [...legend] : [['Red ✖ breaks a rule. Amber dashed ? is for a person to validate. A firewall\'s own rules are not read.', GREY],
     ['A dot is where a connection passes a firewall. A line without one only crosses that firewall on the page.', GREY],
     ['A firewall of one environment is solid there and dashed beyond, where connections from outside pass it.', GREY]];
   for (const f of findings)
@@ -237,7 +255,8 @@ function summary(all) {
     if (from === to) continue;
     const key = `${from} ${to}`;
     const held = links.get(key);
-    links.set(key, held ? {...held, result: worse(held.result, c.result), protocol: held.protocol === c.protocol ? c.protocol : '',
+    const mixed = (a, b) => a === b ? a : a in MARKS || b in MARKS ? 'changed' : worse(a, b);
+    links.set(key, held ? {...held, result: mixed(held.result, c.result), protocol: held.protocol === c.protocol ? c.protocol : '',
       firewalls: held.firewalls.filter(f => c.firewalls.includes(f))}
       : {...c, from, to});
   }
@@ -246,20 +265,44 @@ function summary(all) {
 }
 
 const stemOf = file => basename(outputsFor(file).svg, '.svg');
+const GRID = {output: 'zonesSvg', infix: '.zones', tag: 'tenet-grid'};
+const CHANGES = {output: 'changesSvg', infix: '.changes.zones', tag: 'tenet-changes-grid'};
 /** Written into each grid: whose it is, so a copy or another design's grid is never taken for it. */
-const markerFor = (file, key) => `<!--tenet-grid ${[stemOf(file), key].map(t => encodeURIComponent(t).replaceAll('-', '%2D')).join(' ')}-->`;
-const fileOf = (file, key) => outputsFor(file).zonesSvg.replace(/\.svg$/, key ? `-${key}.svg` : '.svg');
+const markerFor = (file, key, kind) => `<!--${kind.tag} ${[stemOf(file), key].map(t => encodeURIComponent(t).replaceAll('-', '%2D')).join(' ')}-->`;
+const fileOf = (file, key, kind) => outputsFor(file)[kind.output].replace(/\.svg$/, key ? `-${key}.svg` : '.svg');
 
 /** The grid files of a design that tenet wrote itself. */
-function owned(file) {
-  const folder = dirname(file), prefix = `${stemOf(file)}.zones`;
+function owned(file, kind) {
+  const folder = dirname(file), prefix = `${stemOf(file)}${kind.infix}`;
   return readdirSync(folder, {withFileTypes: true})
     .filter(entry => entry.isFile() && entry.name.startsWith(prefix) && /^(-.+)?\.svg$/.test(entry.name.slice(prefix.length)))
     .map(entry => ({path: join(folder, entry.name), key: entry.name.slice(prefix.length + 1, -'.svg'.length)}))
-    .filter(({path, key}) => readFileSync(path, 'utf8').includes(markerFor(file, key)));
+    .filter(({path, key}) => readFileSync(path, 'utf8').includes(markerFor(file, key, kind)));
 }
 
 const marked = (svg, marker) => svg.replace(/<\/svg>\s*$/, () => `${marker}\n</svg>\n`);
+
+/** Write the pictures wanted of one kind, and remove those of ours no longer wanted. */
+function writeSet(file, kind, wanted) {
+  const mine = owned(file, kind);
+  const removed = mine.filter(({key}) => !wanted.some(([k]) => k === key)).map(({path}) => path);
+  removed.forEach(path => rmSync(path));
+  const written = wanted.map(([key, view]) => {
+    const path = fileOf(file, key, kind);
+    if (!isLink(path) && existsSync(path) && !mine.some(m => m.path === path))
+      throw new Error(`${basename(path)} was not written by tenet, so it was left alone; rename it`);
+    writeOwn(path, marked(picture(view), markerFor(file, key, kind)));
+    return path;
+  });
+  return {written, removed};
+}
+
+function stale(file, kind, lines) {
+  for (const {path, key} of owned(file, kind)) {
+    const marker = markerFor(file, key, kind);
+    writeOwn(path, marked(withBanner(readFileSync(path, 'utf8').replace(`${marker}\n`, ''), lines), marker));
+  }
+}
 
 /** The end of each block's file name: a block in a folder must not take the name of another. */
 function keys(blocks) {
@@ -293,23 +336,91 @@ export function writeGrids(file, {arch, findings, blocks, ran = true}) {
     wanted = all.used.length < 2 ? [['', {...all, subtitle: 'Environments and zones'}]]
       : [['', summary(all)], ...keys(all.used).map(([key, block]) => [key, ofBlock(all, block)])];
   }
-  const mine = owned(file);
-  const removed = mine.filter(({key}) => !wanted.some(([k]) => k === key)).map(({path}) => path);
-  removed.forEach(path => rmSync(path));
-  const written = wanted.map(([key, view]) => {
-    const path = fileOf(file, key);
-    if (!isLink(path) && existsSync(path) && !mine.some(m => m.path === path))
-      throw new Error(`${basename(path)} was not written by tenet, so it was left alone; rename it`);
-    writeOwn(path, marked(picture(view), markerFor(file, key)));
-    return path;
-  });
-  return {written, removed};
+  return writeSet(file, GRID, wanted);
 }
 
 /** Say on the existing grids that they are out of date. */
-export function staleGrids(file, lines) {
-  for (const {path, key} of owned(file)) {
-    const marker = markerFor(file, key);
-    writeOwn(path, marked(withBanner(readFileSync(path, 'utf8').replace(`${marker}\n`, ''), lines), marker));
+export const staleGrids = (file, lines) => stale(file, GRID, lines);
+export const staleChangeGrids = (file, lines) => stale(file, CHANGES, lines);
+
+const LEGEND = [['+ added (green). − removed (red, dashed, drawn where it was). → moved. ~ changed (blue).', '#555555'],
+  ['A dot is where a connection passes a firewall. Every change is listed in the change list.', '#555555']];
+
+/** The two designs in one grid, with what differs marked. */
+function compared(approved, asBuilt, list) {
+  const [was, now] = [approved, asBuilt].map(side => whole(side.arch, [], {blocks: side.blocks}));
+  const union = (mine, theirs) => [...mine, ...theirs.filter(x => !mine.some(y => y.id === x.id))];
+  const model = {environments: union(now.model.environments, was.model.environments), zones: union(now.model.zones, was.model.zones),
+    firewalls: union(now.model.firewalls, was.model.firewalls), places: {...was.model.places, ...now.model.places}};
+  const byId = side => new Map(side.parts.map(n => [n['unique-id'], n]));
+  const [before, after] = [byId(was), byId(now)];
+  const parts = [...now.parts, ...was.parts.filter(n => !after.has(n['unique-id']))];
+
+  const changed = new Set(list.filter(c => c.group !== 'noted').map(c => c.element));
+  const named = (side, list_, id) => list_.find(x => x.id === id)?.name ?? id;
+  const place = (side, id) => {
+    const {environment, zone} = side.model.places[id];
+    return [environment && named(side, side.model.environments, environment), named(side, side.model.zones, zone)].filter(Boolean).join(' ');
+  };
+  const marks = new Map();
+  for (const {'unique-id': id} of parts) {
+    const moved = before.has(id) && after.has(id) && ['zone', 'environment'].some(k => was.model.places[id][k] !== now.model.places[id][k]);
+    const mark = !before.has(id) ? 'added' : !after.has(id) ? 'removed' : moved ? 'moved' : changed.has(id) ? 'changed' : null;
+    if (mark) marks.set(id, {mark, word: moved ? `moved from ${place(was, id)}` : mark});
   }
+  const walls = new Map();
+  for (const {id} of model.firewalls) {
+    const [old, new_] = [was, now].map(side => side.model.firewalls.find(f => f.id === id));
+    if (!old) walls.set(id, 'added');
+    else if (!new_) walls.set(id, 'removed');
+    else if (JSON.stringify([[...old.guards].sort(), old.environment]) !== JSON.stringify([[...new_.guards].sort(), new_.environment])) walls.set(id, 'moved');
+  }
+
+  const key = c => JSON.stringify([c.from, c.to]);
+  const sides = [was, now].map(side => new Map(side.connections.map(c => [key(c), c])));
+  const differs = (a, b) => a.protocol !== b.protocol || a.firewalls.join() !== b.firewalls.join();
+  const connections = [
+    ...now.connections.map(c => {
+      const old = sides[0].get(key(c));
+      return {...c, result: !old ? 'added' : differs(old, c) || changed.has(c.id) ? 'changed' : 'met'};
+    }),
+    ...was.connections.filter(c => !sides[1].has(key(c))).map(c => ({...c, result: 'removed'})),
+  ];
+  const names = new Map([...was.names, ...now.names]);
+  return {model, parts, connections, names, marks, walls, legend: LEGEND, findings: [], ran: true,
+    blocks: new Map([...was.blocks, ...now.blocks]), used: [...new Set([...was.used, ...now.used])],
+    title: now.title, subtitle: changed.size ? 'Changes from the approved design' : 'No change needs the board'};
+}
+
+/** A box of the summary takes its parts' mark when they share one, and "changed" when they do not. */
+function summaryMarks(all, view) {
+  const held = new Map();
+  for (const n of all.parts) {
+    const as = view.holds.get(n['unique-id']) ?? n['unique-id'];
+    held.set(as, [...held.get(as) ?? [], all.marks.get(n['unique-id'])]);
+  }
+  return new Map([...held].filter(([, list]) => list.some(Boolean)).map(([id, list]) => {
+    const same = list.every(m => m && m.mark === list[0].mark);
+    return [id, same ? list[0] : {mark: 'changed', word: 'changed'}];
+  }));
+}
+
+/** Draw what changed from the approved design. Both sides need zones; otherwise there is no grid. */
+export function writeChangeGrids(file, {approved, asBuilt, changes}) {
+  let wanted = [];
+  if (zonesOf(approved.arch) && zonesOf(asBuilt.arch)) {
+    const all = compared(approved, asBuilt, changes);
+    if (all.used.length < 2) wanted = [['', all]];
+    else {
+      const view = summary(all);
+      const touched = block => {
+        const own = id => all.blocks.get(id) === block;
+        return [...all.marks.keys()].some(own) || all.connections.some(c => c.result in MARKS && (own(c.from) || own(c.to)));
+      };
+      wanted = [['', {...view, marks: summaryMarks(all, view), subtitle: `${all.subtitle}: every app`}],
+        ...keys(all.used).filter(([, block]) => touched(block))
+          .map(([key_, block]) => [key_, {...ofBlock(all, block), subtitle: `${all.subtitle}: ${block}`}])];
+    }
+  }
+  return writeSet(file, CHANGES, wanted);
 }

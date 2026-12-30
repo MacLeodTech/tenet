@@ -3,7 +3,7 @@ import {basename, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {compare} from './compare.mjs';
 import {staleCrossings} from './crossings.mjs';
-import {staleGrids, writeReview} from './grid-draw.mjs';
+import {staleChangeGrids, staleGrids, writeChangeGrids, writeReview} from './grid-draw.mjs';
 import {staleChanges, writeChanges} from './changes.mjs';
 import {diff} from './diff.mjs';
 import {discover} from './discover.mjs';
@@ -246,6 +246,7 @@ export async function main(argv) {
     if (diffing) {
       try {
         writeChanges(drawn, result.changes, result.approval);
+        writeChangeGrids(drawn, result);
       } catch (error) {
         console.error(explain(error));
         return 2;
@@ -281,7 +282,10 @@ export async function main(argv) {
       writeSvg(drawn, withBanner(lastSvg(drawn, output), [message]), output);
       if (values.views) bannerViews(file, [message]);
       // "diff" made no list or grid from the file it compared with, so those are left as they are.
-      if (diffing) staleChanges(drawn, message);
+      if (diffing) {
+        staleChanges(drawn, message);
+        staleChangeGrids(drawn, [message]);
+      }
       else {
         staleCrossings(file, message);
         staleGrids(file, [message]);
