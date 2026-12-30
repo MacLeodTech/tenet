@@ -590,5 +590,30 @@ class Agent(unittest.TestCase):
         self.assertEqual((sorted(parts), links), (["api"], {}))
 
 
+class NotDeployed(unittest.TestCase):
+    def sure(self, **files):
+        with repo(**files) as d:
+            found = discover(Path(d), sorted(files))
+        return {p.key: p.certainty for p in found.parts}
+
+    def test_a_service_behind_a_profile_is_a_guess(self):
+        self.assertEqual(self.sure(**{"compose.yaml": "services:\n  app: {image: a}\n  debug: {image: b, profiles: [tools]}\n"}),
+                         {"app": "fact", "debug": "guess"})
+
+    def test_lab_and_benchmark_stacks_are_guesses(self):
+        one = "services:\n  {}: {{image: a}}\n"
+        self.assertEqual(self.sure(**{"compose.yaml": one.format("app"), "lab/compose.yaml": one.format("target"),
+                                      "x/bench/compose.yaml": one.format("load")}),
+                         {"app": "fact", "target": "guess", "load": "guess"})
+
+    def test_a_repository_that_is_only_a_demo_is_drawn(self):
+        self.assertEqual(self.sure(**{"demo/compose.yaml": "services:\n  app: {image: a}\n"}), {"app": "fact"})
+
+    def test_conformance_data_is_test_data(self):
+        with repo(**{"compose.yaml": "services:\n  app: {build: .}\n",
+                     "spec/conformance/case.json": '{"API_URL": "https://made-up.example.org"}'}) as d:
+            found = discover(Path(d), ["compose.yaml", "spec/conformance/case.json"])
+        self.assertEqual([p.key for p in found.parts], ["app"])
+
 if __name__ == "__main__":
     unittest.main()

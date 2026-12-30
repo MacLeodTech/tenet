@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 
-TEST_FOLDERS = {"test", "tests", "fixtures", "__tests__", "testdata", "e2e", "examples", "node_modules", "vendor"}
+TEST_FOLDERS = {"test", "tests", "fixtures", "__tests__", "testdata", "e2e", "conformance", "examples", "node_modules", "vendor"}
 # a test kept beside the code it tests: links.test.ts, links.spec.jsx, store_test.go, test_client.py
 TEST_FILE = re.compile(r"(\.(test|spec)\.[cm]?[jt]sx?|_test\.(go|py)|(^|/)test_[^/]*\.py)$")
 

@@ -649,6 +649,9 @@ holds the same.
 - **Compose's `include` decides what is deployed.** When the Compose file at the top of the repository has an `include`
   list, the services of a file it does not reach are left as comments, unless that file has a `name:` of its own (it is
   run by itself). A path starting with a variable is matched by the rest of it: `.env` is not read.
+- **What `up` or a deploy would not start is left as a comment:** a Compose service behind a `profiles:` entry, and
+  anything declared under a `lab`, `demo` or `bench` folder (unless the repository holds nothing else). Folders of test
+  data, `conformance` among them, are not read.
 - **Stacks are grouped**, each as a `system` that `contains` its parts, so [`--views`](#views-of-a-large-design) works
   with no editing. A stack is the folder of a Compose file, else a Kubernetes namespace a manifest names, else the
   Helm chart or subchart a rendered part came from, else a Terraform module (from a plan) or the folder of a `.tf` file,

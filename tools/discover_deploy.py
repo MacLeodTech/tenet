@@ -116,6 +116,7 @@ def compose(repo, files):
         with reading(found, file):
             for doc in docs:
                 for name, (line, service) in entries(at(doc, "services")).items():
+                    profiled = at(service, "profiles") is not None   # `up` does not start it unless asked to
                     image = text(at(service, "image"))
                     build = at(service, "build")
                     context = text(build) or text(at(build, "context")) or ("." if build is not None else None)
@@ -125,7 +126,8 @@ def compose(repo, files):
                     part = parts.get((project, name)) or dockerfile and next(
                         (p for p in found.parts if p.name == name and p.build == dockerfile), None)
                     if not part:
-                        part = Part(unique(name, project, keys), "service", file, line, rule, certainty, hosts={name}, name=name, off=file in off)
+                        sure = (f"{rule}, behind a profile", "guess") if profiled else (rule, certainty)
+                        part = Part(unique(name, project, keys), "service", file, line, *sure, hosts={name}, name=name, off=file in off)
                         found.parts.append(part)
                     parts[project, name] = part
                     part.ids.add(("compose", project, name))
