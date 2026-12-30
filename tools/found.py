@@ -10,6 +10,9 @@ from drift import InputError, addresses, holds_true, instances, load_plan, runti
 from netrules import AZURE_SUBNET, Azure, Plan, blocks, sends_from
 
 ENDPOINT, GATEWAY = "azurerm_private_endpoint", "azurerm_application_gateway"
+BALANCER, BALANCER_RULE = "azurerm_lb", "azurerm_lb_rule"
+# Only ports a caller uses. A container's "target_port" is the port behind its front, so it is not one.
+DATABASES = ("aws_db_instance", "aws_rds_cluster")
 
 
 class Reader:
@@ -121,6 +124,24 @@ class Reader:
         ranges, source = self.prefixes(subnets)
         return (ranges, source) if ranges or not subnets else (None, "")
 
+    def ports(self, address):
+        """(the ports a caller of the resource uses, where they are stated)."""
+        kind, stated = self.inventory[address]["type"], []
+        if kind in DATABASES and not self.hidden(address, "port"):
+            stated = [(self.inventory[address]["values"].get("port"), address)]
+        elif kind == GATEWAY:
+            stated = [(values.get("port"), address) for values, _ in self.blocks(address, "frontend_port")
+                      if not self.hidden(address, "frontend_port", "port")]
+        elif kind == BALANCER:
+            for rule, values, written in self.plan.of_type(BALANCER_RULE):
+                mine = self.plan.argument(rule, values, written, "loadbalancer_id", (BALANCER,))
+                if mine is None: return [], ""   # may be this balancer's, so the ports are not all known
+                if address in mine:
+                    stated.append((None if self.hidden(rule, "frontend_port") else values.get("frontend_port"), rule))
+        # 0 is a balancer's "every port", which no rule may ask for.
+        if not stated or not all(isinstance(port, int) and port > 0 for port, _ in stated): return [], ""
+        return [port for port, _ in stated], ", ".join(sorted({source for _, source in stated}))
+
 
 def parts(arch):
     """The nodes that are deployed somewhere: not firewalls, actors, outside systems or groups."""
@@ -167,6 +188,8 @@ def found(arch, plan, inventory):
         elif all(mine for mine, _ in senders):
             values, source = together(reader.sends, deployed)
             filled.setdefault(part, {}).update({"sends-from": values, "sends-from-source": source})
+        values, source = together(reader.ports, deployed)
+        if values: filled.setdefault(part, {}).update({"port": values, "port-source": source})
     return {"parts": filled, "unfilled": unfilled}
 
 

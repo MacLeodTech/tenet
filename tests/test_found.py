@@ -155,5 +155,29 @@ class SendsFrom(unittest.TestCase):
         self.assertIn({"part": "api", "value": "sends-from", "why": "the subnet it sends from cannot be told"}, got["unfilled"])
 
 
+class Ports(unittest.TestCase):
+    def test_database_port(self):
+        aws = "aws_db_instance.db"
+        got = run([part("db", aws)], res(aws, port=5432))
+        self.assertEqual((got["parts"]["db"]["port"], got["parts"]["db"]["port-source"]), ([5432], aws))
+
+    def test_load_balancer_front_ports(self):
+        lb = "azurerm_lb.front"
+        rules = [res(f"azurerm_lb_rule.r{n}", frontend_port=n, backend_port=8080) for n in (443, 80)]
+        got = run([part("api", lb)], res(lb), *rules,
+                  config=[refs(r["address"], loadbalancer_id=ref(lb)) for r in rules])
+        self.assertEqual(got["parts"]["api"]["port"], [80, 443])
+
+    def test_gateway_front_ports(self):
+        gw = "azurerm_application_gateway.edge"
+        got = run([part("api", gw)], res(gw, frontend_port=[{"name": "https", "port": 443}]))
+        self.assertEqual(got["parts"]["api"]["port"], [443])
+
+    def test_target_port_is_not_read(self):
+        app = "azurerm_container_app.api"
+        got = run([part("api", app)], res(app, ingress=[{"target_port": 8080}]))
+        self.assertNotIn("port", got["parts"].get("api", {}))
+
+
 if __name__ == "__main__":
     unittest.main()
