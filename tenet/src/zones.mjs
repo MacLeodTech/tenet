@@ -69,6 +69,9 @@ function placeParts(arch, model, names, fail) {
         fail(`"guards" of '${id}' names two zones, two clouds or two environments`, 'nodes', id);
       const unknown = guards.find(g => !names.has(g));
       if (unknown !== undefined) fail(`'${id}' guards '${unknown}', which is no zone, cloud or environment`, 'nodes', id);
+      // A zone and an environment are never the two sides of one border.
+      if (names.get(guards[0]) !== names.get(guards[1]))
+        fail(`"guards" of '${id}' names two zones, two clouds or two environments`, 'nodes', id);
       known();
       model.firewalls.push({id, guards, environment: environment ?? null});
     } else if (node.contains !== undefined || arch.relationships.some(r => r['relationship-type']?.['composed-of']?.container === id)) {
@@ -108,8 +111,8 @@ export function applyZones(arch, written, fail) {
   if (written.environments === undefined || written.zones === undefined)
     fail('a zoned design needs both "environments" and "zones"', written.zones === undefined ? 'environments' : 'zones');
   const model = modelOf(written, fail);
-  const names = new Set([...OUTSIDE, ...model.environments.map(e => e.id), ...model.zones.map(z => z.id),
-    ...model.zones.map(z => z.cloud).filter(c => c !== null)]);
+  const names = new Map([...OUTSIDE.map(id => [id, 'zone']), ...model.zones.map(z => [z.id, 'zone']),
+    ...model.environments.map(e => [e.id, 'environment']), ...model.zones.filter(z => z.cloud !== null).map(z => [z.cloud, 'cloud'])]);
   placeParts(arch, model, names, fail);
   const walls = new Set(model.firewalls.map(f => f.id));
   arch.relationships.forEach((relationship, i) => {

@@ -33,6 +33,7 @@ for (const [what, from, to, message] of [
   ['a part with no environment', 'zone: fraud, environment: prod}', 'zone: fraud}', /'fraud' has no environment/],
   ['one guard', '[app, data]', '[app]', /"guards" of 'datafw' names two/],
   ['an unknown guard', '[app, data]', '[app, date]', /'date'/],
+  ['guards of two kinds', '[app, data]', '[app, staging]', /two zones, two clouds or two environments/],
   ['a name used twice', 'staging: {}', 'app: {}', /'app' is both/],
   ['a connection to a firewall', 'customer -> waf: HTTPS', 'customer -> edge: HTTPS', /'edge' sits on a border/],
   ['a mistyped setting', 'production: true', 'prodution: true', /has no key called 'prodution'/],
