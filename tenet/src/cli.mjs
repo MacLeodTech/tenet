@@ -2,6 +2,7 @@ import {existsSync, statSync} from 'node:fs';
 import {basename, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {compare} from './compare.mjs';
+import {staleCrossings, writeCrossings} from './crossings.mjs';
 import {diff} from './diff.mjs';
 import {discover} from './discover.mjs';
 import {doctor} from './doctor.mjs';
@@ -236,6 +237,14 @@ export async function main(argv) {
     if (!comparing && !diffing) writeArch(file, result.arch);
     writeSvg(drawn, result.svg, output);
     if (result.findings.length || result.ran) console.log(format(result.findings, values.format));
+    if (command === 'render' || command === 'check') {
+      try {
+        writeCrossings(file, result.arch, result.findings, result.ran);
+      } catch (error) {
+        console.error(explain(error));
+        return 2;
+      }
+    }
     // After the findings: a view that cannot be made must not hide them.
     if (values.views) {
       const {written, error} = await tryViews(file, result);
@@ -257,6 +266,7 @@ export async function main(argv) {
     try {
       writeSvg(drawn, withBanner(lastSvg(drawn, output), [message]), output);
       if (values.views) bannerViews(file, [message]);
+      staleCrossings(file, message);
     } catch (failed) {
       console.error(explain(failed));
       return 2;
