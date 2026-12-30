@@ -240,7 +240,7 @@ export function summary(list) {
 }
 
 export const against = ({source, version, commit}) => commit ? `${source}, tag ${version} (commit ${commit})` : source;
-const cell = value => String(value).replace(/\s+/g, ' ').replace(/</g, '&lt;').replace(/\|/g, '\\|');
+const cell = value => String(value).replace(/\s+/g, ' ').replace(/</g, '&lt;').replace(/[\\|]/g, '\\$&');
 
 export function changesMarkdown(list, {title, warning, ...about}) {
   const groups = SECTIONS.flatMap(([heading, has]) => {

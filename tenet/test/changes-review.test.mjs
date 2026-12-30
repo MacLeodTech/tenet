@@ -13,7 +13,7 @@ import {design} from './changes-fixture.mjs';
 const bin = fileURLToPath(new URL('../bin/tenet.mjs', import.meta.url));
 const controlsDir = fileURLToPath(new URL('../../controls', import.meta.url));
 const WAF = 'waf: {type: network, zone: dmz, environment: prod}';
-const waf = settings => [WAF, WAF.replace('}', `, ${settings}}`)];
+const waf = settings => [WAF, `${WAF.slice(0, -1)}, ${settings}}`];
 const more = text => t => t + text;
 const between = async (was, now) => changes(await readSide(design(was)), await readSide(design(now)));
 const groups = list => new Set(list.map(c => c.group));
@@ -35,7 +35,7 @@ test('metadata cannot mask a real field or a deployment setting', async () => {
   const hidden = 'waf: {type: network, zone: dmz, environment: staging, metadata: {zone: dmz, environment: prod}}';
   fails(await between(['title: Zoned shop', 'title: Zoned shop'], [WAF, hidden]), 'board', 'zone');
   const before = waf('runtime: {compose-service: b}');
-  const after = [WAF, WAF.replace('}', ', metadata: [{runtime: {external: true}}, {runtime: {compose-service: b}}]}')];
+  const after = [WAF, `${WAF.slice(0, -1)}, metadata: [{runtime: {external: true}}, {runtime: {compose-service: b}}]}`];
   fails(await between(before, after), 'security', 'runtime');
 });
 

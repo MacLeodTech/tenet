@@ -9,7 +9,7 @@ import {hopsOf, zonesOf} from './zones.mjs';
 const ORDER = ['failed', 'to validate', 'waived', 'met'];
 /** The four border rules. A crossing is met only when all of them were asked of it. */
 const RULES = ['SEC-ZONE-01', 'SEC-ZONE-02', 'SEC-ZONE-03', 'SEC-ZONE-04'];
-const cell = value => String(value).replace(/\s+/g, ' ').replace(/</g, '&lt;').replace(/\|/g, '\\|');
+const cell = value => String(value).replace(/\s+/g, ' ').replace(/</g, '&lt;').replace(/[\\|]/g, '\\$&');
 
 function names(arch) {
   const model = zonesOf(arch);

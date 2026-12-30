@@ -20,7 +20,7 @@ const has = (list, group, element, words) => {
 };
 const node = (from, to) => [from, to];
 const WAF = 'waf: {type: network, zone: dmz, environment: prod}';
-const waf = settings => node(WAF, WAF.replace('}', `, ${settings}}`));
+const waf = settings => node(WAF, `${WAF.slice(0, -1)}, ${settings}}`);
 
 test('the same design reordered has no changes', async () => {
   assert.deepEqual(await between(text => text.replace('  staging: {}\n', '').replace('production: true}\n', 'production: true}\n  staging: {}\n')
