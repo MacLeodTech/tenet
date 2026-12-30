@@ -31,7 +31,7 @@ it out where none of CALM's fits, such as for a file the service writes (`- api 
 | `node tenet/bin/tenet.mjs render <file.yaml> --views` | Also [an overview and a picture of each group](#views-of-a-large-design); works with `watch` too |
 | `node tenet/bin/tenet.mjs check <file.yaml>` | The same, plus checks against a repository, Compose file and Terraform plan |
 | `node tenet/bin/tenet.mjs compare <file.yaml>` | How a deployment differs from the design, drawn in `<name>.compare.svg` |
-| `node tenet/bin/tenet.mjs diff <approved.yaml> <as-built.yaml>` | How two designs differ, drawn in `<as-built>.diff.svg` |
+| `node tenet/bin/tenet.mjs diff <approved.yaml> <as-built.yaml>` | What changed and who must see it, in `<as-built>.changes.md`; with one file, against the approval it names |
 | `node tenet/bin/tenet.mjs pipeline [<file.yaml>]` | [Checks the CI/CD pipelines](#check-the-pipelines) of a repository and draws them |
 | `node tenet/bin/tenet.mjs draft --tfshow <plan.json>` | [Drafts a design](#draft-a-design-from-terraform) from a Terraform plan, in `draft.tenet.yaml` or `--out` |
 | `node tenet/bin/tenet.mjs scan-context`, `scan-verify` | Used by the [repository scan](#scan-a-repository) |
@@ -252,6 +252,53 @@ SEC-ZONE-01, so review what goes through a hub.
 
 The rules judge the design. No firewall's own rules are read, so the crossing list marks every real firewall "to
 validate", also where the design rules are met. Route tables, network peering and service mesh policy are not read.
+
+## Compare with the approved design
+
+When a review board approves a design, later changes can be named and sent back to it.
+
+```yaml
+approved:
+  source: git@example.invalid:board/approved.git   # the board's repository
+  version: order-system-2027-01                     # the tag it made for this approval
+  design: order-system/design.tenet.yaml
+```
+
+```sh
+tenet diff design.tenet.yaml                        # against the approval the design names
+tenet diff approved.tenet.yaml design.tenet.yaml    # against a file
+```
+
+**To approve**, the board copies the design into its repository, with any `blocks` and standards folders it uses and
+its `tenet.lock` when it takes either from Git, commits and tags. The tag is pinned in the project's `tenet.lock` as
+standards are, so a tag that is later moved is an error. `tenet` writes nothing into the approved design.
+A folder also works as a `source`, for trying it out; the result says it is not pinned.
+
+Every difference goes in one of three groups:
+
+| Group | What is in it |
+|---|---|
+| **Security controls removed or weakened** | A firewall removed or moved, and each connection that no longer passes one; a control removed or its settings changed; a waiver or accepted finding added, extended or widened; an environment no longer production or newly shared; a zone newly a DMZ or in another cloud; standards or a pattern changed or removed; `runtime.external` or `allowed-sources`, or a removed deployment setting |
+| **Other changes that need the board** | Parts, connections, environments, zones and firewalls added or removed; a type, zone, environment or protocol changed; **and anything not in the other two groups** |
+| **Noted only** | Names, descriptions, titles, icons, decision records; a control, set or `production` mark added; a waiver removed or shortened; a deployment address added or changed |
+
+What `tenet` reads is compared, after blocks and standards, not the text: a change inside a block is found, and
+reordering a file is not a change. A part whose id changes reads as one removed and one added.
+
+| Exit | Means |
+|---|---|
+| 0 | No change needs the board |
+| 1 | Something needs the board |
+| 2 | The two could not be compared. Never a pass |
+
+It writes `<design>.changes.md`, to take to the board, and a picture: for a zoned design
+`<design>.changes.zones.svg`, the grid with added, removed, moved and changed things marked (and one for each app that
+changed, when there are several); otherwise `<design>.diff.svg`.
+
+**What it does not stop.** A team can point `approved` at another tag or repository, or take the job out of its
+pipeline. Both show in a pull request, so require review of the design and pipeline files. Renaming a deployment
+address is only noted, so a reviewer should look at one that points somewhere unexpected. The comparison is of
+designs: whether the running firewalls match is not checked.
 
 ## Organisation standards
 
@@ -856,7 +903,7 @@ ln -s "$(pwd)/skills/tenet-scan" ~/.claude/skills/tenet-scan
 ```
 
 Then, in the project: `/tenet-scan design.tenet.yaml`. It writes `as-built.tenet.yaml`, `scan-findings.json` and
-the difference drawing `as-built.diff.svg`.
+the change list `as-built.changes.md` and the difference drawing.
 
 The work is split so that the parts that must not be wrong are not left to the model:
 
@@ -866,7 +913,7 @@ The work is split so that the parts that must not be wrong are not left to the m
 | Look for secrets in those files with gitleaks, if installed; a file with one is not given to the model | `scan-context` |
 | Read them, describe the design and make claims, each with a file, line and quote | Claude |
 | Drop every claim whose quote is not there, redact keys and passwords, never report an error | `scan-verify` |
-| Compare parts, connections, types, protocols, containment and controls, ignoring wording | `diff` |
+| Compare the two designs, listing wording changes apart from those that matter | `diff` |
 
 `diff` also works on two designs you wrote yourself.
 

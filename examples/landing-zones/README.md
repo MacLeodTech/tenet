@@ -13,3 +13,10 @@ the two environments (`SEC-ZONE-03`).
 It draws `design.zones.svg` (every app), `design.zones-shop.svg` and `design.zones-fraud.svg`, and lists the 14 border
 crossings in `design.crossings.md`, with what each firewall should be checked for. In `design.svg` the firewalls stand alone, because nothing connects
 to them: the grids are where they show.
+
+To see what a change to an approved design looks like, copy this folder, edit the copy (remove the data firewall, say)
+and compare:
+
+```sh
+node ../../tenet/bin/tenet.mjs diff design.tenet.yaml /path/to/copy/design.tenet.yaml
+```
