@@ -139,3 +139,33 @@ test('when the run fails, what was written before says it is out of date', () =>
   assert.match(read(dir, 'design.pipeline.md'), /Out of date/);
   assert.match(read(dir, 'design.pipeline-github-workflows-ci.svg'), /tenet-banner/);
 });
+
+const check = (dir, ...more) => tenet('check', join(dir, 'design.tenet.yaml'), '--repo', dir, ...more);
+
+test('check runs the pipeline rules of the standards, and waivers apply', () => {
+  const dir = project({[`${WF}/ci.yml`]: BAD}, [rule('tests')]);
+  const failed = check(dir);
+  assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+  assert.match(failed.stdout, /PIPE-tests {2}tests before production is not met/);
+  writeFileSync(join(dir, 'design.tenet.yaml'), `${read(dir, 'design.tenet.yaml')}waivers:
+  - {control: PIPE-tests, element: "${WF}/ci.yml#deploy", reason: r, approved-by: sec, expires: 2099-01-01}
+`);
+  const waived = check(dir);
+  assert.equal(waived.status, 0, waived.stdout);
+  assert.match(waived.stdout, /waived by sec/);
+  const drawn = tenet('render', join(dir, 'design.tenet.yaml'));
+  assert.equal(drawn.status, 0, drawn.stdout);
+  assert.doesNotMatch(drawn.stdout, /PIPE-/);
+});
+
+test('check without pipeline rules says nothing about pipelines', () => {
+  const dir = project({[`${WF}/ci.yml`]: BAD}, ['{control: SEC-LOG-01, on: {node-type: database}}']);
+  const done = check(dir);
+  assert.doesNotMatch(done.stdout + done.stderr, /PIPE|pipeline/);
+});
+
+test('check --strict fails for a pipeline rule it could not verify', () => {
+  const dir = project({[`${WF}/ci.yml`]: BAD}, [rule('approval')]);
+  assert.equal(check(dir).status, 0);
+  assert.equal(check(dir, '--strict').status, 1);
+});

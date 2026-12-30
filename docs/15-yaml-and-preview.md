@@ -32,6 +32,7 @@ it out where none of CALM's fits, such as for a file the service writes (`- api 
 | `node tenet/bin/tenet.mjs check <file.yaml>` | The same, plus checks against a repository, Compose file and Terraform plan |
 | `node tenet/bin/tenet.mjs compare <file.yaml>` | How a deployment differs from the design, drawn in `<name>.compare.svg` |
 | `node tenet/bin/tenet.mjs diff <approved.yaml> <as-built.yaml>` | How two designs differ, drawn in `<as-built>.diff.svg` |
+| `node tenet/bin/tenet.mjs pipeline [<file.yaml>]` | [Checks the CI/CD pipelines](#check-the-pipelines) of a repository and draws them |
 | `node tenet/bin/tenet.mjs draft --tfshow <plan.json>` | [Drafts a design](#draft-a-design-from-terraform) from a Terraform plan, in `draft.tenet.yaml` or `--out` |
 | `node tenet/bin/tenet.mjs scan-context`, `scan-verify` | Used by the [repository scan](#scan-a-repository) |
 
@@ -41,7 +42,7 @@ Options: `--format text|json|markdown`, `--library <dir>` (your own controls), `
 
 Exit code: 0 clean, 1 a check failed or the file is wrong, 2 bad usage or a check could not run.
 
-With `--strict`, `check` and `compare` also exit 1 when a control's check is reported as not verified. Without it
+With `--strict`, `check`, `compare` and `pipeline` also exit 1 when a control's check, or a [pipeline rule](#check-the-pipelines), is reported as not verified. Without it
 that is a warning, so renaming a folder a check reads would pass CI. Only control checks count: the other lines of a
 comparison that say "not verified" or "not compared" do not fail, nor does `compare --compose` for having no plan. A [waiver](#waivers) covers a not-verified finding
 too; write `only: not-verified` in it, or it also turns that control's violations into warnings. `enforce.py`, which
@@ -800,6 +801,71 @@ What to expect:
   9 of 9 files read, which matched the files opened. One of them grouped two different problems as one, so check the
   places under a group.
   `node skills/tenet-scan/eval/run.mjs <folder>` repeats the three runs and spends model usage.
+
+## Check the pipelines
+
+```sh
+tenet pipeline design.tenet.yaml --repo .     # or without a design: tenet pipeline --repo .
+```
+
+It reads the repository's pipeline files and writes `<name>.pipeline.md`, a record, and one
+`<name>.pipeline-<file>.svg` for each pipeline; without a design, `pipeline.md` and `pipeline-<file>.svg` in the repository.
+
+| System | Files |
+|---|---|
+| GitHub Actions | `.github/workflows/`, with the reusable workflows of the same repository |
+| Forgejo and Gitea | `.forgejo/workflows/`, `.gitea/workflows/` |
+| Azure DevOps | `azure-pipelines*.yml`, `.azure-pipelines/`, with the templates of the same repository |
+| GitLab | `.gitlab-ci.yml`, with its local includes |
+
+Nothing is run or fetched. What is in another repository or at a URL is listed as not read.
+
+### Require steps before production
+
+A rule in a [standards](#organisation-standards) set, beside the control rules:
+
+```yaml
+sets:
+  claims-data:
+    - {pipeline: tests, before: production, level: error}
+    - {pipeline: dependency-scan, before: production, level: warn}
+    - {pipeline: approval, before: production, level: show}
+    - {pipeline: code-scan, before: production, level: error, also: ['./scripts/sast.sh']}
+```
+
+- `pipeline` is one of `build`, `tests`, `code-scan`, `dependency-scan`, `secret-scan`, `container-scan`,
+  `infrastructure-scan`, `sbom`, `signing`, `approval`.
+- `level`: `error` fails, `warn` reports, `show` only records.
+- `also` lists your own commands, actions or tasks that count as that step.
+- `environments` lists the names that are production, in place of `production`, `prod`, `prd` and `live` (alone or in a
+  name such as `prod-eu`) and GitLab's `deployment_tier: production`. A deploy that names no environment, or names one
+  with a variable, is held to the rules.
+- A project with such standards also gets these rules in `tenet check`.
+- With no pipeline rules, `tenet pipeline` warns about missing tests and dependency scans.
+- A waiver names `PIPE-<kind>` as its control and `<pipeline file>#<job>` as its element.
+- **Upgrade tenet everywhere before adding the first rule: an older version refuses a standards folder that has one.**
+
+A step is known by its action, task, template or command, never by its name.
+
+### The answers
+
+| Answer | When |
+|---|---|
+| met | the step is before the deploy, always runs, and stops the pipeline when it fails |
+| not met | there is no such step; it may fail without stopping the pipeline; or the deploy runs even when it fails |
+| not verified | it is conditional or started by hand; it is in a pipeline the deploy does not wait for; it could be in a file not read; or approval may be set on the platform |
+
+These count as "may fail": `|| true`, `set +e`, `continue-on-error`, `allow_failure`, a pipe without `pipefail`,
+any command but the last in an Azure or PowerShell script, a scan told not to fail (Trivy does not unless given an
+exit code), and GitLab's scanning templates, which set `allow_failure: true`.
+
+### What it cannot see
+
+- Approvals and checks set on the platform: environment reviewers, service connections, protected branches.
+- What another repository's workflow, template or action does.
+- A deploy made by a command or script it does not know, in a job with no environment. When it finds no deploy to
+  production at all, it warns that the rules were not applied.
+- Whether a scan is any good.
 
 ## The picture
 
