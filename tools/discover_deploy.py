@@ -318,6 +318,7 @@ def terraform(repo, files, plan):
             inside_module = "modules" in file.split("/")[:-1]
             part = Part(identifier(address, kind, used), "database" if store else "service", file, line,
                         "terraform resource", runtime={} if inside_module else {"terraform-address": address},
+                        module=posixpath.dirname(file),
                         hosts={given[1]} if given else set(), family=family(kind) if store else None)
             found.parts.append(part)
             members[address] = (part, body)
@@ -328,6 +329,12 @@ def terraform(repo, files, plan):
                 if other and other is not part:
                     found.links.append(Link(part.key, other.key, "TCP", part.file, part.line, "terraform reference", "guess"))
     return found
+
+
+def module_of(block):
+    """The module part of a plan address, without its count or for_each keys."""
+    from access import in_module, unindexed
+    return unindexed(in_module(block)).rstrip(".")
 
 
 def planned(path):
@@ -348,7 +355,8 @@ def planned(path):
     found = Found()
     for p in drafted:
         found.parts.append(Part(p["id"], "database" if p["store"] else "service", name, 0, "terraform plan",
-                                runtime={"terraform-address": p["block"]}, family=family(p["type"]) if p["store"] else None))
+                                runtime={"terraform-address": p["block"]}, family=family(p["type"]) if p["store"] else None,
+                                module=module_of(p["block"])))
     for source, target, _ in draft.connections(drafted, configuration, links):
         found.links.append(Link(source, target, "TCP", name, 0, "terraform plan reference", "guess"))
     used = {p["id"] for p in drafted}
@@ -357,7 +365,7 @@ def planned(path):
         if resource["mode"] != "managed" or kind not in (*EXTRA_SERVICES, *EXTRA_STORES): continue
         if any(p.runtime.get("terraform-address") == block for p in found.parts): continue
         found.parts.append(Part(draft.identifier(block, kind, used), "database" if kind in EXTRA_STORES else "service",
-                                name, 0, "terraform plan", runtime={"terraform-address": block}))
+                                name, 0, "terraform plan", runtime={"terraform-address": block}, module=module_of(block)))
     public, _ = draft.public(plan, inventory, drafted)
     if public:
         found.parts.append(Part("internet-users", "actor", name, 0, "terraform plan: public", "guess"))
