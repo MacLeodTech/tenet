@@ -88,10 +88,11 @@ export async function runPipelines({design, repo = '.', library, locked, offline
       throw new Error(`${path} exists and tenet did not write it; move it or give a design with another name`);
 
   before.filter(path => path !== report && !pictures.includes(path)).forEach(path => rmSync(path));
+  // The record first: it is what a pipeline is judged by, and a picture can fail to draw.
+  writeOwn(report, `${marker(place)}\n${record({pipelines, rows: judged.rows, findings, unread, defaults})}`);
   for (const [i, pipeline] of pipelines.entries()) {
     const svg = await picture(pipeline, {rows: judged.rows, findings, also});
     writeOwn(pictures[i], svg.replace(/<\/svg>\s*$/, () => `${marker(place)}</svg>\n`));
   }
-  writeOwn(report, `${marker(place)}\n${record({pipelines, rows: judged.rows, findings, unread, defaults})}`);
   return {findings, unread, written: [report, ...pictures], ran: true};
 }

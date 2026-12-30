@@ -1,12 +1,11 @@
 // GitHub Actions, and Forgejo and Gitea, which write workflows the same way.
 import {posix} from 'node:path';
-import {entries, isObject, list, MAX_JOBS, notes, open, text, words} from './yaml.mjs';
+import {githubWhen} from './conditions.mjs';
+import {entries, falsy, isObject, list, MAX_JOBS, MAX_STEPS, notes, open, text, words} from './yaml.mjs';
 
 const expression = v => typeof v === 'string' && v.includes('${{');
-const yes = v => v === true || v === 'true' || expression(v);
-const conditional = v => v !== undefined && v !== null && v !== true &&
-  !/^\s*(\$\{\{)?\s*(always|success)\(\)\s*(\}\})?\s*$/.test(String(v));
-const regardless = v => /always\(\)|failure\(\)|!\s*cancelled\(\)/.test(String(v ?? ''));
+// Anything but a plain no may let a failure through.
+const lenient = v => v !== undefined && !falsy(v);
 const environmentOf = v => text(v) ?? (isObject(v) ? text(v.name) : null);
 
 /** Which shell runs a step decides whether a failing command stops it. */
@@ -23,8 +22,7 @@ function shellOf(step, job, data) {
 
 const stepOf = (step, file, line, job, data) => ({
   file, line, uses: text(step.uses), task: null, inputs: isObject(step.with) ? step.with : {}, run: text(step.run),
-  condition: conditional(step.if), always: regardless(step.if), mayFail: yes(step['continue-on-error']), manual: false,
-  ...shellOf(step, job, data),
+  ...githubWhen(step.if), mayFail: lenient(step['continue-on-error']), manual: false, ...shellOf(step, job, data),
 });
 
 /** The jobs of one workflow, with those of the local workflows it calls in place of the call. */
@@ -40,8 +38,8 @@ function jobsIn(context, file, doc, chain) {
       break;
     }
     const job = {id, name: text(raw.name) ?? id, file, line, needs: words(raw.needs),
-      environment: environmentOf(raw.environment), tier: null, condition: conditional(raw.if),
-      always: regardless(raw.if), mayFail: yes(raw['continue-on-error']), manual: false, unread: false, steps: []};
+      environment: environmentOf(raw.environment), tier: null, ...githubWhen(raw.if),
+      mayFail: lenient(raw['continue-on-error']), manual: false, unread: false, steps: []};
     const skip = (atLine, ref, why) => {
       job.unread = true;
       unread.add(file, atLine, ref, why);
@@ -59,8 +57,11 @@ function jobsIn(context, file, doc, chain) {
           const inner = jobsIn(context, path, called, [...chain, file]);
           if (inner.length) {
             expanded.set(id, inner.map(j => `${id}/${j.id}`));
+            // What the call waits for, the whole called workflow waits for, whatever its own jobs say.
+            const gate = job.always || job.unsure ? [] : job.needs;
             jobs.push(...inner.map(j => ({...j, id: `${id}/${j.id}`, needs: [...j.needs.map(n => `${id}/${n}`), ...job.needs],
-              condition: j.condition || job.condition, always: j.always || job.always, mayFail: j.mayFail || job.mayFail})));
+              gated: [...(j.gated ?? []).map(n => `${id}/${n}`), ...gate], condition: j.condition || job.condition,
+              always: j.always || job.always, unsure: j.unsure || job.unsure, mayFail: j.mayFail || job.mayFail})));
             continue;
           }
         }
@@ -68,6 +69,8 @@ function jobsIn(context, file, doc, chain) {
     } else {
       list(raw.steps).forEach((step, i) => {
         if (!isObject(step)) return;
+        if (context.steps >= MAX_STEPS) return skip(line, id, `more than ${MAX_STEPS} steps`);
+        context.steps++;
         const at = doc.lineOf('jobs', id, 'steps', i);
         job.steps.push(stepOf(step, file, at, raw, doc.data));
         if (text(step.uses)?.startsWith('./')) skip(doc.lineOf('jobs', id, 'steps', i, 'uses'), step.uses,
@@ -77,7 +80,8 @@ function jobsIn(context, file, doc, chain) {
     context.count++;
     jobs.push(job);
   }
-  return jobs.map(j => ({...j, needs: [...new Set(j.needs.flatMap(n => expanded.get(n) ?? [n]))]}));
+  const all = ids => [...new Set(ids.flatMap(n => expanded.get(n) ?? [n]))];
+  return jobs.map(j => ({...j, needs: all(j.needs), ...(j.gated && {gated: all(j.gated)})}));
 }
 
 const callOnly = data => {
@@ -100,12 +104,17 @@ export function readGithub(repo, files, system) {
   }).filter(Boolean);
   const build = ({file, doc}) => {
     const own = notes();
-    const context = {repo, unread: own, used, count: 0};
-    const jobs = jobsIn(context, file, doc, []);
-    return {file, system, name: (isObject(doc.data) && text(doc.data.name)) || posix.basename(file), jobs, unread: own.all()};
+    const context = {repo, unread: own, used, count: 0, steps: 0};
+    try {
+      const jobs = jobsIn(context, file, doc, []);
+      return {file, system, name: (isObject(doc.data) && text(doc.data.name)) || posix.basename(file), jobs, unread: own.all()};
+    } catch {
+      unread.add(file, 1, file, 'could not be read');
+      return null;
+    }
   };
-  const built = read.filter(r => !callOnly(r.doc.data)).map(build);
-  const rest = read.filter(r => callOnly(r.doc.data) && !used.has(r.file)).map(build);
+  const built = read.filter(r => !callOnly(r.doc.data)).map(build).filter(Boolean);
+  const rest = read.filter(r => callOnly(r.doc.data) && !used.has(r.file)).map(build).filter(Boolean);
   const pipelines = [...built, ...rest].sort((a, b) => a.file.localeCompare(b.file));
   return {pipelines, unread: [...unread.all(), ...pipelines.flatMap(p => p.unread)]};
 }

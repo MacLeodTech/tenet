@@ -8,6 +8,21 @@ export {open} from './yaml.mjs';
 
 const WORKFLOWS = [['.github/workflows', 'github'], ['.forgejo/workflows', 'forgejo'], ['.gitea/workflows', 'forgejo']];
 
+/** A script far longer than any written by hand is not judged. */
+const LONGEST = 64 * 1024;
+function limit(pipeline, unread) {
+  for (const job of pipeline.jobs)
+    for (const step of job.steps) {
+      if (step.run !== null && step.run.length > LONGEST) {
+        step.run = null;
+        job.unread = true;
+        unread.add(step.file, step.line, job.id, 'a script too long to read');
+        pipeline.unread.push({file: step.file, line: step.line, ref: job.id.slice(0, 200), why: 'a script too long to read'});
+      }
+      for (const key of ['uses', 'task']) if (step[key]?.length > 300) step[key] = step[key].slice(0, 300);
+    }
+}
+
 /** Every pipeline, and everything that could not be read. Never throws for what the repository holds. */
 export function readPipelines(repo) {
   const pipelines = [];
@@ -27,5 +42,6 @@ export function readPipelines(repo) {
   if (why) unread.add('.azure-pipelines', 1, '.azure-pipelines', why);
   if (azure.length) take(readAzure(repo, azure));
   if (listYaml(repo, '.').files.includes('./.gitlab-ci.yml')) take(readGitlab(repo, ['.gitlab-ci.yml']));
+  for (const pipeline of pipelines) limit(pipeline, unread);
   return {pipelines, unread: unread.all()};
 }

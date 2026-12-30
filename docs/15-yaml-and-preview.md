@@ -856,13 +856,19 @@ A step is known by its action, task, template or command, never by its name.
 | not verified | it is conditional or started by hand; it is in a pipeline the deploy does not wait for; it could be in a file not read; or approval may be set on the platform |
 
 These count as "may fail": `|| true`, `set +e`, `continue-on-error`, `allow_failure`, a pipe without `pipefail`,
-any command but the last in an Azure or PowerShell script, a scan told not to fail (Trivy does not unless given an
-exit code), and GitLab's scanning templates, which set `allow_failure: true`.
+any command but the last in an Azure or PowerShell script, and a test or scan told, or left by default, to pass whatever
+it finds: Trivy without `--exit-code`, `semgrep scan` without `--error`, Grype without `--fail-on`, TruffleHog without
+`--fail`, `detect-secrets scan`, a Sonar scan that does not wait for the quality gate, and GitLab's scanning templates
+(they set `allow_failure: true`; set it to `false` on their jobs, such as `semgrep-sast`, to have them count).
+
+tenet says "met" only for what it understands. These show as not verified: a test after `&&` on a line that is not the
+last, inside `if`, `for` or `case`, or after an `exit`; any test in a script that defines a function or a `trap`; and
+a condition other than the plain ones, such as `success() || …`.
 
 ### What it cannot see
 
 - Approvals and checks set on the platform: environment reviewers, service connections, protected branches.
-- What another repository's workflow, template or action does.
+- What another repository's workflow, template or action does, or a GitLab child pipeline.
 - A deploy made by a command or script it does not know, in a job with no environment. When it finds no deploy to
   production at all, it warns that the rules were not applied.
 - Whether a scan is any good.

@@ -1,6 +1,6 @@
 // Answers each pipeline rule for each deploy: met, not met or not verified. Never met for what the files do
 // not show.
-import {kindsOf} from './classify.mjs';
+import {occurrencesOf} from './classify.mjs';
 
 export const DEFAULT_RULES = ['tests', 'dependency-scan'].map(pipeline => ({pipeline, before: 'production', level: 'warn'}));
 
@@ -35,61 +35,85 @@ function held(job, rule) {
     ? list.some(e => e.toLowerCase() === name.toLowerCase())
     : job.tier === 'production' || (PRODUCTION.test(name) && !NOT_PRODUCTION.test(name)));
   if (matches) return {note: null};
-  return EXPRESSION.test(name) && !NOT_PRODUCTION.test(name) && job.tier === null
+  // An expression can name production whatever else it names.
+  return EXPRESSION.test(name) && !/^review\//i.test(name) && job.tier === null
     ? {note: 'the environment is an expression, so it is held to the production rules'} : null;
 }
 
-/** Every job the deploy waits for, and those among them whose failure stops it. */
+const YES = 2, MAYBE = 1, NO = 0;
+/** Whether a job waits for one it needs, so that a failure there stops it. */
+const passes = (job, id) => job.gated?.includes(id) ? YES : job.always ? NO : job.unsure ? MAYBE : YES;
+
+/** Every job the deploy waits for, and for each whether its failure stops the deploy. */
 function waits(job, byId) {
-  const walk = through => {
-    const seen = new Set();
-    const queue = [job];
-    while (queue.length) {
-      const next = queue.pop();
-      if (!through(next)) continue;
-      for (const id of next.needs)
-        if (!seen.has(id) && byId.has(id)) {
-          seen.add(id);
-          queue.push(byId.get(id));
-        }
+  const found = new Map();
+  const queue = [[job, YES]];
+  while (queue.length) {
+    const [next, level] = queue.pop();
+    for (const id of next.needs) {
+      const through = Math.min(level, passes(next, id));
+      if (id !== job.id && byId.has(id) && !(found.get(id) >= through)) {
+        found.set(id, through);
+        queue.push([byId.get(id), through]);
+      }
     }
-    seen.delete(job.id);
-    return seen;
-  };
-  return {all: walk(() => true), gating: walk(j => !j.always)};
+  }
+  return found;
 }
 
 const MET = 0, UNSURE = 1, UNMET = 2;
 
 /** How well one occurrence of a step answers: the lower the better. */
 function weigh({job, step, found}, {gates, ordered}) {
-  const at = {file: step.file, line: step.line};
+  const at = step.at?.[found.line] ?? {file: step.file, line: step.line};
   if (found.mayFail || job?.mayFail) return {rank: UNMET, at, why: 'it may fail without stopping the pipeline'};
-  if (!gates) return {rank: UNMET, at, why: 'the deploy runs even when it fails'};
+  if (gates === NO) return {rank: UNMET, at, why: 'the deploy runs even when it fails'};
   if (found.condition || step.condition || job?.condition) return {rank: UNSURE, at, why: 'it runs only under a condition'};
   if (step.manual || job?.manual) return {rank: UNSURE, at, why: 'it is started by hand'};
+  if (gates === MAYBE) return {rank: UNSURE, at, why: 'the files do not show whether the deploy waits for it'};
   if (!ordered) return {rank: UNSURE, at, why: 'no deploy step is recognised in this job, so the order is unknown'};
   return {rank: MET, at, why: 'runs before the deploy'};
 }
 
+/** Whether a failure earlier in the job stops the step that deploys. */
+const gate = step => step.always ? NO : step.unsure ? MAYBE : YES;
+
+/**
+ * Where to judge from: the first deploy, and any later one that may run after a failure. Without a recognised
+ * deploy, the job as a whole.
+ */
+function deploysIn(own) {
+  const found = new Map();
+  own.forEach((o, index) => {
+    if (o.found.kind !== 'deploy') return;
+    const key = found.size ? gate(o.step) : 'first';
+    if (key !== YES && !found.has(key)) found.set(key, {index, step: o.step});
+  });
+  return found.size ? [...found.values()] : [null];
+}
+
 function answer(deploy, rule, context) {
   const {pipeline, byId, occurrences, elsewhere} = context;
-  const {all, gating} = waits(deploy, byId);
+  const before = waits(deploy, byId);
   const own = occurrences(deploy);
-  const first = own.findIndex(o => o.found.kind === 'deploy');
-  const deployStep = first < 0 ? null : own[first].step;
-  const candidates = [
-    ...(first < 0 ? own : own.slice(0, first)).filter(o => o.found.kind === rule.kind).map(o =>
-      weigh({...o, job: {condition: false, manual: false, mayFail: false}},
-        {gates: !deployStep?.always || deployStep === o.step, ordered: first >= 0})),
-    ...[...all].flatMap(id => occurrences(byId.get(id)).filter(o => o.found.kind === rule.kind)
-      .map(o => weigh(o, {gates: gating.has(id), ordered: true}))),
-  ].sort((a, b) => a.rank - b.rank);
-  const best = candidates[0];
+  const needed = [...before].flatMap(([id, gates]) => occurrences(byId.get(id)).filter(o => o.found.kind === rule.kind)
+    .map(o => weigh(o, {gates, ordered: true})));
+  const judged = deploysIn(own).map(at => {
+    const same = (at ? own.slice(0, at.index) : own).filter(o => o.found.kind === rule.kind)
+      .map(o => weigh({...o, job: null}, {gates: !at || at.step === o.step ? YES : gate(at.step), ordered: at !== null}));
+    const best = [...same, ...needed].reduce((a, b) => a && a.rank <= b.rank ? a : b, undefined);
+    return verdict(best, {deploy, rule, pipeline, byId, before, elsewhere});
+  });
+  const order = ['met', 'not verified', 'not met'];
+  return judged.reduce((worst, next) => order.indexOf(next.answer) > order.indexOf(worst.answer) ? next : worst);
+}
+
+function verdict(best, {deploy, rule, pipeline, byId, before, elsewhere}) {
   const unsure = (why, at = null) => ({answer: 'not verified', at, why});
   if (best?.rank === MET) return {answer: 'met', at: best.at, why: best.why};
   if (best?.rank === UNSURE) return unsure(best.why, best.at);
-  if ([deploy, ...[...all].map(id => byId.get(id))].some(j => j.unread)) return unsure('steps may be in a file that was not read');
+  if (pipeline.partial || [deploy, ...[...before.keys()].map(id => byId.get(id))].some(j => j.unread))
+    return unsure('steps may be in a file that was not read');
   const other = elsewhere(pipeline, rule.kind);
   if (other) return unsure(`found in ${other.file}, which this deploy does not wait for`, other.at);
   if (rule.kind === 'approval' && !best && (deploy.environment !== null || deploy.manual))
@@ -108,7 +132,7 @@ export function judge(pipelines, rules, unread = []) {
   for (const rule of wanted) also[rule.kind] = rule.also;
   const cache = new Map();
   const occurrences = job => {
-    if (!cache.has(job)) cache.set(job, job.steps.flatMap(step => kindsOf(step, also).map(found => ({job, step, found}))));
+    if (!cache.has(job)) cache.set(job, job.steps.flatMap(step => occurrencesOf(step, also).map(found => ({job, step, found}))));
     return cache.get(job);
   };
   const elsewhere = (from, kind) => {
@@ -116,7 +140,7 @@ export function judge(pipelines, rules, unread = []) {
       if (pipeline === from) continue;
       for (const job of pipeline.jobs) {
         const o = occurrences(job).find(o => o.found.kind === kind && !o.found.mayFail && !job.mayFail);
-        if (o) return {file: pipeline.file, at: {file: o.step.file, line: o.step.line}};
+        if (o) return {file: pipeline.file, at: o.step.at?.[o.found.line] ?? {file: o.step.file, line: o.step.line}};
       }
     }
     return null;

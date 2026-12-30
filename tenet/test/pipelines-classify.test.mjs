@@ -24,7 +24,7 @@ const ACTIONS = {
 };
 test('actions and templates', () => {
   for (const [kind, names] of Object.entries(ACTIONS))
-    for (const name of names) assert.deepEqual(found({uses: `${name}@v1`}), [kind], name);
+    for (const name of names) assert.deepEqual(found({uses: `${name}@v1`}), [/sonarqube-scan/.test(name) ? `${kind}?` : kind], name);
   assert.deepEqual(found({uses: 'actions/checkout@v4'}), []);
 });
 
@@ -33,7 +33,7 @@ test('Azure tasks', () => {
     ['Docker@2', {command: 'build'}, ['build']], ['Docker@2', {}, ['build']], ['Docker@2', {command: 'login'}, []],
     ['VSTest@2', {}, ['tests']], ['DotNetCoreCLI@2', {command: 'test'}, ['tests']], ['DotNetCoreCLI@2', {command: 'publish'}, ['build']],
     ['DotNetCoreCLI@2', {command: 'restore'}, []],
-    ['SonarQubeAnalyze@5', {}, ['code-scan']], ['AdvancedSecurity-Codeql-Analyze@1', {}, ['code-scan']],
+    ['SonarQubeAnalyze@5', {}, ['code-scan?']], ['AdvancedSecurity-Codeql-Analyze@1', {}, ['code-scan']],
     ['SnykSecurityScan@1', {}, ['dependency-scan']], ['AdvancedSecurity-Dependency-Scanning@1', {}, ['dependency-scan']],
     ['ManualValidation@0', {}, ['approval']],
     ['AzureWebApp@1', {}, ['deploy']], ['AzureRmWebAppDeployment@4', {}, ['deploy']], ['KubernetesManifest@1', {}, ['deploy']],
@@ -47,11 +47,11 @@ const COMMANDS = {
   tests: ['npm test', 'npm --prefix tenet test', 'pnpm run test:unit', 'pytest -q', 'python3 -m pytest', 'python -I -m unittest discover',
     'go test ./...', 'cargo test', './mvnw verify', 'gradle check', 'dotnet test', 'jest', 'npx vitest run', './node_modules/.bin/jest',
     'bundle exec rspec', 'phpunit', 'node --test tests/a.mjs', 'CI=1 sudo pytest', 'poetry run pytest', 'uv run pytest'],
-  'code-scan': ['semgrep ci', 'bandit -r .', 'gosec ./...', 'sonar-scanner'],
+  'code-scan': ['semgrep ci', 'bandit -r .', 'gosec ./...', 'sonar-scanner -Dsonar.qualitygate.wait=true'],
   'dependency-scan': ['npm audit', 'yarn audit', 'pnpm audit --prod', 'pip-audit', 'govulncheck ./...', 'cargo audit', 'osv-scanner -r .',
     'trivy fs --exit-code 1 .'],
-  'secret-scan': ['gitleaks detect', 'trufflehog filesystem .', 'detect-secrets scan'],
-  'container-scan': ['trivy image --exit-code 1 app:1', 'grype app:1'],
+  'secret-scan': ['gitleaks detect', 'trufflehog filesystem --fail .', 'detect-secrets-hook a.txt'],
+  'container-scan': ['trivy image --exit-code 1 app:1', 'grype --fail-on high app:1'],
   'infrastructure-scan': ['checkov -d .', 'tfsec .', 'trivy config --exit-code 1 .', 'terrascan scan', 'kics scan -p .'],
   sbom: ['syft . -o json', 'cyclonedx-py requirements', 'npx @cyclonedx/cyclonedx-npm'],
   signing: ['cosign sign img@sha256:1'],
@@ -61,7 +61,9 @@ const COMMANDS = {
 };
 test('commands', () => {
   for (const [kind, commands] of Object.entries(COMMANDS))
-    for (const command of commands) assert.deepEqual(run(command), [kind], command);
+    // Maven's package and Gradle's build run the tests as well.
+    for (const command of commands)
+      assert.deepEqual(run(command), /^(mvn -B package|\.\/mvnw clean install|\.\/gradlew build)$/.test(command) ? [kind, 'tests'] : [kind], command);
 });
 
 test('what only mentions a step is not one', () => {
@@ -73,7 +75,8 @@ test('what only mentions a step is not one', () => {
 });
 
 test('lines, chains and continuations', () => {
-  assert.deepEqual(run('npm ci && npm run build; npm test'), ['build', 'tests']);
+  // If `npm ci` fails the script goes on, without the build.
+  assert.deepEqual(run('npm ci && npm run build; npm test'), ['build~', 'tests']);
   assert.deepEqual(run('npm run build && npm ci\nnpm test'), ['build?', 'tests']);
   assert.deepEqual(run('trivy image \\\n  --exit-code 1 \\\n  app'), ['container-scan']);
   assert.deepEqual(run('npm ci\nnpm test'), ['tests']);

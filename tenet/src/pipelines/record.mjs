@@ -5,6 +5,30 @@ import {kindsOf} from './classify.mjs';
 
 const SYSTEMS = {github: 'GitHub Actions', forgejo: 'Forgejo Actions', azure: 'Azure DevOps', gitlab: 'GitLab CI'};
 
+const MAX_ARROWS = 600;
+
+/** Jobs that wait for the same several jobs share one joint, or a staged pipeline is all arrows. */
+function joined(waits) {
+  const needs = new Map();
+  for (const [from, to] of waits) needs.set(to, [...needs.get(to) ?? [], from]);
+  const shared = new Map();
+  for (const [to, from] of needs) {
+    const key = JSON.stringify([...from].sort());
+    shared.set(key, {from, to: [...shared.get(key)?.to ?? [], to]});
+  }
+  const joints = [], arrows = [];
+  for (const {from, to} of shared.values()) {
+    if (from.length < 3 || to.length < 3) {
+      for (const t of to) for (const f of from) arrows.push([f, t]);
+      continue;
+    }
+    const joint = `~all-${joints.length + 1}`;
+    joints.push({id: joint, count: from.length});
+    arrows.push(...from.map(f => [f, joint]), ...to.map(t => [joint, t]));
+  }
+  return {joints, arrows};
+}
+
 /** The direct waits: one already implied through another job is not drawn again. */
 function arrows(jobs) {
   const byId = new Map(jobs.map(j => [j.id, j]));
@@ -35,12 +59,16 @@ export async function picture(pipeline, {rows, findings, also}) {
     return {'unique-id': element(job.id), 'node-type': 'system', name: job.id, icon: 'job',
       controls: {steps: {requirements: lines.map(id => ({config: {'control-id': id}}))}}};
   });
-  const relationships = arrows(pipeline.jobs).map(([from, to], i) => ({'unique-id': `wait-${i}`,
+  const waits = joined(arrows(pipeline.jobs));
+  const drawn = waits.arrows.length <= MAX_ARROWS;
+  if (drawn) nodes.push(...waits.joints.map(j => ({'unique-id': element(j.id), 'node-type': 'system', icon: 'job',
+    name: `after all ${j.count}`})));
+  const relationships = (drawn ? waits.arrows : []).map(([from, to], i) => ({'unique-id': `wait-${i}`,
     'relationship-type': {connects: {source: {node: element(from)}, destination: {node: element(to)}}}}));
   const here = findings.filter(f => !f.element || f.element === pipeline.file || f.element.startsWith(`${pipeline.file}#`));
   const passed = !here.length && production.size > 0 && 'Every rule is met';
   return draw({title: pipeline.name.slice(0, 120), nodes, relationships}, here,
-    {checked: true, passed, subtitle: `${pipeline.file} · ${SYSTEMS[pipeline.system]}`});
+    {checked: true, passed, subtitle: `${pipeline.file} · ${SYSTEMS[pipeline.system]}${drawn ? '' : ' · too many waits to draw'}`});
 }
 
 const cell = v => String(v ?? '').replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ').replace(/[\\`*_[\]<>|]/g, '\\$&');

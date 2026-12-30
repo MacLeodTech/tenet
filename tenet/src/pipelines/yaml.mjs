@@ -13,6 +13,10 @@ export const entries = v => isObject(v) ? Object.entries(v) : [];
 export const list = v => Array.isArray(v) ? v : [];
 export const words = v => [v].flat().filter(x => typeof x === 'string');
 export const text = v => typeof v === 'string' ? v : null;
+/** The ways YAML and the pipeline systems write no, and yes. */
+export const falsy = v => v === false || v === null || (typeof v === 'string' && /^(false|no|off|n|0)?$/i.test(v.trim()));
+export const truthy = v => v === true || (typeof v === 'string' && /^(true|yes|on|y|1)$/i.test(v.trim()));
+export const MAX_STEPS = 5000;
 
 const outside = path => path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path);
 /** The real path, or null when it is missing or leads out of the repository. */
@@ -28,7 +32,7 @@ function inside(repo, path) {
 }
 
 /** A reference as it may be written down: no credentials and no query, which can carry a token. */
-export const safeRef = ref => String(ref).replace(/([a-z][\w+.-]*:\/\/)[^/\s]*@/i, '$1').replace(/[?#].*$/s, '')
+export const safeRef = ref => String(ref).slice(0, 2000).replace(/([a-z][\w+.-]*:\/\/)[^/\s]*@/i, '$1').replace(/[?#].*$/s, '')
   .replace(/\s+/g, ' ').slice(0, 200);
 
 /** The YAML files of a folder, as repository paths. A folder that is absent has none. */
@@ -53,12 +57,13 @@ function parse(real) {
     let read;
     try {
       const lines = new LineCounter();
-      const doc = parseDocument(readFileSync(real, 'utf8'), {lineCounter: lines, merge: true, logLevel: 'silent'});
-      // Azure repeats a `${{ if }}` key, and every system takes the last of two equal keys.
-      if (doc.errors.some(e => e.code !== 'DUPLICATE_KEY')) throw doc.errors[0];
+      // Azure repeats a `${{ if }}` key, and every system takes the last of two equal keys. Checking for them
+      // also takes minutes on a file with very many keys.
+      const doc = parseDocument(readFileSync(real, 'utf8'), {lineCounter: lines, merge: true, logLevel: 'silent', uniqueKeys: false});
+      if (doc.errors.length) throw doc.errors[0];
       // GitLab's `!reference` points elsewhere in the pipeline: it must not read as the list of names it is written as.
       visit(doc, {Seq: (_, node) => node.tag === '!reference' ? new Scalar('!reference') : undefined});
-      read = {data: doc.toJS({maxAliasCount: 100}), doc, lines};
+      read = {data: doc.toJS({maxAliasCount: 100}), doc, lines, aliases: new Map(), keys: new Map()};
     } catch {
       read = {why: 'not valid YAML'};
     }
@@ -68,13 +73,18 @@ function parse(real) {
 }
 
 /** The line of the key or item at a path, or of the last part of it that exists. */
-function lineAt({doc, lines}, path) {
+function lineAt({doc, lines, aliases, keys}, path) {
   let node = doc.contents;
   let offset = node?.range?.[0] ?? 0;
   for (const key of path) {
-    if (isAlias(node)) node = node.resolve(doc);
+    // Finding what an alias stands for reads the whole document, so each is found once.
+    if (isAlias(node)) {
+      if (!aliases.has(node)) aliases.set(node, node.resolve(doc));
+      node = aliases.get(node);
+    }
     if (isMap(node)) {
-      const pair = node.items.findLast(p => String(p.key?.value ?? p.key) === String(key));
+      if (!keys.has(node)) keys.set(node, new Map(node.items.map(p => [String(p.key?.value ?? p.key), p])));
+      const pair = keys.get(node).get(String(key));
       if (!pair) break;
       offset = pair.key?.range?.[0] ?? offset;
       node = pair.value;

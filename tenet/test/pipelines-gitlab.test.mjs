@@ -51,8 +51,8 @@ b: {extends: [.base], allow_failure: false, before_script: [], rules: [{if: $X}]
 c: {script: [x], only: [main]}
 d: {script: [x], except: [tags], allow_failure: {exit_codes: [3]}, when: on_failure}
 `));
-  assert.deepEqual(jobs.a.steps.map(s => [s.run, s.line, s.mayFail]),
-    [['setup', 1, false], ['npm test', 6, false], ['tidy', 7, true]]);
+  assert.deepEqual(jobs.a.steps.map(s => [s.run, s.at.map(a => a.line), s.mayFail]),
+    [['setup\nnpm test', [1, 6], false], ['tidy', [7], true]]);
   assert.deepEqual([jobs.a.mayFail, jobs.a.manual, jobs.a.condition, jobs.a.always], [true, true, false, false]);
   assert.deepEqual(jobs.b.steps.map(s => s.run), ['npm test', 'tidy']);
   assert.deepEqual([jobs.b.mayFail, jobs.b.condition, jobs.b.always], [false, true, true]);
