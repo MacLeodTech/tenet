@@ -650,8 +650,9 @@ holds the same.
   list, the services of a file it does not reach are left as comments, unless that file has a `name:` of its own (it is
   run by itself). A path starting with a variable is matched by the rest of it: `.env` is not read.
 - **Stacks are grouped**, each as a `system` that `contains` its parts, so [`--views`](#views-of-a-large-design) works
-  with no editing. A stack is the folder of a Compose file, else a Kubernetes namespace a manifest names, else a
-  Terraform module (from a plan) or the folder of a `.tf` file. There is no group for the top folder of the repository,
+  with no editing. A stack is the folder of a Compose file, else a Kubernetes namespace a manifest names, else the
+  Helm chart or subchart a rendered part came from, else a Terraform module (from a plan) or the folder of a `.tf` file,
+  else a Bicep module (a nested deployment) or a CloudFormation template. There is no group for the top folder of the repository,
   for a single part, or when there would be only one group. A group holds the parts written as fact; a stack that is all
   guesses is commented out with them. A group named like a part gets `-stack` added to its id.
 - **ARM templates** tracked in the repository are read. For **Bicep**, compile it yourself, then give `discover` the

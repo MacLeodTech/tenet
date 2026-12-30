@@ -23,6 +23,44 @@ def groups(design):
     return {key: node["contains"] for key, node in design["nodes"].items() if "contains" in node}
 
 
+def arm_template(*resources):
+    return json.dumps({"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                       "resources": list(resources)})
+
+
+def arm_module(name, *apps):
+    inner = json.loads(arm_template(*({"type": "Microsoft.Web/sites", "name": a} for a in apps)))
+    return {"type": "Microsoft.Resources/deployments", "name": name, "properties": {"template": inner}}
+
+
+def stack(*queues):
+    return json.dumps({"Resources": {q: {"Type": "AWS::SQS::Queue"} for q in queues}})
+
+
+class FormatGroups(unittest.TestCase):
+    def test_each_bicep_module_is_a_group(self):
+        design, text, _ = draft({"main.json": arm_template(
+            arm_module("web", "shop", "admin"), arm_module("jobs", "mailer", "sweeper"),
+            {"type": "Microsoft.Web/sites", "name": "root-app"})})
+        self.assertEqual(groups(design), {"web": ["admin", "shop"], "jobs": ["mailer", "sweeper"]})
+        self.assertIn("bicep module web", text)
+
+    def test_each_cloudformation_template_is_a_group(self):
+        design, text, _ = draft({"billing.template.json": stack("Invoices", "Refunds"),
+                                 "infra__orders.yaml": stack("Checkout", "Returns")})
+        self.assertEqual(groups(design), {"billing": ["invoices", "refunds"], "orders": ["checkout", "returns"]})
+        self.assertIn("cloudformation template infra/orders.yaml", text)
+
+    def test_each_helm_chart_is_a_group_when_no_namespace_is_named(self):
+        docs = [f"# Source: {chart}/templates/{name}.yaml\n{workload(name)}" for chart, name in
+                (("shop", "api"), ("shop", "web"), ("shop/charts/queue", "broker"), ("shop/charts/queue", "relay"))]
+        with repo(**{"readme.txt": "x"}) as d, tempfile.TemporaryDirectory() as out:
+            rendered = Path(out) / "rendered.yaml"
+            rendered.write_text("\n---\n".join(docs))
+            design = yaml.safe_load(written(discover(Path(d), ["readme.txt"], manifests=rendered))[0])
+        self.assertEqual(groups(design), {"queue": ["broker", "relay"], "shop": ["api", "web"]})
+
+
 class Groups(unittest.TestCase):
     def test_each_compose_folder_is_a_group(self):
         design, text, items = draft({"media__compose.yaml": service("player", "index"),
