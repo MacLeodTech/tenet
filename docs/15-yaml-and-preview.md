@@ -244,6 +244,10 @@ its own Terraform plan. The design is still checked whole.
 
 ### What this does not prove
 
+A crossing is "met" only when all four rules are asked of it; with fewer, it is "to validate" and says which are
+missing. Each connection is judged by itself, not a chain: staging to a shared hub and on to production passes
+SEC-ZONE-01, so review what goes through a hub.
+
 The rules judge the design. No firewall's own rules are read, so the crossing list marks every real firewall "to
 validate", also where the design rules are met. Route tables, network peering and service mesh policy are not read.
 

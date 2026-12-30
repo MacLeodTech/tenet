@@ -15,9 +15,10 @@ const INK = '#111111', GREY = '#555555';
 const STYLE = {
   failed: {colour: '#C0392B', width: 2.4, dash: '', sign: '✖ '},
   'to validate': {colour: '#8A6D00', width: 1.8, dash: '4 3', sign: '? '},
+  waived: {colour: '#6B7280', width: 1.6, dash: '9 3', sign: 'waived: '},
   plain: {colour: '#6B7280', width: 1.4, dash: '', sign: ''},
 };
-const RANK = {failed: 2, 'to validate': 1};
+const RANK = {failed: 3, 'to validate': 2, waived: 1};
 const styleOf = result => STYLE[result] ?? STYLE.plain;
 const worse = (a, b) => (RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a;
 
@@ -28,7 +29,8 @@ function connectionsOf(arch, findings, ran) {
   return (arch.relationships ?? []).flatMap(r => hopsOf(r).map(hop => {
     const id = r['unique-id'];
     const own = findings.some(f => f.element === id && f.severity === 'error') ? 'failed'
-      : findings.some(f => f.element === id && f.unverified) ? 'to validate' : 'met';
+      : findings.some(f => f.element === id && f.unverified) ? 'to validate'
+        : findings.some(f => f.element === id && f.message.includes('(waived by ')) ? 'waived' : 'met';
     return {id, from: hop.from.id, to: hop.to.id, firewalls: hop.firewalls, protocol: typeof r.protocol === 'string' ? r.protocol : '',
       result: worse(crossed.get(id) ?? 'met', own)};
   }));
@@ -41,17 +43,19 @@ const arrows = `<defs>${Object.entries(STYLE).map(([name, {colour}]) =>
 /** Where a line goes through the bar of a firewall it passes. Crossing any other bar is only the page. */
 function passes(points, bars, firewalls) {
   const between = (v, a, b) => v > Math.min(a, b) && v < Math.max(a, b);
-  return bars.filter(b => firewalls.includes(b.id)).flatMap(b => {
+  const found = bars.filter(b => firewalls.includes(b.id)).flatMap(b => {
+    const reach = b.reach ?? b;
     for (const [k, to] of points.slice(1).entries()) {
       const from = points[k];
       const middle = b.vertical ? b.x + b.width / 2 : b.y + b.height / 2;
-      if (!b.vertical && from.x === to.x && between(middle, from.y, to.y) && between(from.x, b.x, b.x + b.width))
+      if (!b.vertical && from.x === to.x && between(middle, from.y, to.y) && between(from.x, reach.x, reach.x + reach.width))
         return [{id: b.id, x: from.x, y: middle}];
       if (b.vertical && from.y === to.y && between(middle, from.x, to.x) && between(from.y, b.y, b.y + b.height))
         return [{id: b.id, x: middle, y: from.y}];
     }
     return [];
   });
+  return [...new Map(found.map(d => [d.id, d])).values()];
 }
 
 /** The protocol stands beside the arrowhead; arrows that end near each other take turns at two heights. */
@@ -80,6 +84,10 @@ function drawLines(lines, connections, bars) {
   });
 }
 
+const reach = b => b.reach && b.reach.width > b.width
+  ? `<line class="tenet-reach" data-for="${escapeXml(b.id)}" x1="${b.reach.x}" x2="${b.reach.x + b.reach.width}" ` +
+    `y1="${b.y + b.height / 2}" y2="${b.y + b.height / 2}" stroke="#B4453B" stroke-dasharray="3 4"/>` : '';
+
 const bar = (b, name) => `<g class="tenet-bar" data-for="${escapeXml(b.id)}">` +
   `<rect x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}" rx="3" fill="#FDE8E8" stroke="#B4453B"/>` +
   (b.vertical ? svgText(0, 0, name, `transform="translate(${b.x + 11} ${b.y + 8}) rotate(90)" fill="#8A2F27" font-weight="bold"`, 10)
@@ -106,7 +114,8 @@ function picture({model, parts, connections, names, title, subtitle, findings, r
   const bars = placed.bars.map(b => bar(b, names.get(b.id) ?? b.id));
 
   const rows = [['Red ✖ breaks a rule. Amber dashed ? is for a person to validate. A firewall\'s own rules are not read.', GREY],
-    ['A dot is where a connection passes a firewall. A line without one only crosses that firewall on the page.', GREY]];
+    ['A dot is where a connection passes a firewall. A line without one only crosses that firewall on the page.', GREY],
+    ['A firewall of one environment is solid there and dashed beyond, where connections from outside pass it.', GREY]];
   for (const f of findings)
     rows.push([[f.severity === 'error' ? '✖' : '⚠', f.element && `${f.element}:`, f.control, f.message].filter(Boolean).join(' '),
       f.severity === 'error' ? '#C0392B' : '#8A6D00']);
@@ -122,7 +131,7 @@ function picture({model, parts, connections, names, title, subtitle, findings, r
     arrows, '<rect width="100%" height="100%" fill="#fff"/>',
     svgText(MARGIN, 30, title, `class="tenet-title" font-weight="bold" fill="${INK}"`, 19),
     svgText(MARGIN, 48, subtitle, `class="tenet-subtitle" fill="${GREY}"`, 12),
-    `<g transform="translate(${MARGIN} ${top})">`, ...frames, ...bars, ...drawLines(placed.lines, connections, placed.bars), ...boxes, '</g>',
+    `<g transform="translate(${MARGIN} ${top})">`, ...frames, ...placed.bars.map(reach), ...bars, ...drawLines(placed.lines, connections, placed.bars), ...boxes, '</g>',
     ...wrapped.map(([part, colour], i) => svgText(MARGIN, bottom + 12 + i * 16, part, `fill="${colour}"`)),
     '</svg>'].join('\n');
 }
@@ -158,11 +167,11 @@ function summary(all) {
     const id = node['unique-id'], block = all.blocks.get(id);
     if (!block) continue;
     const {zone, environment} = places[id];
-    const as = `summary ${block} ${zone} ${environment}`;
-    stands.set(id, as);
-    places[as] = places[id];
     // A use is named for its block's title unless the design names it.
     const use = id.slice(0, id.lastIndexOf('.'));
+    const as = `summary ${use} ${zone} ${environment}`;
+    stands.set(id, as);
+    places[as] = places[id];
     if (!merged.has(as)) merged.set(as, {'unique-id': as, 'node-type': 'system', name: all.names.get(use) ?? block});
   }
   const links = new Map();

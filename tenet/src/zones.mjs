@@ -7,6 +7,8 @@ const PLACES = 'tenet-zones', CROSSING = 'tenet-crossing';
 export const OUTSIDE = ['internet', 'external'];
 const KEYS = {environment: ['name', 'production', 'shared'], zone: ['name', 'cloud', 'dmz']};
 
+const FLAGS = ['production', 'shared', 'dmz'];
+
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** A value tenet keeps in an element's metadata, which CALM allows as one map or a list of them. */
@@ -22,6 +24,12 @@ function setMeta(element, key, value) {
 export const zonesOf = arch => metaOf(arch, PLACES);
 export const hopsOf = relationship => metaOf(relationship, CROSSING) ?? [];
 
+/** Refuse a design that writes what only tenet may: the checks would believe it. */
+export function refuseOwnKeys(arch, fail) {
+  for (const element of [arch, ...arch.nodes, ...arch.relationships]) for (const key of [PLACES, CROSSING])
+    if (metaOf(element, key) !== null) fail(`"${key}" in metadata is written by tenet; take it out`);
+}
+
 /** The environments or zones as a list, in the order written. */
 function declared(map, what, fail) {
   const key = `${what}s`;
@@ -33,6 +41,8 @@ function declared(map, what, fail) {
     // A mistyped "production" must not quietly leave an environment unprotected.
     if (unknown) fail(`${what} '${id}' has no key called '${unknown}'`, key, id);
     if (OUTSIDE.includes(id)) fail(`'${id}' is built in and cannot be declared`, key, id);
+    for (const flag of FLAGS) if (settings[flag] !== undefined && typeof settings[flag] !== 'boolean')
+      fail(`"${flag}" of ${what} '${id}' is true or false`, key, id);
     return {id, ...settings};
   });
 }

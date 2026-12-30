@@ -80,7 +80,7 @@ test('a box of the summary is red when something inside it fails', async () => {
   result.findings.push({severity: 'error', element: 'bill.api', control: 'SEC-LOG-01', message: 'm'});
   writeGrids(file, result);
   const summary = readFileSync(join(dirname(file), 'design.zones.svg'), 'utf8');
-  assert.match(summary, /class="tenet-fail" data-for="summary billing app prod"/);
+  assert.match(summary, /class="tenet-fail" data-for="summary bill app prod"/);
 });
 
 test('a picture tenet did not write is left alone', async () => {

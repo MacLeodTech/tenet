@@ -3,7 +3,7 @@ import {isSeq, LineCounter, parseDocument} from 'yaml';
 import {expand} from './blocks.mjs';
 import {DesignError} from './design-error.mjs';
 import {KINDS} from './kinds.mjs';
-import {applyZones} from './zones.mjs';
+import {applyZones, refuseOwnKeys} from './zones.mjs';
 
 const SCHEMA = 'https://calm.finos.org/release/1.2/meta/calm.json';
 /** Keys of the short form; everything else at the top level is CALM and passes through. */
@@ -323,6 +323,7 @@ export function convert(text, library) {
   // The design as a whole takes the same short list as a part does.
   if (Array.isArray(data.controls)) passThrough.controls = expandControls(data.controls, ['controls']);
   const arch = {$schema: SCHEMA, ...passThrough, nodes, relationships};
+  refuseOwnKeys(arch, message => { throw new DesignError(message, line('relationships')); });
   if (data.environments !== undefined || data.zones !== undefined)
     applyZones(arch, data, (message, ...path) => {
       // Connections of "connects" come after those "contains" makes.

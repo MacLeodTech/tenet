@@ -2,6 +2,7 @@
  * Where each part of a zoned design goes: environments are columns, zones are rows, and a firewall is a bar on the
  * border it guards. Nothing is solved for: a part's place in the design decides its place in the picture.
  */
+import {textWidth} from './shapes.mjs';
 import {OUTSIDE} from './zones.mjs';
 
 const LEFT = 130, HEADER = 34, PAD = 16, GAP = 48, GUTTER = 24, BAR = 14, LEVEL = 18, MIN_COLUMN = 200;
@@ -25,10 +26,12 @@ function barsOf(model, rows) {
     const [first, second] = [rowsOf(rows, a), rowsOf(rows, b)];
     if (!first.length || !second.length) return [];
     const [low, high] = [first, second].sort((x, y) => x[0] - y[0]);
-    // Two clouds meet where the later one starts; two zones meet beside the first named.
+    // Two clouds meet wherever rows of one give way to rows of the other; two zones meet beside the first named.
     const cloud = !rows.some(r => r.id === a);
-    const gap = cloud ? high[0] : second[0] > first[0] ? first[0] + 1 : first[0];
-    return [{id, axis: 'rows', gap, column: environment}];
+    const ordered = [...low, ...high].sort((x, y) => x - y);
+    const gaps = cloud ? ordered.filter((row, k) => k && first.includes(row) !== first.includes(ordered[k - 1]))
+      : [second[0] > first[0] ? first[0] + 1 : first[0]];
+    return gaps.map(gap => ({id, axis: 'rows', gap, column: environment}));
   });
 }
 
@@ -38,11 +41,8 @@ function stack(bars) {
   for (const bar of bars) {
     const key = `${bar.axis} ${bar.gap}`;
     const taken = levels.get(key) ?? [];
-    let level = taken.findIndex(used => bar.column !== null && !used.has(null) && !used.has(bar.column));
-    if (level < 0) level = taken.push(new Set()) - 1;
-    taken[level].add(bar.column);
+    bar.level = taken.push(bar.id) - 1;
     levels.set(key, taken);
-    bar.level = level;
   }
   return (axis, gap) => (levels.get(`${axis} ${gap}`)?.length ?? 0) * LEVEL;
 }
@@ -67,7 +67,8 @@ export function place(model, parts, sizeOf, gutters = {}) {
   if (short > 0) columns.forEach(c => c.width += Math.ceil(short / columns.length));
 
   const channels = {columns: [], rows: []};
-  let x = LEFT;
+  const left = Math.max(LEFT, ...rows.map(r => Math.ceil(textWidth(r.name, 13)) + GUTTER));
+  let x = left;
   for (let i = 0; i <= columns.length; i++) {
     const free = gutters.columns?.[i] ?? GUTTER, taken = reserved('columns', i);
     channels.columns.push({x: x + taken, width: free, start: x});
@@ -107,8 +108,9 @@ export function place(model, parts, sizeOf, gutters = {}) {
     if (axis === 'columns')
       return {id, x: channels.columns[gap].start + level * LEVEL + 2, y: HEADER, width: BAR, height: y - HEADER, vertical: true};
     // A firewall for every environment reaches over the outer gutters too, so no line can seem to go round it.
-    const over = columns.find(c => c.id === column) ?? {x: channels.columns[0].start, width: x - channels.columns[0].start};
-    return {id, x: over.x, y: channels.rows[gap].start + level * LEVEL + 2, width: over.width, height: BAR, vertical: false};
+    const reach = {x: channels.columns[0].start, width: x - channels.columns[0].start};
+    const over = columns.find(c => c.id === column) ?? reach;
+    return {id, x: over.x, y: channels.rows[gap].start + level * LEVEL + 2, width: over.width, height: BAR, vertical: false, reach};
   });
   return {width: x, height: y, columns, rows, boxes, bars: drawn, channels};
 }
