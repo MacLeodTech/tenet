@@ -7,6 +7,8 @@ export const DEFAULT_RULES = ['tests', 'dependency-scan'].map(pipeline => ({pipe
 const STRICTNESS = ['show', 'warn', 'error'];
 const PRODUCTION = /(?<![a-z0-9])(production|prod|prd|live)(?![a-z0-9])/i;
 const NOT_PRODUCTION = /(?<![a-z0-9])(non|pre)[-_ ]?(production|prod|prd|live)|^review\//i;
+// The environment GitHub Pages publishes from: what is there is public.
+const PAGES = 'github-pages';
 const EXPRESSION = /\$\{\{|\$\(|\$\{?[A-Za-z_]/;
 
 export function pipelineRules(standards, setNames) {
@@ -33,7 +35,7 @@ function held(job, rule) {
   if (name === null) return {note: 'no environment is named, so it is held to the production rules'};
   const matches = rule.environments.some(list => list
     ? list.some(e => e.toLowerCase() === name.toLowerCase())
-    : job.tier === 'production' || (PRODUCTION.test(name) && !NOT_PRODUCTION.test(name)));
+    : job.tier === 'production' || name === PAGES || (PRODUCTION.test(name) && !NOT_PRODUCTION.test(name)));
   if (matches) return {note: null};
   // An expression can name production whatever else it names.
   return EXPRESSION.test(name) && !/^review\//i.test(name) && job.tier === null
