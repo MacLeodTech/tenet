@@ -31,20 +31,20 @@ function diff(asBuilt, design = approved) {
 test('different wording and no custom connection id is no change', () => {
   const r = diff(approved.replace('Web app', 'The front end').replace(', unique-id: front-door', ', description: hello'));
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(r.findings(), []);
-  assert.match(r.svg(), /No differences from the approved design/);
+  assert.deepEqual(r.findings().map(f => f.group), ['noted', 'noted', 'noted']);
+  assert.match(r.svg(), /No change needs the board/);
 });
 
 test('a changed icon is no change', () => {
-  assert.deepEqual(diff(approved.replace('db: {type: database}', 'db: {type: database, icon: cache}')).findings(), []);
+  assert.deepEqual(diff(approved.replace('db: {type: database}', 'db: {type: database, icon: cache}')).findings().map(f => f.group), ['noted']);
 });
 
 test('an added part and a removed connection', () => {
   const r = diff(`${approved.replace('  - api -> db: JDBC\n', '  - api -> cache: TCP\n')
     .replace('connects:', '  cache: {type: database}\nconnects:')}`);
-  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.deepEqual(r.findings().map(f => [f.severity, f.source, f.element]),
-    [['warning', 'diff', 'cache'], ['warning', 'diff', 'r-api-cache'], ['warning', 'diff', 'r-api-db']]);
+    [['error', 'diff', 'cache'], ['error', 'diff', 'r-api-cache'], ['error', 'diff', 'r-api-db']]);
   assert.match(r.svg(), /class="tenet-added" data-for="cache"/);
   assert.match(r.svg(), /<polyline class="tenet-added" data-for="r-api-cache"/);
   assert.match(r.svg(), /<polyline class="tenet-removed" data-for="r-api-db"/);
@@ -67,7 +67,7 @@ test('a changed type and a lost control', () => {
 
 test('a removed part is still drawn, and marked', () => {
   const r = diff(approved.replace(', db]', ']').replace('  db: {type: database}\n', '').replace('  - api -> db: JDBC\n', ''));
-  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.deepEqual(r.findings().map(f => f.element), ['db', 'r-api-db']);
   assert.match(r.svg(), /class="tenet-removed" data-for="db"/);
 });
@@ -79,7 +79,7 @@ test('a part moved out of its system', () => {
 });
 
 test('a second file that is missing or not a design', () => {
-  assert.equal(diff('nodes: [').status, 1);
+  assert.equal(diff('nodes: [').status, 2);
   const r = spawnSync(process.execPath, [bin, 'diff', 'only.yaml'], {encoding: 'utf8'});
   assert.equal(r.status, 2);
 });

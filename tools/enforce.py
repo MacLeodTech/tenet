@@ -40,6 +40,9 @@ Checks
   judge the part; one that cannot is reported as not verified.
   paths-must-traverse     from, to, must-pass-type[]?, must-pass-id[]?, message
                                                                   every path in the model must cross these hops
+  zone-rule               rule, message                           a rule on the borders between zones and
+                                                                  environments; on a connection it judges that
+                                                                  one, on the design every one
 
   --only X      compose or terraform: run only the checks that read that input, and note as
                 not verified every control that has none
@@ -691,7 +694,7 @@ CONFIGURES = {
     "aws_redshift_parameter_group": ("aws_redshift_cluster",),
 }
 
-MODEL_CHECKS = ("paths-must-traverse",)
+MODEL_CHECKS = ("paths-must-traverse", "zone-rule")
 # Checks that answer one question from different inputs.
 SOURCES = ("tf-settings", "compose-not-published")
 INPUT_CHECKS = {"compose": ("compose-socket-holders", "compose-images-pinned", "compose-not-published", "tf-encrypted"), "terraform": ("tf-attribute", "tf-settings", "tf-encrypted", "tf-tls", "tf-exposure", "tf-ports"),
@@ -794,6 +797,42 @@ def naming(nodes, resources, address):
     return [("node", nid) for nid, node in nodes.items()
             if (given := (runtime(node) or {}).get("terraform-address"))
             and any(address in instances(everything, a) for a in addresses(given))]
+
+ENCRYPTED = {"https", "tls", "mtls", "sftp", "ssh", "ldaps", "ftps", "amqps", "mqtts", "wss"}
+CLEAR = {"http", "ftp", "ldap", "amqp", "mqtt", "ws", "telnet", "smtp"}
+
+def meta(element, key):
+    """A value tenet keeps in metadata, which CALM allows as one map or a list of them."""
+    held = element.get("metadata") or []
+    return next((m[key] for m in (held if isinstance(held, list) else [held]) if isinstance(m, dict) and key in m), None)
+
+def broken(rule, hop, protocol):
+    """True if a connection's hop breaks the rule, None if that cannot be told."""
+    start, end, borders = hop["from"], hop["to"], hop["borders"]
+    if rule == "non-production-to-production":
+        return bool(start["environment"] and not start["production"] and not start["shared"] and end["production"])
+    if rule == "internet-to-dmz":
+        return start["zone"] == "internet" and not end["dmz"]
+    if rule == "crossing-firewall":
+        return bool(borders) and not hop["firewalls"]
+    if not borders: return False
+    name = str(protocol or "").lower()
+    return False if name in ENCRYPTED else True if name in CLEAR else None
+
+def zone_rule(out, arch, element, control, check):
+    """Judge one connection, or for a control of the whole design each of them."""
+    message = check["message"]
+    if meta(arch, "tenet-zones") is None:
+        out.skipped(element, control, message, "the design has no zones"); return
+    for r in arch.get("relationships", []):
+        if element[1] not in (None, r["unique-id"]): continue
+        for hop in meta(r, "tenet-crossing") or []:
+            verdict = broken(check["rule"], hop, r.get("protocol"))
+            connection = ("relationship", r["unique-id"])
+            path = f"{hop['from']['id']} -> {hop['to']['id']}"
+            if verdict: out.add(connection, control, message, path)
+            elif verdict is None:
+                out.skipped(connection, control, message, f"it cannot be told whether {r.get('protocol') or 'no protocol'} is encrypted")
 
 def run(arch, repo, compose=None, tfshow=None, model_only=False, only=None, tf_dir=None, kubernetes=None):
     out, ran, searched = Violations(only), 0, {}
@@ -1015,6 +1054,8 @@ def run(arch, repo, compose=None, tfshow=None, model_only=False, only=None, tf_d
                         key = cid, r["address"], json.dumps(rules[r["type"]], sort_keys=True)
                         if named_part: answered.add(key)
                         else: unnamed.append((key, out[before:]))
+            elif t == "zone-rule":
+                zone_rule(out, arch, el, cid, c)
             elif t == "paths-must-traverse":
                 ps = graph_paths(arch, c["from"], c["to"])
                 if not ps: out.add(el, cid, msg, f"no path {c['from']} -> {c['to']} in the model")

@@ -9,7 +9,7 @@ import {DesignError} from './design-error.mjs';
 
 const NAME = /^[\w-]+(\/[\w-]+)*$/;
 const BLOCK_KEYS = ['title', 'description', 'expose', 'nodes', 'connects'];
-const USE_KEYS = ['use', 'name', 'description', 'controls', 'parts'];
+const USE_KEYS = ['use', 'name', 'description', 'controls', 'parts', 'environment'];
 /** What a use may say of a part: its wording, more controls, and where it is deployed. Nothing that relaxes a check. */
 const PART_KEYS = ['name', 'description', 'controls', 'runtime'];
 const DEPLOYED = ['compose-service', 'terraform-address', 'kubernetes-workload'];
@@ -144,6 +144,11 @@ export function expand(parsed, {blocks, controls}) {
       const theirs = written.controls ? {...written, controls: scoped(written.controls, block, inside)} : {...written};
       const own = Object.hasOwn(parts, part) ? added(theirs, parts[part], part, spec.use, failAt('parts', part)) : theirs;
       if (own.contains) own.contains = [own.contains].flat().map(inside);
+      // Where this use runs: each of its parts is there.
+      if (spec.environment !== undefined) {
+        if (own.environment !== undefined) fail(`block '${spec.use}' already says where '${part}' runs`);
+        own.environment = spec.environment;
+      }
       nodes.set(full, own);
       from.set(full, spec.use);
       origins.set(full, Object.hasOwn(parts, part) ? ['nodes', id, 'parts', part] : ['nodes', id, 'use']);

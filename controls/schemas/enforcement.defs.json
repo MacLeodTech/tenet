@@ -8,6 +8,16 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["check", "rule", "message"],
+          "properties": {
+            "check": {"const": "zone-rule"},
+            "rule": {"enum": ["non-production-to-production", "internet-to-dmz", "crossing-firewall", "crossing-encrypted"]},
+            "message": {"type": "string"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": [
             "check",
             "paths",

@@ -12,6 +12,7 @@ import {evaluate, loadStandards, patternsFor} from './standards.mjs';
 import {applyWaivers} from './waivers.mjs';
 import {acceptedProblems, applyAccepted} from './accepted.mjs';
 import {convert, readBlocks, readStandards} from './yaml-to-calm.mjs';
+import {zonesOf} from './zones.mjs';
 
 const BUILT_IN = fileURLToPath(new URL('../../controls', import.meta.url));
 
@@ -20,7 +21,8 @@ const BUILT_IN = fileURLToPath(new URL('../../controls', import.meta.url));
 export function outputsFor(file) {
   const stem = basename(file).replace(/(\.tenet)?\.ya?ml$/i, '');
   const beside = suffix => join(dirname(file), `${stem}${suffix}`);
-  return {svg: beside('.svg'), compareSvg: beside('.compare.svg'), diffSvg: beside('.diff.svg'), previewSvg: beside('.preview.svg'), json: beside('.architecture.json')};
+  return {svg: beside('.svg'), compareSvg: beside('.compare.svg'), diffSvg: beside('.diff.svg'), previewSvg: beside('.preview.svg'), json: beside('.architecture.json'),
+    crossings: beside('.crossings.md'), changes: beside('.changes.md'), changesSvg: beside('.changes.zones.svg'), zonesSvg: beside('.zones.svg')};
 }
 
 function unique(findings) {
@@ -42,7 +44,7 @@ export async function blocksFor(file, text, {updateStandards, locked, offline}) 
 }
 
 /** The control library to use, with the design's blocks, and, when it names standards, what they require. */
-export async function libraryFor(file, text, {library = [], updateStandards, locked, offline}) {
+export async function libraryFor(file, text, {library = [], updateStandards, locked, offline, contained = false}) {
   const wanted = readStandards(text);
   // An extra library wins over earlier ones, so it could quietly replace a control of the standards.
   if (wanted && library.length) throw new Error('--library cannot be used with a design that names standards');
@@ -52,7 +54,7 @@ export async function libraryFor(file, text, {library = [], updateStandards, loc
   let lib, standards;
   if (wanted) {
     const found = await resolveStandards(wanted, where);
-    standards = loadStandards(found.dir, {contained: found.commit !== null});
+    standards = loadStandards(found.dir, {contained: contained || found.commit !== null});
     lib = loadLibrary([standards.library]);
     if (found.warning) warnings.push(found.warning);
   } else lib = loadLibrary([BUILT_IN, ...library]);
@@ -89,7 +91,10 @@ export async function run(file, {repoChecks = false, repo = '.', compose, tfshow
   if (repoChecks) checks.push(await checkRepo(arch, {repo: resolve(repo), compose, tfshow: tfshow && resolve(tfshow),
     kubernetes: kubernetes && resolve(repo, kubernetes)}));
 
-  let found = unique([...findings, ...checks.flatMap(c => c.findings)]);
+  // Nothing connects to a firewall: it stands on a border, so CALM's warning about that says nothing.
+  const walls = new Set(zonesOf(arch)?.firewalls.map(f => f.id));
+  let found = unique([...findings, ...checks.flatMap(c => c.findings)])
+    .filter(f => !(walls.has(f.element) && f.source === 'validate' && /is not referenced by any relationships/.test(f.message)));
   if (repoChecks) found = applyAccepted(found, meta.accepted, today(), {repo: resolve(repo), design: resolve(file), text});
   // What the standards require before production, read from the repository's own pipeline files.
   const rules = repoChecks && standards ? pipelineRules(standards, sets) : [];
@@ -104,7 +109,7 @@ export async function run(file, {repoChecks = false, repo = '.', compose, tfshow
   const all = [...applyWaivers(found, waivers, today()).map(named),
     ...acceptedProblems(meta.accepted)];
   const ran = checks.every(c => c.ran);
-  return {arch, svg: await draw(arch, all, {checked: ran, passed, subtitle}), findings: all, ran, where, passed};
+  return {arch, svg: await draw(arch, all, {checked: ran, passed, subtitle}), findings: all, ran, where, passed, blocks: meta.blocks};
 }
 
 /** Written in place, not by rename, so an open editor preview sees the change. */

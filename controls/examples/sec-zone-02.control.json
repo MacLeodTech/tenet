@@ -1,0 +1,15 @@
+{
+  "requirement-url": "https://controls.example.invalid/security/sec-zone-02.requirement.json",
+  "config": {
+    "control-id": "SEC-ZONE-02",
+    "name": "Internet entry",
+    "description": "The internet enters only a DMZ",
+    "enforcement": [
+      {
+        "check": "zone-rule",
+        "rule": "internet-to-dmz",
+        "message": "The internet enters only a DMZ"
+      }
+    ]
+  }
+}

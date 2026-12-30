@@ -2,6 +2,9 @@ import {existsSync, statSync} from 'node:fs';
 import {basename, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {compare} from './compare.mjs';
+import {staleCrossings} from './crossings.mjs';
+import {staleChangeGrids, staleGrids, writeChangeGrids, writeReview} from './grid-draw.mjs';
+import {against, staleChanges, summary, writeChanges} from './changes.mjs';
 import {diff} from './diff.mjs';
 import {discover} from './discover.mjs';
 import {doctor} from './doctor.mjs';
@@ -22,6 +25,9 @@ const USAGE = `Usage:
   tenet check  <file.yaml>   the same, plus repository, Compose and Terraform plan checks
   tenet compare <file.yaml>  how a deployment differs from the design, drawn in <name>.compare.svg;
                            takes exactly one of --compose, --tfshow or --kubernetes
+                           --environment <name>: compare only that environment's parts, for a zoned design
+  tenet diff <design.yaml>  what changed from the approval the design names, listed in <name>.changes.md;
+                           exit 1 when the board must see a change, 2 when it could not compare
   tenet diff <approved.yaml> <as-built.yaml>
                            parts, connections and controls that differ, drawn in <as-built>.diff.svg
   tenet pipeline [<file.yaml>] [--repo <dir>]
@@ -41,6 +47,7 @@ const USAGE = `Usage:
 Options:
   --library <dir>     add a control library (repeatable; not with "standards" in the design)
   --update-standards  accept a moved standards tag and rewrite tenet.lock (not with watch)
+  --update-approval   diff: accept a moved approval tag and rewrite tenet.lock
   --locked            for CI: fail instead of adding a pin to tenet.lock
   --strict            check, compare, pipeline: fail when a control's check is not verified
   --format <style>    text (default), json or markdown
@@ -58,7 +65,7 @@ const OPTIONS = {
   library: {type: 'string', multiple: true}, format: {type: 'string', default: 'text'},
   design: {type: 'string'}, repo: {type: 'string'}, compose: {type: 'string'}, tfshow: {type: 'string'}, kubernetes: {type: 'string'}, arm: {type: 'string'},
   cloudformation: {type: 'string', multiple: true},
-  'update-standards': {type: 'boolean'}, add: {type: 'string'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'},
+  'update-standards': {type: 'boolean'}, 'update-approval': {type: 'boolean'}, add: {type: 'string'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'}, environment: {type: 'string'},
   manifests: {type: 'string'},
   stdio: {type: 'boolean'},   // lsp: some editors name the transport
   views: {type: 'boolean'},   // render, watch
@@ -163,7 +170,7 @@ export async function main(argv) {
     }
   }
   if (command === 'pipeline') {
-    if (extra.length || !['text', 'json', 'markdown'].includes(values.format) || (values.locked && values['update-standards'])) {
+    if (extra.length || !['text', 'json', 'markdown'].includes(values.format) || (values.locked && values['update-standards']) || values['update-approval']) {
       console.error(USAGE);
       return 2;
     }
@@ -185,13 +192,15 @@ export async function main(argv) {
     return draft(values);
   }
   if (!['render', 'watch', 'check', 'compare', 'diff', 'scan-context', 'scan-verify'].includes(command) || !file
-      || extra.length !== (command === 'diff' ? 1 : 0)
+      || extra.length > (command === 'diff' ? 1 : 0)
       || (command === 'compare' && [values.compose, values.tfshow, values.kubernetes].filter(Boolean).length !== 1)
       || (values.kubernetes && !['check', 'compare'].includes(command))
       || !['text', 'json', 'markdown'].includes(values.format) || (command === 'watch' && values['update-standards'])
       || (values.views && !['render', 'watch'].includes(command))
       || (values['tf-dir'] && !(command === 'compare' && values.tfshow))
-      || (values.locked && values['update-standards']) || (values.strict && !['check', 'compare'].includes(command))) {
+      || (values.environment !== undefined && command !== 'compare')
+      || (values.locked && values['update-standards']) || (values['update-approval'] && (values.locked || command !== 'diff'))
+      || (values.strict && !['check', 'compare'].includes(command))) {
     console.error(USAGE);
     return 2;
   }
@@ -227,15 +236,41 @@ export async function main(argv) {
   const comparing = command === 'compare';
   const diffing = command === 'diff';
   const output = comparing ? 'compareSvg' : diffing ? 'diffSvg' : 'svg';
-  const drawn = diffing ? extra[0] : file;   // the file the diagram is named after
-  const options = {...values, updateStandards: values['update-standards']};
+  const drawn = diffing ? extra[0] ?? file : file;   // the file the diagram is named after
+  const options = {...values, updateStandards: values['update-standards'], updateApproval: values['update-approval']};
   try {
     const result = comparing ? await compare(file, options)
-      : diffing ? await diff(file, extra[0], options)
+      : diffing ? await diff(extra.length ? file : null, drawn, options)
         : await run(file, {...options, repoChecks: command === 'check'});
     if (!comparing && !diffing) writeArch(file, result.arch);
     writeSvg(drawn, result.svg, output);
     if (result.findings.length || result.ran) console.log(format(result.findings, values.format));
+    // Last on the screen, so that a long run of lines still ends with what matters.
+    if (diffing && values.format === 'text') console.log(`Compared with ${against(result.approval)}. ${summary(result.changes)}`);
+    if (diffing) {
+      try {
+        writeChanges(drawn, result.changes, result.approval);
+      } catch (error) {
+        console.error(explain(error));
+        // The grid of an earlier run must not be read as this one's either.
+        staleChangeGrids(drawn, [explain(error)]);
+        return 2;
+      }
+      try {
+        writeChangeGrids(drawn, result);
+      } catch (error) {
+        console.error(explain(error));
+        return 2;
+      }
+    }
+    if (command === 'render' || command === 'check') {
+      try {
+        writeReview(file, result);
+      } catch (error) {
+        console.error(explain(error));
+        return 2;
+      }
+    }
     // After the findings: a view that cannot be made must not hide them.
     if (values.views) {
       const {written, error} = await tryViews(file, result);
@@ -257,10 +292,20 @@ export async function main(argv) {
     try {
       writeSvg(drawn, withBanner(lastSvg(drawn, output), [message]), output);
       if (values.views) bannerViews(file, [message]);
+      // "diff" made no list or grid from the file it compared with, so those are left as they are.
+      if (diffing) {
+        staleChanges(drawn, message);
+        staleChangeGrids(drawn, [message]);
+      }
+      else {
+        staleCrossings(file, message);
+        staleGrids(file, [message]);
+      }
     } catch (failed) {
       console.error(explain(failed));
       return 2;
     }
-    return design ? 1 : 2;
+    // A comparison that could not be made is never a pass, and never "there are changes".
+    return design && !diffing ? 1 : 2;
   }
 }

@@ -1,0 +1,22 @@
+# Environments and zones
+
+A made-up order system in staging, pre-production and production, in Azure with fraud scoring in AWS. Each app is
+written once in `blocks/` and used in every environment.
+
+```sh
+node ../../tenet/bin/tenet.mjs check design.tenet.yaml --repo .
+```
+
+The check fails on purpose: staging writes to the production database (`SEC-ZONE-01`), and no firewall stands between
+the two environments (`SEC-ZONE-03`).
+
+It draws `design.zones.svg` (every app), `design.zones-shop.svg` and `design.zones-fraud.svg`, and lists the 14 border
+crossings in `design.crossings.md`, with what each firewall should be checked for. In `design.svg` the firewalls stand alone, because nothing connects
+to them: the grids are where they show.
+
+To see what a change to an approved design looks like, copy this folder, edit the copy (remove the data firewall, say)
+and compare:
+
+```sh
+node ../../tenet/bin/tenet.mjs diff design.tenet.yaml /path/to/copy/design.tenet.yaml
+```

@@ -3,10 +3,12 @@ import {isSeq, LineCounter, parseDocument} from 'yaml';
 import {expand} from './blocks.mjs';
 import {DesignError} from './design-error.mjs';
 import {KINDS} from './kinds.mjs';
+import {applyZones, refuseOwnKeys} from './zones.mjs';
 
 const SCHEMA = 'https://calm.finos.org/release/1.2/meta/calm.json';
 /** Keys of the short form; everything else at the top level is CALM and passes through. */
-const OWN_KEYS = ['nodes', 'connects', 'relationships', 'standards', 'blocks', 'waivers', 'accepted', 'pattern'];
+const OWN_KEYS = ['approved', 'nodes', 'connects', 'relationships', 'standards', 'blocks', 'waivers', 'accepted', 'pattern',
+  'environments', 'zones'];
 const CALM_KEYS = ['$schema', '$id', 'title', 'description', 'name', 'unique-id', 'metadata', 'flows', 'controls', 'adrs', 'timelines'];
 
 export {DesignError};
@@ -194,6 +196,21 @@ export function readBlocks(text) {
   return {source, version};
 }
 
+/** Which approved design this one is compared with, or null. */
+export function readApproved(text) {
+  const {data, line} = read(text);
+  if (!Object.hasOwn(data, 'approved')) return null;
+  const fail = message => { throw new DesignError(message, line('approved')); };
+  if (!isObject(data.approved)) fail('"approved" must be a map with a source, a version and the design');
+  const unknown = Object.keys(data.approved).find(key => !['source', 'version', 'design'].includes(key));
+  if (unknown) fail(`"approved" has no key called '${unknown}'`);
+  const {source, version, design} = data.approved;
+  if (typeof source !== 'string' || !source) fail('"approved" needs a source');
+  if (typeof design !== 'string' || !design) fail('"approved" needs the path of the design in it');
+  if (version !== undefined && typeof version !== 'string') fail('put the approved version in quotes');
+  return {source, version, design};
+}
+
 export function convert(text, library) {
   const written = read(text);
   const parsed = expand(written, library);
@@ -321,6 +338,13 @@ export function convert(text, library) {
   // The design as a whole takes the same short list as a part does.
   if (Array.isArray(data.controls)) passThrough.controls = expandControls(data.controls, ['controls']);
   const arch = {$schema: SCHEMA, ...passThrough, nodes, relationships};
+  refuseOwnKeys(arch, message => { throw new DesignError(message, line('relationships')); });
+  if (data.environments !== undefined || data.zones !== undefined)
+    applyZones(arch, data, (message, ...path) => {
+      // Connections of "connects" come after those "contains" makes.
+      if (path[0] === 'connects') path = ['connects', path[1] - relationships.filter(r => r['relationship-type']['composed-of']).length];
+      throw new DesignError(message, path[0] === 'nodes' ? keyLine(...path) : line(...path));
+    });
 
   // Node and connection controls were checked above, with their lines; these are the other places.
   const where = locator(parsed, arch);

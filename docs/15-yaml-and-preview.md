@@ -31,7 +31,7 @@ it out where none of CALM's fits, such as for a file the service writes (`- api 
 | `node tenet/bin/tenet.mjs render <file.yaml> --views` | Also [an overview and a picture of each group](#views-of-a-large-design); works with `watch` too |
 | `node tenet/bin/tenet.mjs check <file.yaml>` | The same, plus checks against a repository, Compose file and Terraform plan |
 | `node tenet/bin/tenet.mjs compare <file.yaml>` | How a deployment differs from the design, drawn in `<name>.compare.svg` |
-| `node tenet/bin/tenet.mjs diff <approved.yaml> <as-built.yaml>` | How two designs differ, drawn in `<as-built>.diff.svg` |
+| `node tenet/bin/tenet.mjs diff <approved.yaml> <as-built.yaml>` | What changed and who must see it, in `<as-built>.changes.md`; with one file, against the approval it names |
 | `node tenet/bin/tenet.mjs pipeline [<file.yaml>]` | [Checks the CI/CD pipelines](#check-the-pipelines) of a repository and draws them |
 | `node tenet/bin/tenet.mjs draft --tfshow <plan.json>` | [Drafts a design](#draft-a-design-from-terraform) from a Terraform plan, in `draft.tenet.yaml` or `--out` |
 | `node tenet/bin/tenet.mjs scan-context`, `scan-verify` | Used by the [repository scan](#scan-a-repository) |
@@ -180,6 +180,131 @@ like standards. A finding on a part from a block points at the line that uses it
 Not supported: a block inside a block, values filled into a block's text, more than one source, and completion of the
 ids inside a block.
 
+## Environments and zones
+
+A design can say where each part is: which environment (staging, production) and which zone (DMZ, application, data),
+and which firewall guards each border. `tenet` then draws the design as a grid, checks the border rules and lists
+every crossing for review. Nothing is placed by hand ([example](../examples/landing-zones/)).
+
+```yaml
+environments:                       # the columns, in this order
+  staging: {name: Staging}
+  prod: {name: Production, production: true}
+zones:                              # the rows, outermost first
+  dmz: {cloud: azure}
+  app: {cloud: azure}
+  fraud: {cloud: aws}
+nodes:
+  customer: {type: actor, zone: internet}
+  waf: {type: network, zone: dmz, environment: prod}
+  api: {type: service, zone: app, environment: prod}
+  edge: {type: network, name: Edge firewall, guards: [internet, dmz]}
+connects:
+  - customer -> waf: HTTPS
+  - waf -> api: HTTPS
+```
+
+- A design with `zones` has `environments` too. A design with neither is checked and drawn as before.
+- Every part has a `zone`. `internet` and `external` are built in, stand outside every environment and need no
+  `environment`; every other part needs one. A container has neither: its parts say where they are.
+- An environment may be `production: true`, or `shared: true` for a hub that serves the others.
+- A zone called `dmz`, or with `dmz: true`, is where the internet may come in. `cloud` names the cloud it is in.
+- `guards` makes a part a firewall on the border between two zones, two clouds or two environments. It has no zone and
+  takes no connections: a connection goes from part to part, and the borders it crosses follow from where they are.
+  With `environment`, it guards that environment only.
+- A block is used in an environment with `{use: shop, environment: prod}`; its parts name their own zones.
+
+### The border rules
+
+Four controls, required like any other, under `controls:` for the whole design or by a standard
+([page 16](16-standards-repository.md)). Nothing is judged unless one asks for it.
+
+| Control | A connection breaks it when |
+|---|---|
+| SEC-ZONE-01 | it goes from a non-production environment, other than a shared one, to a production one |
+| SEC-ZONE-02 | it comes from the internet to a part outside a DMZ |
+| SEC-ZONE-03 | it crosses a border and no firewall guards it. Between two environments, only a firewall on that pair counts |
+| SEC-ZONE-04 | it crosses a border in clear text (HTTP, FTP, AMQP and the like). A protocol that does not say, such as JDBC, or none, is not verified |
+
+### What it writes
+
+Beside the design, `render`, `check` and `watch` write:
+
+- `<name>.zones.svg`, the grid: environments across, zones down, firewalls as bars. A dot marks where a connection
+  passes a firewall, and a line hops over one it only crosses. Opened in a browser, a line under the pointer
+  thickens and says where it goes. Red with `✖` breaks a rule; amber, dashed, with `?` is for a person to validate.
+  With two or more blocks, it is a summary with one box for each block in each place, and each block also gets
+  `<name>.zones-<block>.svg`, showing its parts, what they connect to, and the path on through parts that belong to no block, such as a shared
+  gateway.
+- `<name>.crossings.md`: each connection that crosses a border with its protocol, firewall and result, then what each
+  firewall is designed to let through, then everything left to validate, by control. Give this to the security team.
+
+In `<name>.svg` a firewall stands alone, because nothing connects to it.
+
+`compare --environment prod` compares only that environment's parts with a deployment, for when each environment has
+its own Terraform plan. The design is still checked whole.
+
+### What this does not prove
+
+A crossing is "met" only when all four rules are asked of it; with fewer, it is "to validate" and says which are
+missing. Each connection is judged by itself, not a chain: staging to a shared hub and on to production passes
+SEC-ZONE-01, so review what goes through a hub.
+
+The rules judge the design. No firewall's own rules are read, so the crossing list marks every real firewall "to
+validate", also where the design rules are met. Route tables, network peering and service mesh policy are not read.
+
+## Compare with the approved design
+
+When a review board approves a design, later changes can be named and sent back to it.
+
+```yaml
+approved:
+  source: git@example.invalid:board/approved.git   # the board's repository
+  version: order-system-2027-01                     # the tag it made for this approval
+  design: order-system/design.tenet.yaml
+```
+
+```sh
+tenet diff design.tenet.yaml                        # against the approval the design names
+tenet diff approved.tenet.yaml design.tenet.yaml    # against a file
+```
+
+**To approve**, the board copies the design into its repository, with any `blocks` and standards folders it uses and
+its `tenet.lock` when it takes either from Git, commits and tags. The tag is pinned in the project's `tenet.lock` as
+standards are, so a tag that is later moved is an error. `tenet` writes nothing into the approved design.
+A folder also works as a `source`, for trying it out; the result and the job's output say it is not pinned.
+`--library` cannot be used with a named approval: the project's own controls would change what was approved.
+
+Every difference goes in one of three groups:
+
+| Group | What is in it |
+|---|---|
+| **Security controls removed or weakened** | A firewall removed or moved, and each connection that no longer passes one; a control removed or its settings changed; a waiver or accepted finding added, extended or widened; an environment no longer production or newly shared; a zone newly a DMZ or in another cloud; standards or a pattern changed or removed; `runtime.external` or `allowed-sources`; a deployment setting removed, or an address emptied or given fewer resources; a connection given a weaker protocol (mTLS is stronger than HTTPS, TLS and SFTP, which are stronger than any other or none) |
+| **Other changes that need the board** | Parts, connections, environments, zones and firewalls added or removed; a type, zone or environment changed, or a protocol changed for one no weaker; a deployment address added, or given more resources; **and anything not in the other two groups** |
+| **Noted only** | Names, descriptions, titles, icons, decision records; a control, set or `production` mark added; a waiver removed or shortened; a deployment address renamed; a connection or relationship id changed |
+
+What `tenet` reads is compared, after blocks and standards, not the text: a change inside a block is found, and
+reordering a file is not a change. A part whose id changes reads as one removed and one added.
+
+A renamed deployment address and a changed id pass, but either can point something elsewhere, so they are printed as
+warnings and listed under **Noted, but worth a look**. The job's output ends with what it compared and a count of each
+group.
+
+| Exit | Means |
+|---|---|
+| 0 | No change needs the board |
+| 1 | Something needs the board |
+| 2 | The two could not be compared. Never a pass |
+
+It writes `<design>.changes.md`, to take to the board, and a picture: for a zoned design
+`<design>.changes.zones.svg`, the grid with added, removed, moved and changed things marked (and one for each app that
+changed, when there are several); otherwise `<design>.diff.svg`.
+
+**What it does not stop.** A team can point `approved` at another tag or repository, or take the job out of its
+pipeline. Both show in a pull request, so require review of the design and pipeline files. Renaming a deployment
+address is only noted, so a reviewer should look at one that points somewhere unexpected. The comparison is of
+designs: whether the running firewalls match is not checked.
+
 ## Organisation standards
 
 **Standards** say which parts must carry which controls: a `standards.yaml` and a control library laid
@@ -223,7 +348,8 @@ app's repository, see [page 16](16-standards-repository.md).
 
 This applies to standards from Git. The first run writes `tenet.lock` beside the design, with the commit behind the tag (one entry for each
 source and version used by a design in that folder). **Commit it.** A tag
-that later points elsewhere is an error; `--update-standards` accepts the new commit, and the change to
+that later points elsewhere is an error; `--update-standards` accepts the new commit (`--update-approval` for an
+approval's tag), and the change to
 `tenet.lock` shows in your pull request. Fetched standards are cached in `~/.cache/tenet/standards`
 (`TENET_CACHE` changes it), so later runs need no network. A cached copy that has been edited is fetched again. In CI, `--locked` fails instead of
 adding a missing pin; `templates/starter/ci/tenet.yml` is an example job.
@@ -783,7 +909,7 @@ ln -s "$(pwd)/skills/tenet-scan" ~/.claude/skills/tenet-scan
 ```
 
 Then, in the project: `/tenet-scan design.tenet.yaml`. It writes `as-built.tenet.yaml`, `scan-findings.json` and
-the difference drawing `as-built.diff.svg`.
+the change list `as-built.changes.md` and the difference drawing.
 
 The work is split so that the parts that must not be wrong are not left to the model:
 
@@ -793,7 +919,7 @@ The work is split so that the parts that must not be wrong are not left to the m
 | Look for secrets in those files with gitleaks, if installed; a file with one is not given to the model | `scan-context` |
 | Read them, describe the design and make claims, each with a file, line and quote | Claude |
 | Drop every claim whose quote is not there, redact keys and passwords, never report an error | `scan-verify` |
-| Compare parts, connections, types, protocols, containment and controls, ignoring wording | `diff` |
+| Compare the two designs, listing wording changes apart from those that matter | `diff` |
 
 `diff` also works on two designs you wrote yourself.
 

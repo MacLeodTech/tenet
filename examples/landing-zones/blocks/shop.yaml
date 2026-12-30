@@ -1,0 +1,11 @@
+title: Shop
+expose: waf
+nodes:
+  waf: {type: network, name: WAF, zone: dmz}
+  web: {type: webclient, name: Web app, zone: app}
+  api: {type: service, name: Orders API, zone: app}
+  db:  {type: database, name: Orders database, zone: data}
+connects:
+  - waf -> web: HTTPS
+  - web -> api: HTTPS
+  - api -> db: TLS

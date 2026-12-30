@@ -55,6 +55,20 @@ newer check type needs projects to use a newer `tenet` too.
 A control's `paths` describe a repository layout (`src/api/**/*.py`, for example). Set them to yours, or let a project
 adapt them in its design, which shows as a warning.
 
+Rules for the borders of a zoned design ([page 15](15-yaml-and-preview.md#environments-and-zones)) are asked for the
+same way. A rule on `relationship: connects` judges every connection of every design that uses the set:
+
+```yaml
+sets:
+  network:
+    - {control: SEC-ZONE-01, on: {relationship: connects}}
+    - {control: SEC-ZONE-02, on: {relationship: connects}}
+    - {control: SEC-ZONE-03, on: {relationship: connects}}
+    - {control: SEC-ZONE-04, on: {relationship: connects}}
+```
+
+A design without zones cannot be judged by them, so each is reported as not verified.
+
 ## Point a project at it
 
 In the design in the app's repository:

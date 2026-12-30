@@ -1,0 +1,7 @@
+title: Fraud scoring
+expose: score
+nodes:
+  score: {type: service, name: Scoring service, zone: fraud}
+  model: {type: database, name: Model store, zone: fraud}
+connects:
+  - score -> model: TLS

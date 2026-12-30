@@ -43,8 +43,8 @@ end to end. Page 12 covers designs that are not tied to code.
 | 11 | [Workshop plan](11-workshop.md) | A 90-minute session you can run |
 | 12 | [Network and infrastructure](12-network-and-infrastructure.md) | How well does it model large, non-code designs such as Cloudflare, WAF, Azure and data centre paths? |
 | 13 | [Topiary workshop design](13-topiary-workshop-design.md) | Design (not built) for an Architecture-as-Code workshop in Topiary, with the spikes to run first |
-| 14 | [Control library and starter templates](14-control-library-and-templates.md) | Ten reusable security controls with enforcement, and a one-command scaffold for a project |
-| 15 | [The `tenet` command](15-yaml-and-preview.md) | Write a design in short YAML, draw it, check it, compare it with a deployment, draft one from Terraform |
+| 14 | [Control library and starter templates](14-control-library-and-templates.md) | Fourteen reusable security controls with enforcement, and a one-command scaffold for a project |
+| 15 | [The `tenet` command](15-yaml-and-preview.md) | Write a design in short YAML, draw it, check it, show its environments and zones, flag changes from the approved design, compare it with a deployment, draft one from Terraform |
 | 16 | [A repository for your standards](16-standards-repository.md) | Set up standards in their own repository and reference them from an app's repository |
 | 17 | [Installing `tenet`](17-installing.md) | Install, upgrade and uninstall on Windows, macOS and Linux |
 | | [Glossary](glossary.md) | Plain-language definitions |

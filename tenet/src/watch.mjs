@@ -1,6 +1,8 @@
 import {existsSync, watch as watchDir} from 'node:fs';
 import {basename, dirname, resolve} from 'node:path';
+import {staleCrossings} from './crossings.mjs';
 import {withBanner} from './diagram.mjs';
+import {staleGrids, writeReview} from './grid-draw.mjs';
 import {lastSvg, run, writeArch, writeSvg} from './pipeline.mjs';
 import {explain} from './errors.mjs';
 import {bannerViews, tryViews} from './views.mjs';
@@ -26,7 +28,13 @@ export function watch(file, options, {onDone = () => {}} = {}) {
           writeSvg(file, svg);
         }});
         writeSvg(file, result.svg);
-        const error = options.views ? (await tryViews(file, result)).error : undefined;
+        let error = options.views ? (await tryViews(file, result)).error : undefined;
+        // A list of someone else's in the way must not spoil the picture that was just drawn.
+        try {
+          writeReview(file, result);
+        } catch (failed) {
+          error = explain(failed);
+        }
         onDone({findings: result.findings, ran: result.ran});
         if (error) onDone({error});
       }
@@ -37,6 +45,8 @@ export function watch(file, options, {onDone = () => {}} = {}) {
       try {
         writeSvg(file, withBanner(lastSvg(file), [message]));
         if (options.views) bannerViews(file, [message]);
+        staleCrossings(file, message);
+        staleGrids(file, [message]);
       } catch (failed) {
         onDone({error: explain(failed)});
       }

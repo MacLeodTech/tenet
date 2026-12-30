@@ -101,9 +101,10 @@ export async function resolveStandards({source, version}, {projectDir, cacheDir 
   const found = await fetchTag(path ?? source, source, version, entries);
   if (locked && locked !== found.commit)
     throw new Error(`tag ${version} of ${source} has moved: tenet.lock has ${locked}, the tag is now ${found.commit}. ` +
-      'If that is expected, run again with --update-standards.');
+      `If that is expected, run again with ${what === 'approved design' ? '--update-approval' : '--update-standards'}.`);
   const next = [...pins.filter(pin => !same(pin)), {source, version, commit: found.commit}]
     .sort((a, b) => `${a.source} ${a.version}`.localeCompare(`${b.source} ${b.version}`));
-  writeOwn(lockFile, `${JSON.stringify({standards: next}, null, 2)}\n`);
+  // --locked reads the pins and writes nothing.
+  if (!frozen) writeOwn(lockFile, `${JSON.stringify({standards: next}, null, 2)}\n`);
   return found;
 }

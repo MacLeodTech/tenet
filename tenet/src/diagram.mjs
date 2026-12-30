@@ -16,9 +16,11 @@ const BANNER = /<!--tenet-banner-->[\s\S]*?<!--\/tenet-banner-->\n?/;
 
 export const controlIds = element => Object.values(element.controls ?? {})
   .flatMap(domain => domain.requirements ?? []).map(r => r.config?.['control-id']).filter(Boolean);
-const wrap = line => line.match(new RegExp(`.{1,${WRAP}}(\\s|$)|.{1,${WRAP}}`, 'g')) ?? [];
+export const wrap = line => line.match(new RegExp(`.{1,${WRAP}}(\\s|$)|.{1,${WRAP}}`, 'g')) ?? [];
 const text = (x, y, content, attrs = '', size = 11) =>
   `<text x="${x}" y="${y}" font-family="sans-serif" font-size="${size}" ${attrs}>${escapeXml(content)}</text>`;
+
+export {text as svgText};
 
 function relationshipLabel(relationship) {
   const c = relationship['relationship-type']?.connects;

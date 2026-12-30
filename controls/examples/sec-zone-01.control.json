@@ -1,0 +1,15 @@
+{
+  "requirement-url": "https://controls.example.invalid/security/sec-zone-01.requirement.json",
+  "config": {
+    "control-id": "SEC-ZONE-01",
+    "name": "Environment separation",
+    "description": "Non-production never reaches production",
+    "enforcement": [
+      {
+        "check": "zone-rule",
+        "rule": "non-production-to-production",
+        "message": "Non-production never reaches production"
+      }
+    ]
+  }
+}
