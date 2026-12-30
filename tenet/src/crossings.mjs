@@ -5,11 +5,12 @@ import {controlIds} from './diagram.mjs';
 import {outputsFor} from './pipeline.mjs';
 import {isLink, writeOwn} from './write.mjs';
 import {hopsOf, zonesOf} from './zones.mjs';
+import {markdown} from './text.mjs';
 
 const ORDER = ['failed', 'to validate', 'waived', 'met'];
 /** The four border rules. A crossing is met only when all of them were asked of it. */
 const RULES = ['SEC-ZONE-01', 'SEC-ZONE-02', 'SEC-ZONE-03', 'SEC-ZONE-04'];
-const cell = value => String(value).replace(/\s+/g, ' ').replace(/</g, '&lt;').replace(/[\\|]/g, '\\$&');
+const cell = value => markdown(String(value).replace(/\s+/g, ' '));
 
 function names(arch) {
   const model = zonesOf(arch);
@@ -83,7 +84,7 @@ export function crossingsMarkdown(arch, findings, ran = true) {
 }
 
 const stemOf = file => basename(outputsFor(file).svg, '.svg');
-const markerFor = file => `<!--tenet-crossings ${stemOf(file).replaceAll('-->', '')}-->`;
+const markerFor = file => `<!--tenet-crossings ${stemOf(file).replace(/[<>]/g, '')}-->`;
 const ours = (file, path) => isLink(path) || !existsSync(path) || readFileSync(path, 'utf8').startsWith(markerFor(file));
 
 /** Write the list beside the design. A design without zones has none, so an earlier one of ours goes. */

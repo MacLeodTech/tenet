@@ -7,7 +7,7 @@
 
 | From | To | Protocol | Firewall | Design rules | Real firewall | Why |
 |---|---|---|---|---|---|---|
-| Orders API (Staging) | Orders database (Production) | TLS | none | failed | to validate | SEC-ZONE-01 Non-production never reaches production [shop-staging.api -> shop-prod.db]; SEC-ZONE-03 A border crossing passes a firewall [shop-staging.api -> shop-prod.db] |
+| Orders API (Staging) | Orders database (Production) | TLS | none | failed | to validate | SEC-ZONE-01 Non-production never reaches production \[shop-staging.api -\> shop-prod.db\]; SEC-ZONE-03 A border crossing passes a firewall \[shop-staging.api -\> shop-prod.db\] |
 | Customer | WAF (Staging) | HTTPS | Edge firewall | met | to validate |  |
 | Customer | WAF (Pre-production) | HTTPS | Edge firewall | met | to validate |  |
 | Customer | WAF (Production) | HTTPS | Edge firewall | met | to validate |  |

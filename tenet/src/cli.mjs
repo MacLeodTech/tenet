@@ -17,6 +17,7 @@ import {collapse, scanContext, scanVerify} from './scan.mjs';
 import {bannerViews, tryViews} from './views.mjs';
 import {watch} from './watch.mjs';
 import {explain} from './errors.mjs';
+import {terminal} from './text.mjs';
 
 const USAGE = `Usage:
   tenet render <file.yaml>   check the design, write <name>.svg and <name>.architecture.json
@@ -118,7 +119,7 @@ async function pipeline(file, values) {
       locked: values.locked, updateStandards: values['update-standards']});
     if (findings.length || ran) console.log(format(findings, values.format));
     if (!ran) {
-      console.error(`no pipeline was read in ${repo}` + unread.map(u => `\n  ${u.file}: ${u.why}`).join(''));
+      console.error(`no pipeline was read in ${repo}` + unread.map(u => `\n  ${terminal(u.file)}: ${terminal(u.why)}`).join(''));
       return 2;
     }
     if (values.format === 'text') console.log(`Wrote ${written.join(', ')}`);
@@ -246,7 +247,7 @@ export async function main(argv) {
     writeSvg(drawn, result.svg, output);
     if (result.findings.length || result.ran) console.log(format(result.findings, values.format));
     // Last on the screen, so that a long run of lines still ends with what matters.
-    if (diffing && values.format === 'text') console.log(`Compared with ${against(result.approval)}. ${summary(result.changes)}`);
+    if (diffing && values.format === 'text') console.log(terminal(`Compared with ${against(result.approval)}. ${summary(result.changes)}`));
     if (diffing) {
       try {
         writeChanges(drawn, result.changes, result.approval);

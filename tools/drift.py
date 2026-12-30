@@ -203,6 +203,12 @@ def differs(have, want):
     return have != want
 
 
+def shown(text):
+    """One line for a terminal or a build log: there "::" at the start and "##[" are commands."""
+    line = "".join(c if c.isprintable() else " " for c in str(text)).replace("##[", "## [")
+    return line.replace("::", ": :", 1) if line.lstrip().startswith("::") else line
+
+
 def check(arch, inv, kind, report_types=None, plan=None, tf_dir=None):
     findings = []
     nodes = {n["unique-id"]: n for n in arch["nodes"]}
@@ -355,7 +361,7 @@ if __name__ == "__main__":
         if kind == "terraform":
             plan = load_plan(a.terraform)[1]
     except (InputError, drift.InputError) as error:
-        print(error, file=sys.stderr)
+        print(shown(error), file=sys.stderr)
         sys.exit(2)
     found = check(arch, inv, kind, a.tf_types.split(",") if a.tf_types else None, plan, a.tf_dir)
     found += [{"kind": "skipped", "severity": "info", "source": "drift", "element": None, "control": None,
@@ -369,5 +375,5 @@ if __name__ == "__main__":
         if not drifted:
             print("No drift: deployment matches the architecture")
         for line in lines:
-            print(line)
+            print(shown(line))
     sys.exit(1 if (any(f["severity"] == "error" for f in found) if a.json else drifted) else 0)

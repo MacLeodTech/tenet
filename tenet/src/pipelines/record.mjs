@@ -2,6 +2,7 @@
 // line numbers, jobs, environments and step kinds.
 import {draw} from '../diagram.mjs';
 import {kindsOf} from './classify.mjs';
+import {markdown} from '../text.mjs';
 
 const SYSTEMS = {github: 'GitHub Actions', forgejo: 'Forgejo Actions', azure: 'Azure DevOps', gitlab: 'GitLab CI'};
 
@@ -71,10 +72,7 @@ export async function picture(pipeline, {rows, findings, also}) {
     {checked: true, passed, subtitle: `${pipeline.file} · ${SYSTEMS[pipeline.system]}${drawn ? '' : ' · too many waits to draw'}`});
 }
 
-const cell = v => String(v ?? '').replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ').replace(/[\\`*_[\]<>|]/g, '\\$&');
-// An underscore inside a word is not emphasis, and file names are full of them.
-const plain = v => cell(v).replace(/(?<=\w)\\_(?=\w)/g, '_');
-const row = cells => `| ${cells.map(plain).join(' | ')} |`;
+const row = cells => `| ${cells.map(markdown).join(' | ')} |`;
 const table = (heads, rows) => [row(heads), `|${heads.map(() => '---').join('|')}|`, ...rows.map(row)];
 const WAIVER = /\((waived by [\s\S]*|waiver expired on [^)]*)\)$/;
 
@@ -88,7 +86,7 @@ export function record({pipelines, rows, findings, unread, defaults}) {
     : 'What the standards require before production.'];
   for (const pipeline of pipelines) {
     const mine = rows.filter(r => r.file === pipeline.file);
-    lines.push('', `## ${plain(pipeline.file)} (${SYSTEMS[pipeline.system]})`, '');
+    lines.push('', `## ${markdown(pipeline.file)} (${SYSTEMS[pipeline.system]})`, '');
     if (!mine.length) lines.push('No deploy to production was found in this pipeline.');
     else lines.push(...table(['Job', 'Environment', 'Requirement', 'Level', 'Answer', 'Where', 'Why'], mine.map(r => {
       const note = waived.get(`${r.file}#${r.job}\0PIPE-${r.kind}`);
