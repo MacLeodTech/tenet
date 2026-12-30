@@ -15,7 +15,7 @@ export const ruleName = rule => rule.name || rule.where;
 /** A result with what the files cannot settle about it, where there is something. */
 function told(result, doubt) {
   if (!doubt) return result;
-  const why = [doubt.denies.length && `${doubt.denies.join(', ')} may deny some or all of it`,
+  const why = [doubt.denies.length && `${doubt.denies.join(', ')} may deny some ${doubt.part ? '' : 'or all '}of it`,
     doubt.name && 'an approved rule may need it, a host name being one of its addresses'];
   return `${result}; ${why.filter(Boolean).join('; ')}`;
 }

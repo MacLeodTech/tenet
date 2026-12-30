@@ -443,6 +443,8 @@ address cannot be recognised in an export; the report names such parts.
 | still open, closed | A rule to close that is, or is not, still allowed |
 | open before approval, not open | A rule the board has not approved that is, or is not, already allowed |
 
+Two different host names are taken to be two different hosts; only a short name and its full name may be one.
+
 An open result may go on to say what these files cannot settle: that a deny with an unread or named side **may**
 deny some or all of it, or that an approved rule **may** need it, a host name in one of the two being an address in the
 other. Such a line counts as it reads, and the job's exit code is the same, so check it before acting on it.

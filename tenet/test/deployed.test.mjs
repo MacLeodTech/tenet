@@ -215,8 +215,11 @@ test('IPv6 sources count against a rule open to any', () => {
 
 test('a listed host name excuses a single address, never a range', () => {
   const rows = [rule({destination: ['api.example.com']})];
-  for (const destination of ['0.0.0.0/0', '172.16.0.0/12', '0.0.0.0/0 ::/0'])
+  for (const destination of ['0.0.0.0/0', '172.16.0.0/12'])
     assert.equal(beyond([`fw,x,10.0.1.0/24,${destination},tcp,5432,allow`], rows).join(), 'not on the list', destination);
+  // Both families are every address, the listed host's among them.
+  for (const destination of ['any', '0.0.0.0/0 ::/0'])
+    assert.equal(beyond([`fw,x,10.0.1.0/24,${destination},tcp,5432,allow`], rows).join(), 'wider than asked', destination);
   assert.deepEqual(beyond(['fw,x,10.0.1.0/24,172.16.0.1,tcp,5432,allow'], rows), ['cannot tell']);
 });
 
@@ -493,4 +496,70 @@ test('closing a rule against many ordered group denies is quick', () => {
   const started = Date.now();
   assert.equal(byOrder([rule({status: 'to close'})], lines).rows[0].result, 'cannot tell');
   assert.ok(Date.now() - started < 5000, `${Date.now() - started}ms`);
+});
+
+const found = got => got.beyond.map(b => b.result);
+
+test('an unread deny does not hide the read part of a partly read allow', () => {
+  assert.deepEqual(found(byOrder([rule()], ['fw,blocklist,198.51.100.0/24,any,any,any,deny,1',
+    'fw,x,10.0.1.9 GRP,10.0.2.4,tcp,22,allow,2'])), ['not on the list']);
+});
+
+test('a host name in a cell does not hide a pairing nobody asked for', () => {
+  const rows = [rule(), rule({key: 'b', source: ['10.0.3.0/24'], destination: ['10.0.2.5']})];
+  const line = 'fw,x,10.0.1.0/24,10.0.2.4 10.0.2.5 web,tcp,5432,allow';
+  assert.deepEqual(found(byOrder(rows, [`${line},1`])), ['wider than asked']);
+  assert.deepEqual(found(check(rows, [line])), ['wider than asked']);
+  assert.deepEqual(found(byOrder(rows, ['fw,x,10.0.1.0/24 GRP,10.0.2.5,tcp,5432,allow,1'])), ['not on the list']);
+});
+
+test('more extra addresses than listed host names are certainly extra', () => {
+  const rows = [rule(), rule({key: 'w', source: ['web']})];
+  const allow = 'fw,x,10.0.9.8/30,10.0.2.4,tcp,5432,allow,2';
+  assert.deepEqual(found(byOrder(rows, ['fw,d,10.0.9.9 10.0.9.11,any,any,any,deny,1', allow])), ['not on the list']);
+  assert.deepEqual(found(byOrder(rows, ['fw,x,10.0.9.8 10.0.9.10,10.0.2.4,tcp,5432,allow,2'])), ['not on the list']);
+  assert.deepEqual(found(byOrder(rows, ['fw,x,10.0.9.8,10.0.2.4,tcp,5432,allow,2'])), ['cannot tell']);
+});
+
+test('a name among the addresses of a rule to close does not put them all in doubt', () => {
+  const rows = [rule({status: 'to close', source: 'any', destination: ['10.0.2.0/24']})];
+  const lines = ['fw,d,10.0.1.7,10.0.2.4 db,any,any,deny,1', 'fw,a,10.0.1.0/24 web,10.0.2.5,tcp,5432,allow,2'];
+  assert.equal(byOrder(rows, lines).rows[0].result, 'still open');
+});
+
+test('only as much as the host names could stand for is said to be needed', () => {
+  const rows = [rule({status: 'to close', source: 'any'}), rule({key: 'w', source: ['web']})];
+  for (const source of ['any', '10.0.1.0/24', '10.0.1.5 10.0.1.6'])
+    assert.equal(byOrder(rows, [`fw,a,${source},10.0.2.4,tcp,5432,allow,1`]).rows[0].doubt, undefined, source);
+  assert.equal(byOrder(rows, ['fw,a,10.0.1.5,10.0.2.4,tcp,5432,allow,1']).rows[0].doubt?.name, true);
+});
+
+test('a draft rule is in place despite a deny that cannot block what is open before it', () => {
+  const lines = ['fw,a,10.0.1.0/24,10.0.2.4,tcp,5432,allow,1', 'fw,d,GRP,10.0.2.4,tcp,5432,deny,2',
+    'fw,b,10.0.1.0/24,10.0.2.4,tcp,5432,allow,3'];
+  for (const status of ['draft', 'approved']) assert.equal(byOrder([rule({status})], lines).rows[0].result, 'in place', status);
+});
+
+test('both address families denied is all denied', () => {
+  const got = byOrder([rule({status: 'to close', source: 'any'})],
+    ['fw,d,0.0.0.0/0 ::/0,any,any,any,deny,1', 'fw,a,any,10.0.2.4,tcp,5432,allow,2']);
+  assert.equal(got.rows[0].result, 'closed');
+  assert.deepEqual(found(got), []);
+});
+
+test('denies and allows taken in turn are quick', () => {
+  const ip = (net, i) => `10.${net}.${i >> 8}.${i & 255}`;
+  const lines = Array.from({length: 8000}, (_, i) => i % 2
+    ? `fw,a${i},${ip(3, i)},${ip(4, i)},tcp,443,allow,${i}` : `fw,d${i},${ip(1, i)},${ip(2, i)},tcp,${1000 + i},deny,${i}`);
+  const started = Date.now();
+  run([...lines, 'fw,all,any,any,any,any,allow,100000']);
+  assert.ok(Date.now() - started < 8000, `${Date.now() - started}ms`);
+});
+
+test('a pairing no listed rule has under any name is certainly extra', () => {
+  const rows = [rule({source: ['10.0.1.5'], port: '22/tcp', destination: ['10.0.2.4', '10.0.9.9']}),
+    rule({key: 'w', source: ['web'], destination: ['10.0.2.4']})];
+  assert.deepEqual(found(byOrder(rows, ['fw,x,10.0.1.5 web,10.0.9.9 10.0.2.4,tcp,5432,allow,1'])), ['wider than asked']);
+  // Under the name it could be one: not certain.
+  assert.deepEqual(found(byOrder(rows, ['fw,x,10.0.1.5,10.0.2.4,tcp,5432,allow,1'])), ['cannot tell']);
 });

@@ -95,7 +95,11 @@ const isAddress = span => span[0] < V6 && !(span[0] === 0n && span[1] === END);
 const sidesOf = rule => [rule.source, rule.destination, rule.ports];
 const boxes = new WeakMap();
 /** What can be read of a real rule, as a box. */
-const boxOf = rule => boxes.get(rule) ?? boxes.set(rule, sidesOf(rule).map(side => setOf(side.spans))).get(rule);
+const boxOf = rule => boxes.get(rule) ?? boxes.set(rule, sidesOf(rule).map((side, i) => {
+  const set = setOf(side.spans);
+  // All of IPv4 and all of IPv6 is every address there is, and so every host's.
+  return i < 2 && set.length && set[0][0] === 0n && set[0][1] >= V6 ? [[0n, END]] : set;
+})).get(rule);
 const filled = box => box.every(set => set.length);
 const boxMeets = (a, b) => a.every((set, i) => meet(set, b[i]));
 const reaches = (box, list) => list.some(other => boxMeets(box, other));
@@ -153,14 +157,20 @@ function firewall(real) {
   const denies = real.filter(r => r.action === 'deny');
   const ordered = denies.filter(r => r.order !== null).sort((a, b) => a.order - b.order);
   const open = new Map(), sureOf = new Map();
-  let earlier = [], widest = [], next = 0;
+  let earlier = [], widest = [], next = 0, merged = 0;
   for (const allow of real.filter(r => r.action === 'allow').sort((a, b) => a.order - b.order)) {
     const from = next;
     while (allow.order !== null && next < ordered.length && ordered[next].order <= allow.order) next++;
     if (next > from) {
       const added = ordered.slice(from, next);
-      earlier = mergeBoxes([...earlier, ...added.map(boxOf).filter(filled)]);
-      widest = mergeBoxes([...widest, ...added.map(widened).filter(filled)]);
+      earlier.push(...added.map(boxOf).filter(filled));
+      widest.push(...added.map(widened).filter(filled));
+      // Merged only once they have doubled: at every deny, a long alternating list takes the square of its length.
+      if (earlier.length + widest.length > 2 * merged + 32) {
+        earlier = mergeBoxes(earlier);
+        widest = mergeBoxes(widest);
+        merged = earlier.length + widest.length;
+      }
     }
     const left = filled(boxOf(allow)) ? remainder(boxOf(allow), earlier) : [];
     if (!unreadable(allow)) {
@@ -173,7 +183,8 @@ function firewall(real) {
     // What it opens whatever is unread, taking each earlier deny to be as wide as it can.
     const sides = sidesOf(allow);
     const blocked = widest.map(box => box.map((set, i) => sides[i].unknown ? anything(i) : set));
-    sureOf.set(allow, remainder(widened(allow), blocked).map(box => box.map((set, i) => sides[i].unknown ? boxOf(allow)[i] : set)));
+    sureOf.set(allow, [...remainder(widened(allow), blocked).map(box => box.map((set, i) => sides[i].unknown ? boxOf(allow)[i] : set)),
+      ...filled(boxOf(allow)) ? remainder(boxOf(allow), widest) : []]);
   }
   const vague = denies.filter(deny => unreadable(deny) || boxOf(deny).slice(0, 2).some(set => set.some(isName)));
   return {denies, vague, passes: new Map(real.filter(r => open.has(r)).map(r => [r, open.get(r)])), sureOf};
@@ -190,11 +201,12 @@ function alias(a, b) {
 const maybeSame = (mine, theirs) => mine.some(isName) && theirs.some(isAddress) || mine.some(isAddress) && theirs.some(isName)
   || mine.some(span => theirs.some(other => alias(span, other)));
 
-/** Whether two lists of boxes overlap only if a host name in one is what the other says. */
-const onlyByName = (list, others) => list.some(box => others.some(other => {
-  if (!meet(box[2], other[2])) return false;
-  const sides = [0, 1].map(i => maybeSame(box[i], other[i]) ? 'maybe' : meet(box[i], other[i]) ? 'yes' : 'no');
-  return !sides.includes('no') && sides.includes('maybe');
+const holds = set => set.reduce((n, [low, high]) => n + high - low, 0n);
+/** Whether an approved rule could need all of a piece, though only a host name in one of the two can say so. */
+const mayBeNeeded = (piece, needed) => needed.some(other => !less(piece[2], other[2]).length && [0, 1].every(i => {
+  const rest = less(piece[i], other[i]);
+  // A name stands for one address: more than that is open whatever the name is.
+  return !rest.length || maybeSame(rest, other[i]) && holds(rest) <= BigInt(other[i].filter(isName).length || 1);
 }));
 
 /**
@@ -303,13 +315,17 @@ function leftOver(wanted, holes) {
   return count > shown.length ? [...shown, `and ${count - shown.length} more`] : shown;
 }
 
+/** A box as boxes that hold, on each side, host names or addresses and not both. */
+const namesApart = whole => [0, 1].reduce((list, i) => list.flatMap(box => [box[i].filter(isName), box[i].filter(span => !isName(span))]
+  .filter(part => part.length).map(part => box.map((set, j) => j === i ? part : set))), [whole]);
+
 /**
  * What an allow certainly opens of what is wanted, whatever the denies in doubt stand for: each that may come
  * before it is taken as wide as it can be against the piece in hand.
  */
 function beyondDoubt(allow, pieces, doubts, seen) {
   const before = doubts.filter(deny => allow.order === null || deny.order === null || deny.order <= allow.order);
-  return pieces.flatMap(piece => {
+  return pieces.flatMap(namesApart).flatMap(piece => {
     // How wide the denies are taken turns only on their number and on what kind of thing the piece holds.
     const key = [before.length, ...[0, 1].map(i => `${piece[i].filter(isName)} ${piece[i].some(isAddress)}`)].join('|');
     if (!seen.has(key)) seen.set(key, mergeBoxes(before.map(deny => sidesOf(deny).map((side, i) =>
@@ -350,7 +366,7 @@ function judge(rule, real, needed) {
   const seen = new Map(), ranked = [...doubts].sort((a, b) => a.order - b.order);
   const sure = allow => beyondDoubt(allow, opened(allow), ranked, seen);
   const certain = some && (ending ? !doubts.length || allows.some(allow => sure(allow).length)
-    : rule.status === 'approved' && doubts.length > 0 && !subtract(mine, allows.flatMap(sure)).length);
+    : !ending && doubts.length > 0 && !subtract(mine, allows.flatMap(sure)).length);
   // An unread allow can only add access, so it cannot make what is plainly open any less so.
   const result = certain ? rule.status === 'to close' ? 'still open' : rule.status === 'not approved' ? 'open before approval' : 'in place'
     : unsure.length ? 'cannot tell'
@@ -366,8 +382,8 @@ function judge(rule, real, needed) {
       pieces.push(...open);
       mayBlock(allow, open, real, names);
     }
-    const name = pieces.length > 0 && pieces.every(piece => onlyByName([piece], needed));
-    if (names.size || name) doubt = {denies: few(names), name};
+    const name = pieces.length > 0 && mergeBoxes(pieces).every(piece => mayBeNeeded(piece, needed));
+    if (names.size || name) doubt = {denies: few(names), name, ...certain && doubts.length > 0 && {part: true}};
   }
   return {result, by: [...new Set([...allows, ...unsure])], open: some && left.length ? leftOver(wanted, holes) : [], ...doubt && {doubt}};
 }
@@ -395,11 +411,15 @@ const certainlyMore = (list, listed) => list.some(box => tooWide(box, listed));
 function tooWide(box, listed) {
   if (box[2].length && outside(box[2], listed, 2).length) return true;
   return [0, 1].some(i => {
-    const named = listed.some(other => other[i].some(isName));
-    // A listed name may stand for one address, never for a range of them.
-    return outside(box[i], listed, i).some(span => !isName(span) && (!named || span[1] - span[0] > 1n));
+    // Each listed name may stand for one address: more extra addresses than names cannot all be theirs.
+    const names = new Set(listed.flatMap(other => other[i].filter(isName).map(span => span[0])));
+    return holds(shared(outside(box[i], listed, i), [[0n, V6]])) > BigInt(names.size);
   });
 }
+/** Also when some of its plain addresses are paired as nothing listed is, whatever address each name stands for. */
+const certainExcess = (list, listed) => certainlyMore(list, listed)
+  || subtract(list.map(box => box.map((set, i) => i < 2 ? shared(set, [[0n, V6]]) : set)).filter(filled),
+    listed.map(box => box.map((set, i) => i < 2 && set.some(isName) ? anything(i) : set))).length > 0;
 
 /** Whether what can be read of a rule meets one of the boxes. */
 const readMeets = (rule, list) => list.some(box => boxOf(rule).every((set, i) => !set.length || meet(set, box[i])));
@@ -445,7 +465,7 @@ export function checkRules({rows, rules, own}) {
       const denies = few(mayBlock(rule, excess, walls.get(rule.firewall)));
       return denies.length ? {doubt: {denies, name: false}} : {};
     };
-    if (whose === 'ours' && unread && certainlyMore(sureOf.get(rule), all)) {
+    if (whose === 'ours' && unread && certainExcess(sureOf.get(rule), all)) {
       beyond.push({rule, result: readMeets(rule, mine) ? 'wider than asked' : 'not on the list', ...doubted(subtract(sureOf.get(rule), all))});
       continue;
     }
@@ -453,7 +473,7 @@ export function checkRules({rows, rules, own}) {
     const listedAddresses = setOf(all.flatMap(box => [...box[0], ...box[1]].map(span => [...span])));
     const named = mayApply(rule, all) || [0, 1].some(i => boxOf(rule)[i].some(isName) && !meet(boxOf(rule)[i], listedAddresses));
     // A name may be a listed address, so an excess that rests on one is not certain.
-    const sure = whose === 'ours' && !unread && (!named || certainlyMore(open, all));
+    const sure = whose === 'ours' && !unread && (!named || certainExcess(open, all));
     const maybe = whose === 'ours' && !unread && here.get(rule.firewall).flatMap(perhaps)
       // Where the listed rule names no address, a real "any" is still not that address.
       .filter(p => !p.open.some((is, i) => is && everything([rule.source, rule.destination][i])));
