@@ -6,7 +6,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from discover_deploy import compose, dockerfiles, kubernetes, terraform
 from discover_code import code
 from discover import discover, written
-from discover_model import merge
+from discover_model import Found, chosen, merge
 from discover_config import config, endpoint
 
 FIXTURE = ROOT / "tests" / "discover" / "fixture"
@@ -49,6 +49,17 @@ class Compose(unittest.TestCase):
         with repo(**{"tests/compose.yaml": "services:\n  fake: {image: x}\n"}) as d:
             found = compose(Path(d), ["tests/compose.yaml"])
             self.assertEqual((found.parts, found.unread), ([], [("tests/compose.yaml", "test folder")]))
+
+class TestFiles(unittest.TestCase):
+    def test_test_files_beside_the_code_and_e2e_folders_are_left_out(self):
+        names = ["web/src/links.test.ts", "web/src/links.spec.jsx", "web/e2e/totp.ts", "pkg/store_test.go",
+                 "app/test_client.py", "app/client_test.py"]
+        found = Found()
+        kept = list(chosen(found, names + ["web/src/latest.ts", "app/contest.py", "deploy/compose.test.yaml"],
+                           lambda f: True))
+        self.assertEqual(kept, ["app/contest.py", "deploy/compose.test.yaml", "web/src/latest.ts"])
+        self.assertEqual(sorted(f for f, _ in found.unread), sorted(names))
+
 
 class Deploy(unittest.TestCase):
     def test_a_dockerfile_is_a_part_built_from_its_folder(self):

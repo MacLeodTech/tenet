@@ -6,7 +6,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 
-TEST_FOLDERS = {"test", "tests", "fixtures", "__tests__", "testdata", "examples", "node_modules", "vendor"}
+TEST_FOLDERS = {"test", "tests", "fixtures", "__tests__", "testdata", "e2e", "examples", "node_modules", "vendor"}
+# a test kept beside the code it tests: links.test.ts, links.spec.jsx, store_test.go, test_client.py
+TEST_FILE = re.compile(r"(\.(test|spec)\.[cm]?[jt]sx?|_test\.(go|py)|(^|/)test_[^/]*\.py)$")
 
 
 @dataclass
@@ -55,11 +57,13 @@ class Found:
 
 
 def chosen(found, files, wanted):
-    """The files a reader takes, in order; those in test folders are named instead."""
+    """The files a reader takes, in order; tests are named instead."""
     for file in sorted(files):
         if not wanted(file): continue
         if TEST_FOLDERS.intersection(file.split("/")[:-1]):
             found.unread.append((file, "test folder"))
+        elif TEST_FILE.search(file):
+            found.unread.append((file, "test file"))
         else:
             yield file
 
