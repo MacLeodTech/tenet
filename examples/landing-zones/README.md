@@ -23,6 +23,13 @@ node ../../tenet/bin/tenet.mjs rules design.tenet.yaml
 
 The design names no approval, so the list is a draft. One address is left out on purpose and reads "address needed".
 
+The production web app, API and database have their addresses read from a made-up Terraform plan, into
+`design.addresses.found.yaml`. A range taken from a subnet reads "(subnet)":
+
+```sh
+node ../../tenet/bin/tenet.mjs addresses design.tenet.yaml --tfshow plan.prod.json --environment prod
+```
+
 To see what a change to an approved design looks like, copy this folder, edit the copy (remove the data firewall, say)
 and compare:
 

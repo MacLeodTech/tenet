@@ -26,7 +26,13 @@ nodes:
 
   shop-staging:  {use: shop, environment: staging}
   shop-preprod:  {use: shop, environment: preprod}
-  shop-prod:     {use: shop, environment: prod}
+  shop-prod:
+    use: shop
+    environment: prod
+    parts:     # what each part is deployed as, for "tenet addresses"
+      web: {runtime: {terraform-address: azurerm_linux_web_app.web}}
+      api: {runtime: {terraform-address: azurerm_linux_web_app.api}}
+      db:  {runtime: {terraform-address: azurerm_postgresql_flexible_server.orders}}
   fraud-staging: {use: fraud, environment: staging}
   fraud-preprod: {use: fraud, environment: preprod}
   fraud-prod:    {use: fraud, environment: prod}
