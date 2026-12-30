@@ -9,6 +9,7 @@ import {unusable} from './accepted.mjs';
 import {outputsFor} from './pipeline.mjs';
 import {problem} from './waivers.mjs';
 import {isLink, writeOwn} from './write.mjs';
+import {markdown} from './text.mjs';
 
 export const GROUPS = ['security', 'board', 'noted'];
 const WORDING = ['name', 'description', 'title', 'icon', 'adrs'];
@@ -240,7 +241,7 @@ export function summary(list) {
 }
 
 export const against = ({source, version, commit}) => commit ? `${source}, tag ${version} (commit ${commit})` : source;
-const cell = value => String(value).replace(/\s+/g, ' ').replace(/</g, '&lt;').replace(/[\\|]/g, '\\$&');
+const cell = value => markdown(String(value).replace(/\s+/g, ' '));
 
 export function changesMarkdown(list, {title, warning, ...about}) {
   const groups = SECTIONS.flatMap(([heading, has]) => {
@@ -251,7 +252,7 @@ export function changesMarkdown(list, {title, warning, ...about}) {
     ...warning ? ['', `**${cell(warning)}.**`] : [], '', ...groups].join('\n');
 }
 
-const markerFor = file => `<!--tenet-changes ${basename(outputsFor(file).svg, '.svg').replaceAll('-->', '')}-->`;
+const markerFor = file => `<!--tenet-changes ${basename(outputsFor(file).svg, '.svg').replace(/[<>]/g, '')}-->`;
 const ours = (file, path) => isLink(path) || !existsSync(path) || readFileSync(path, 'utf8').startsWith(markerFor(file));
 
 export function writeChanges(file, list, about) {

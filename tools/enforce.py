@@ -834,6 +834,12 @@ def zone_rule(out, arch, element, control, check):
             elif verdict is None:
                 out.skipped(connection, control, message, f"it cannot be told whether {r.get('protocol') or 'no protocol'} is encrypted")
 
+def shown(text):
+    """One line for a terminal or a build log: there "::" at the start and "##[" are commands."""
+    line = "".join(c if c.isprintable() else " " for c in str(text)).replace("##[", "## [")
+    return line.replace("::", ": :", 1) if line.lstrip().startswith("::") else line
+
+
 def run(arch, repo, compose=None, tfshow=None, model_only=False, only=None, tf_dir=None, kubernetes=None):
     out, ran, searched = Violations(only), 0, {}
     manifests_read = False
@@ -1095,6 +1101,6 @@ if __name__ == "__main__":
     else:
         unverified = sum(1 for _, f in v.unverified if f.get("unverified"))
         summary = f"No violations; {unverified} not verified" if unverified else f"All {ran} enforcement checks pass"
-        print("\n".join(text for text, _ in v) if v else summary)
-        for text, _ in v.unverified: print(text)
+        print("\n".join(shown(text) for text, _ in v) if v else summary)
+        for text, _ in v.unverified: print(shown(text))
     sys.exit(1 if v or a.strict and any(f.get("unverified") for _, f in v.unverified) else 0)

@@ -9,6 +9,7 @@ import {findPython} from './python.mjs';
 import {cleaner} from './redact.mjs';
 import {quoted, scanFiles} from './scan.mjs';
 import {isLink} from './write.mjs';
+import {terminal} from './text.mjs';
 
 const DISCOVER = fileURLToPath(new URL('../../tools/discover.py', import.meta.url));
 
@@ -149,11 +150,11 @@ export async function discover({repo = '.', tfshow, manifests, arm, cloudformati
   console.log(`Where each came from: ${evidence}`);
   if (report) {
     console.log(`Dropped ${report.rejected.length} of ${report.total} claims, ${report.lost} doubts.`);
-    for (const line of report.rejected) console.log(`  ${line}`);
-    if (report.doubts.length) console.log(`Doubted, and left in for you to decide:\n${report.doubts.map(d => `  ${d}`).join('\n')}`);
+    for (const line of report.rejected) console.log(`  ${terminal(line)}`);
+    if (report.doubts.length) console.log(`Doubted, and left in for you to decide:\n${report.doubts.map(d => `  ${terminal(d)}`).join('\n')}`);
   }
   const left = unreadList(shown, unread);
-  if (left.length) console.log(`Not read:\n${left.map(l => `  ${l}`).join('\n')}`);
+  if (left.length) console.log(`Not read:\n${left.map(l => `  ${terminal(l)}`).join('\n')}`);
   if (!shown.secretScanner.used) console.log(`gitleaks: ${shown.secretScanner.why}, so only file names were checked for secrets.`);
   return result.ran ? 0 : 2;
 }
