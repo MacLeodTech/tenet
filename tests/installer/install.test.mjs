@@ -53,6 +53,15 @@ test('an upgrade switches over and keeps only the previous version', () => {
   assert.deepEqual(readdirSync(join(where.root, 'versions')).sort(), ['9.0.0', '9.1.0']);
 });
 
+test('installing the same version again keeps the previous one', () => {
+  const where = place();
+  install({from, ...where});
+  const next = release('9.0.0');
+  install({from: next, ...where});
+  install({from: next, ...where});
+  assert.deepEqual(readdirSync(join(where.root, 'versions')).sort(), [version(), '9.0.0']);
+});
+
 test('a version whose doctor fails is not switched to', () => {
   const where = place();
   const done = install({from, ...where});

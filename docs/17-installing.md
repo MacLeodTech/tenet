@@ -73,6 +73,9 @@ built it. With the GitHub CLI:
 gh attestation verify tenet.tar.gz -R MacLeodTech/tenet
 ```
 
+`install.sh` and `install.ps1` have the same record, so a script you downloaded can be checked the same way before you
+run it.
+
 ## Building it yourself
 
 ```sh
