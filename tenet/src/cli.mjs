@@ -30,7 +30,7 @@ const USAGE = `Usage:
   tenet draft --tfshow <file> [--out <file.yaml>] [--tf-dir <dir>]
                            write a first design from a Terraform plan (default draft.tenet.yaml);
                            --tf-dir (also compare --tfshow): the folder of its .tf files, to read how references are written (needs python-hcl2)
-  tenet discover [--repo <dir>] [--tfshow <file>] [--arm <file>] [--out <file.yaml>]
+  tenet discover [--repo <dir>] [--tfshow <file>] [--manifests <file>] [--arm <file>] [--out <file.yaml>]
                            draft a design from the files of a repository (default draft.tenet.yaml): what deploys it,
                            its code and its settings; guesses are comments
                            discover --add <file.json>: put in the draft what the tenet-discover skill found and quoted
@@ -49,12 +49,15 @@ Options:
   --compose <file>    check, compare: Compose file, relative to --repo (check default compose.yaml)
   --tfshow <file>     check, compare: output of 'tofu show -json' or 'terraform show -json'
   --arm <file>        discover: an ARM template, such as the output of 'az bicep build'
-  --kubernetes <path> compare, check: rendered manifests, a file or a folder, relative to --repo`;
+  --kubernetes <path> compare, check: rendered manifests, a file or a folder, relative to --repo
+  --manifests <file>  discover: output of 'helm template' or 'kubectl kustomize'
+`;
 
 const OPTIONS = {
   library: {type: 'string', multiple: true}, format: {type: 'string', default: 'text'},
   design: {type: 'string'}, repo: {type: 'string'}, compose: {type: 'string'}, tfshow: {type: 'string'}, kubernetes: {type: 'string'}, arm: {type: 'string'},
   'update-standards': {type: 'boolean'}, add: {type: 'string'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'},
+  manifests: {type: 'string'},
   stdio: {type: 'boolean'},   // lsp: some editors name the transport
   views: {type: 'boolean'},   // render, watch
   preview: {type: 'boolean'},   // lsp: draw <name>.preview.svg while typing

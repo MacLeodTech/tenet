@@ -9,6 +9,8 @@ from discover_arm import BICEP, arm, template_files
 from discover_code import code
 from discover_config import config, routes
 from discover_deploy import compose, dockerfiles, kubernetes, terraform
+from discover_groups import grouped
+from discover_manifests import manifest_files, rendered
 from discover_model import Found, Link, Part, merge
 from drift import InputError
 
@@ -27,12 +29,21 @@ def added(claims):
     return found
 
 
-def discover(repo, files, plan=None, claims=(), arm_file=None):
-    founds = [compose(repo, files), kubernetes(repo, files), terraform(repo, files, plan),
+def discover(repo, files, plan=None, claims=(), manifests=None, arm_file=None):
+    given, replaced = [], set()
+    if manifests:   # as a plan does for Terraform: what is really deployed, in place of the repository's manifests
+        documents, given = rendered(manifests)
+        cluster = kubernetes(repo, files, documents)
+        replaced = manifest_files(repo, files)
+        cluster.unread += [(f, "--manifests is read instead") for f in sorted(replaced)]
+    else:
+        cluster = kubernetes(repo, files)
+    founds = [compose(repo, files), cluster, terraform(repo, files, plan),
               dockerfiles(repo, files), code(repo, files), arm(repo, files, arm_file)]
     parts = merge(founds).parts
-    templates = template_files(repo, files)    # their values are not settings
-    founds += [config(repo, [f for f in files if f not in templates], parts), routes(repo, files, parts)]
+    skipped = replaced | set(template_files(repo, files))    # the values in a template are not settings
+    rest = [f for f in files if f not in skipped]
+    founds += [config(repo, rest, parts, given), routes(repo, files, parts)]
     return merge(founds, added(claims))
 
 
@@ -59,14 +70,19 @@ def written(found):
              "title: Discovered from the repository",
              "nodes:"]
 
-    def line(mark, body, item):
-        return f"{mark}{body}".ljust(52) + comment(f" # {where(item)}")
+    def line(mark, body, item, source=None):
+        return f"{mark}{body}".ljust(52) + comment(f" # {source or where(item)}")
 
     for p in found.parts:
         runtime = {k: v for k, v in sorted(p.runtime.items())}
         extra = f", runtime: {json.dumps(runtime)}" if runtime else ""
         lines.append(line("  " if p.key in facts else "  # ", f"{p.key}: {{type: {p.type}{extra}}}", p))
         evidence.append({"id": p.key, "kind": "part", "certainty": p.certainty, "file": p.file, "line": p.line, "rule": p.rule})
+    for g in grouped(found.parts):
+        called = "" if g.key == g.name else f"name: {json.dumps(g.name)}, "
+        mark = "  " if g.certainty == "fact" else "  # "
+        lines.append(line(mark, f"{g.key}: {{type: system, {called}contains: [{', '.join(g.parts)}]}}", g, f"{g.rule} {g.file}"))
+        evidence.append({"id": g.key, "kind": "group", "certainty": g.certainty, "file": g.file, "line": g.line, "rule": g.rule})
     drawn = []
     for l in found.links:
         sure = l.certainty == "fact" and l.source in facts and l.target in facts
@@ -84,6 +100,7 @@ def main():
     ap.add_argument("--repo", required=True)
     ap.add_argument("--files", required=True, help="a JSON list of the files that may be read, from --repo")
     ap.add_argument("--tfshow", help="path to `terraform|tofu show -json` output")
+    ap.add_argument("--manifests", help="path to `helm template` or `kubectl kustomize` output")
     ap.add_argument("--arm", help="path to an ARM template, such as `az bicep build` writes")
     ap.add_argument("--add", help="a JSON list of the agent's claims, already checked")
     a = ap.parse_args()
@@ -91,6 +108,7 @@ def main():
         found = discover(Path(a.repo), json.loads(Path(a.files).read_text(encoding="utf-8")),
                          Path(a.tfshow) if a.tfshow else None,
                          json.loads(Path(a.add).read_text(encoding="utf-8")) if a.add else (),
+                         Path(a.manifests) if a.manifests else None,
                          Path(a.arm) if a.arm else None)
         design, items = written(found)
     except InputError as error:

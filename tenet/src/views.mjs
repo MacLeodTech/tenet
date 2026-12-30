@@ -86,7 +86,22 @@ function overview(arch, findings, {parents, children}) {
   // A failing connection between two boxes marks both.
   for (const r of arch.relationships ?? []) if (failing.has(r['unique-id']))
     for (const end of endsOf(r).flat()) failed.add(boxOf(end));
-  return {key: 'overview', subtitle: 'Overview', counted: arch, arch: {...arch, nodes, relationships}, findings, failed, elsewhere: 0};
+  return {key: 'overview', subtitle: 'Overview', counted: arch, arch: {...arch, nodes, relationships}, findings, failed, elsewhere: 0,
+    bands: bandsOf(nodes.map(n => n['unique-id']), relationships, children)};
+}
+
+/** The overview's rows: the front door, what it connects to, then the rest. */
+function bandsOf(ids, relationships, children) {
+  const reached = new Map(ids.map(id => [id, new Set()]));
+  for (const r of relationships) for (const [a, b] of endsOf(r)) reached.get(a)?.add(b);
+  // The front door is a part outside every group that connects to at least three boxes: the one with the most.
+  const door = ids.filter(id => !children.has(id) && reached.get(id).size >= 3)
+    .sort((a, b) => reached.get(b).size - reached.get(a).size)[0];
+  if (!door) return [{ids}];
+  const next = ids.filter(id => reached.get(door).has(id));
+  return [{caption: 'Front door', ids: [door]}, {caption: 'What it connects to', ids: next},
+    {caption: 'Everything else', ids: ids.filter(id => id !== door && !reached.get(door).has(id))}]
+    .filter(band => band.ids.length);
 }
 
 function detail(arch, findings, {parents, children}, group, key) {
@@ -168,7 +183,7 @@ export async function writeViews(file, {arch, findings, ran, passed}) {
     const note = view.elsewhere && !view.findings.some(f => f.severity === 'error')
       ? `✖ ${view.elsewhere} error${view.elsewhere > 1 ? 's' : ''} elsewhere in the design` : undefined;
     const svg = await draw(view.arch, view.findings, {checked: ran, passed, failed: view.failed, labels: arch, counted: view.counted, note,
-      subtitle: view.subtitle});
+      subtitle: view.subtitle, bands: view.bands});
     const path = `${stem}.${view.key}.svg`;
     writeOwn(path, mark(svg, markerFor(file, view.key)));
     written.push(path);
