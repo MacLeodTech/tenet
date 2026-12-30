@@ -1,0 +1,138 @@
+/**
+ * The addresses and ports of a design's parts, from <name>.addresses.yaml beside it. Anything that would open
+ * more than was meant is refused here, so no rule is made from it.
+ */
+import {existsSync, readFileSync} from 'node:fs';
+import {isIP} from 'node:net';
+import {isMap, LineCounter, parseDocument} from 'yaml';
+import {DesignError} from './design-error.mjs';
+import {outputsFor} from './pipeline.mjs';
+import {zonesOf} from './zones.mjs';
+
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const LABEL = /^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$/i;
+const EVERYTHING = ['any', 'all', 'internet'];
+const BITS = {4: 32, 6: 128};
+
+function numberOf(address, family) {
+  if (family === 4) return address.split('.').reduce((n, part) => n * 256n + BigInt(part), 0n);
+  const dotted = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(address);
+  if (dotted) {
+    const v4 = numberOf(dotted[2], 4);
+    address = `${dotted[1]}${(v4 >> 16n).toString(16)}:${(v4 & 0xffffn).toString(16)}`;
+  }
+  const [head, tail] = address.split('::').map(side => side ? side.split(':') : []);
+  const groups = tail === undefined ? head : [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail];
+  return groups.reduce((n, group) => n * 65536n + BigInt(`0x${group}`), 0n);
+}
+
+function written(number, family) {
+  if (family === 4) return [24n, 16n, 8n, 0n].map(shift => (number >> shift) & 255n).join('.');
+  const groups = Array.from({length: 8}, (_, i) => ((number >> BigInt(112 - 16 * i)) & 0xffffn).toString(16));
+  return new URL(`http://[${groups.join(':')}]`).hostname.slice(1, -1);
+}
+
+/** An IP address or CIDR range as numbers; null for anything else. */
+function ipOf(text) {
+  const [address, length, ...more] = text.split('/');
+  const family = isIP(address);
+  if (!family || more.length || address.includes('%') || (length !== undefined && !/^\d{1,3}$/.test(length))) return null;
+  const prefix = length === undefined ? BITS[family] : Number(length);
+  return prefix > BITS[family] ? null : {family, prefix, start: numberOf(address, family)};
+}
+
+const network = ({family, start}, prefix) => start >> BigInt(BITS[family] - prefix);
+
+export const prefixOf = address => {
+  const ip = ipOf(address);
+  return ip && {family: ip.family, prefix: ip.prefix};
+};
+
+/** True when everything `inner` names is also named by `outer`. A host name covers only itself. */
+export function covers(outer, inner) {
+  const [a, b] = [ipOf(outer), ipOf(inner)];
+  if (!a || !b) return outer.toLowerCase() === inner.toLowerCase();
+  return a.family === b.family && a.prefix <= b.prefix && network(a, a.prefix) === network(b, a.prefix);
+}
+
+function portOf(value) {
+  const match = /^(\d{1,5})(?:-(\d{1,5}))?(?:\/(tcp|udp))?$/i.exec(String(value));
+  if (!match) return null;
+  const [from, to] = [Number(match[1]), Number(match[2] ?? match[1])];
+  if (from < 1 || to > 65535 || from > to) return null;
+  return {from, to, transport: (match[3] ?? 'tcp').toLowerCase()};
+}
+
+export function portsCover(outer, inner) {
+  const [a, b] = [portOf(outer), portOf(inner)];
+  return a.transport === b.transport && a.from <= b.from && a.to >= b.to;
+}
+
+/** Why an address cannot be used, or null. */
+function refused(address) {
+  if (typeof address !== 'string' || !address) return 'an address is an IP address, a CIDR range or a host name';
+  const ip = ipOf(address);
+  if (ip) {
+    if (ip.prefix === 0 || (ip.start === 0n && ip.prefix === BITS[ip.family])) return `'${address}' means everything`;
+    // IPv4 written inside IPv6 passes the width limit of IPv6 while covering IPv4.
+    if (ip.family === 6 && ip.start >> 32n === 0xffffn) return `write '${address}' as IPv4`;
+    const spare = BigInt(BITS[ip.family] - ip.prefix);
+    const start = (ip.start >> spare) << spare;
+    return start === ip.start ? null : `'${address}' has bits set past its /${ip.prefix}; write ${written(start, ip.family)}/${ip.prefix}`;
+  }
+  const labels = address.split('.');
+  // The last label of a host name has a letter, so a mistyped address is not taken for one.
+  return labels.every(label => LABEL.test(label)) && /[a-z]/i.test(labels.at(-1)) && !EVERYTHING.includes(address.toLowerCase())
+    ? null : `'${address}' is not an IP address, a CIDR range or a host name`;
+}
+
+/** Part id to what the file says of it. A design with no address file has an empty map. */
+export function readAddresses(designFile, arch) {
+  const file = outputsFor(designFile).addresses;
+  const found = new Map();
+  if (!existsSync(file)) return found;
+  const lines = new LineCounter();
+  const doc = parseDocument(readFileSync(file, 'utf8'), {lineCounter: lines});
+  const fail = (message, offset) => {
+    throw Object.assign(new DesignError(message, offset === undefined ? null : lines.linePos(offset).line), {file});
+  };
+  if (doc.errors.length) fail(doc.errors[0].message.split('\n')[0], doc.errors[0].pos[0]);
+  const data = doc.toJS() ?? {};
+  if (!isObject(data)) fail('the address file is a map with "parts"');
+  const other = Object.keys(data).find(key => key !== 'parts');
+  if (other !== undefined) fail(`the address file has no key called '${other}'`);
+  if (data.parts === undefined || data.parts === null) return found;
+  if (!isObject(data.parts)) fail('"parts" is a map of part to what it has');
+
+  const parts = doc.get('parts', true);
+  const at = new Map((isMap(parts) ? parts.items : []).map(pair => [String(pair.key?.value ?? pair.key), pair.key?.range?.[0]]));
+  const ids = new Set(arch.nodes.map(node => node['unique-id']));
+  const model = zonesOf(arch);
+  const walls = new Set(model?.firewalls.map(f => f.id));
+  for (const [id, entry] of Object.entries(data.parts)) {
+    const wrong = message => fail(`'${id}': ${message}`, at.get(id));
+    if (!ids.has(id)) fail(`the design has no part called '${id}'`, at.get(id));
+    if (walls.has(id)) fail(`'${id}' is a firewall; give addresses to the parts it separates`, at.get(id));
+    if (model && !model.places[id]) wrong('holds other parts; give each of those its address');
+    if (!isObject(entry)) wrong('what a part has is a map with "address" and "ports"');
+    const unknown = Object.keys(entry).find(key => key !== 'address' && key !== 'ports');
+    if (unknown !== undefined) wrong(`there is no key called '${unknown}'`);
+
+    const address = entry.address === undefined ? [] : [entry.address].flat();
+    if (entry.address !== undefined && !address.length) wrong('"address" is empty');
+    for (const one of address) {
+      const why = refused(one);
+      if (why) wrong(why);
+    }
+    const ports = new Map();
+    if (entry.ports !== undefined && !isObject(entry.ports)) wrong('"ports" is a map of protocol to port');
+    for (const [protocol, value] of Object.entries(entry.ports ?? {})) {
+      const port = portOf(value);
+      if (!port) wrong(`the port of ${protocol} is a number from 1 to 65535 or a range, with /udp for UDP, not '${value}'`);
+      if (ports.has(protocol.toLowerCase())) wrong(`${protocol} is written twice`);
+      ports.set(protocol.toLowerCase(), `${port.from}${port.to > port.from ? `-${port.to}` : ''}/${port.transport}`);
+    }
+    found.set(id, {address, ports});
+  }
+  return found;
+}

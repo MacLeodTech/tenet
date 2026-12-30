@@ -22,7 +22,8 @@ export function outputsFor(file) {
   const stem = basename(file).replace(/(\.tenet)?\.ya?ml$/i, '');
   const beside = suffix => join(dirname(file), `${stem}${suffix}`);
   return {svg: beside('.svg'), compareSvg: beside('.compare.svg'), diffSvg: beside('.diff.svg'), previewSvg: beside('.preview.svg'), json: beside('.architecture.json'),
-    crossings: beside('.crossings.md'), changes: beside('.changes.md'), changesSvg: beside('.changes.zones.svg'), zonesSvg: beside('.zones.svg')};
+    crossings: beside('.crossings.md'), changes: beside('.changes.md'), changesSvg: beside('.changes.zones.svg'), zonesSvg: beside('.zones.svg'),
+    addresses: beside('.addresses.yaml'), firewallMd: beside('.firewall.md'), firewallCsv: beside('.firewall.csv')};
 }
 
 function unique(findings) {
