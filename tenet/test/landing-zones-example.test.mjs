@@ -39,6 +39,17 @@ test('the committed found file is what tenet addresses writes from the plan', ()
   assert.doesNotMatch(list, /code says/);
 });
 
+test('the committed firewall check is what tenet rules --against writes, and shows each result', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'landing-'));
+  cpSync(example, dir, {recursive: true});
+  const r = spawnSync(process.execPath, [bin, 'rules', 'design.tenet.yaml', '--against', 'deployed.csv'], {cwd: dir, encoding: 'utf8'});
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const report = readFileSync(join(example, 'design.firewall-check.md'), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(readFileSync(join(dir, 'design.firewall-check.md'), 'utf8'), report);
+  for (const result of ['in place', 'partly', 'missing', 'cannot tell', 'not checked', 'wider than asked', 'not on the list'])
+    assert.ok(report.includes(`| ${result} |`), result);
+});
+
 test('the committed firewall list is what tenet rules writes, one rule for each crossing through a firewall', () => {
   const dir = mkdtempSync(join(tmpdir(), 'landing-'));
   cpSync(example, dir, {recursive: true});

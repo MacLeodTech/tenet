@@ -1,4 +1,6 @@
-const FIELDS = ['control', 'element', 'scope', 'reason', 'approved-by', 'expires', 'only'];
+const FIELDS = ['control', 'element', 'scope', 'reason', 'approved-by', 'expires', 'only', 'rule'];
+/** The one control whose findings are about a single firewall rule, which its waiver names. */
+export const RULE_EXTRA = 'SEC-FW-02';
 
 export const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) &&
   new Date(v).toISOString().startsWith(v);
@@ -17,6 +19,9 @@ export function problem(waiver) {
   const needed = ['control', design ? 'scope' : 'element', 'reason', 'approved-by', 'expires'];
   const missing = needed.find(key => typeof waiver[key] !== 'string' || !waiver[key].trim());
   if (missing) return `a waiver needs "${missing}"`;
+  // Without the rule's name one waiver would cover every extra rule of a firewall.
+  if (waiver.control === RULE_EXTRA && (typeof waiver.rule !== 'string' || !waiver.rule.trim())) return 'a waiver needs "rule"';
+  if (waiver.control !== RULE_EXTRA && Object.hasOwn(waiver, 'rule')) return `"rule" is only for ${RULE_EXTRA}`;
   if (Object.hasOwn(waiver, 'only') && waiver.only !== 'not-verified') return '"only" can only be not-verified';
   return isDate(waiver.expires) ? null : `"expires" must be a date written YYYY-MM-DD, not '${waiver.expires}'`;
 }
@@ -40,7 +45,7 @@ export function applyWaivers(findings, waivers, today) {
   }
   const used = new Set();
   const result = findings.map(f => {
-    const matching = usable.filter(w => (f.unverified || (f.severity === 'error' && w.only !== 'not-verified')) && covered(w) === f.element && w.control === f.control);
+    const matching = usable.filter(w => (f.unverified || (f.severity === 'error' && w.only !== 'not-verified')) && covered(w) === f.element && w.control === f.control && (f.rule === undefined || w.rule === f.rule));
     if (!matching.length) return f;
     matching.forEach(w => used.add(w));
     const current = matching.find(w => w.expires >= today);

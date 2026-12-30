@@ -16,6 +16,7 @@ import {findAddresses} from './found.mjs';
 import {format} from './report.mjs';
 import {ruleList} from './rule-list.mjs';
 import {requestable, staleRules, writeRules} from './rules-write.mjs';
+import {staleCheck, writeCheck} from './deployed-report.mjs';
 import {collapse, scanContext, scanVerify} from './scan.mjs';
 import {bannerViews, tryViews} from './views.mjs';
 import {watch} from './watch.mjs';
@@ -60,7 +61,8 @@ Options:
   --update-approval   diff, rules: accept a moved approval tag and rewrite tenet.lock
   --locked            for CI: fail instead of adding a pin to tenet.lock
   --strict            check, compare, pipeline: fail when a control's check is not verified
-                      rules: fail when an address or a port is still needed
+                      rules: fail when an address or a port is still needed, or a rule is not shown to be in place
+  --against <csv>     rules: compare with exports of the real firewall rules; may be given more than once
   --format <style>    text (default), json or markdown
   --design <file>     scan-verify: apply the design's "accepted" list
   --repo <dir>        check, compare, pipeline, scan-*: repository (default: current directory)
@@ -76,6 +78,7 @@ const OPTIONS = {
   library: {type: 'string', multiple: true}, format: {type: 'string', default: 'text'},
   design: {type: 'string'}, repo: {type: 'string'}, compose: {type: 'string'}, tfshow: {type: 'string'}, kubernetes: {type: 'string'}, arm: {type: 'string'},
   cloudformation: {type: 'string', multiple: true},
+  against: {type: 'string', multiple: true},   // rules: exports of the real firewall rules
   'update-standards': {type: 'boolean'}, 'update-approval': {type: 'boolean'}, add: {type: 'string'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'}, environment: {type: 'string'},
   manifests: {type: 'string'},
   check: {type: 'boolean'},   // addresses: compare, do not write
@@ -154,8 +157,9 @@ async function pipeline(file, values) {
 async function rules(file, values) {
   try {
     const list = await ruleList(file, {library: values.library, locked: values.locked,
-      updateStandards: values['update-standards'], updateApproval: values['update-approval']});
+      updateStandards: values['update-standards'], updateApproval: values['update-approval'], against: values.against});
     writeRules(file, list);
+    if (list.check) writeCheck(file, list);
     const failed = list.findings.filter(f => f.severity === 'error').length;
     const waiting = list.rows.filter(r => r.status === 'not approved').length;
     if (values.format === 'json') console.log(JSON.stringify(list, null, 2));
@@ -165,17 +169,33 @@ async function rules(file, values) {
         : `${requestable(list).length} rules to request, ${list.needed} needed values, ${waiting} waiting for approval, ${list.rows.filter(r => r.status === 'to close').length} to close.`);
     }
     if (values.strict && list.needed) console.error(`--strict: ${list.needed} needed values`);
-    return failed || waiting || (values.strict && list.needed) ? 1 : 0;
+    const {open, unsure} = list.check ? tally(list.check, values.format !== 'json') : {open: 0, unsure: 0};
+    if (values.strict && unsure) console.error(`--strict: ${unsure} firewall rules not shown to be in place or not to be told`);
+    return failed || waiting || open || (values.strict && (list.needed || unsure)) ? 1 : 0;
   } catch (error) {
     const message = `${basename(error.file ?? file)}${error.name === 'DesignError' && error.line ? `:${error.line}` : ''}: ${explain(error)}`;
     console.error(message);
     try {
       staleRules(file, message);
+      if (values.against) staleCheck(file, message);
     } catch (failed) {
       console.error(explain(failed));
     }
     return 2;
   }
+}
+
+/** How the real rules compare: what is open that nothing approved needs, and what is not shown to be so or otherwise. */
+function tally({rows, beyond}, print) {
+  const count = result => rows.filter(r => r.result === result).length;
+  const extra = beyond.filter(b => !b.waived && b.result !== 'cannot tell').length;
+  const open = extra + count('still open') + count('open before approval');
+  const unsure = ['missing', 'partly', 'cannot tell', 'not checked'].reduce((n, result) => n + count(result), 0)
+    + beyond.filter(b => b.result === 'cannot tell').length;
+  if (print) console.log(`Firewalls: ${['in place', 'partly', 'missing', 'cannot tell', 'not checked', 'still open', 'open before approval']
+    .filter(result => result === 'in place' || count(result)).map(result => `${count(result)} ${result}`).join(', ')}; ${extra} open beyond the list` +
+    `${beyond.some(b => b.result === 'cannot tell') ? `, ${beyond.filter(b => b.result === 'cannot tell').length} that cannot be told` : ''}.`);
+  return {open, unsure};
 }
 
 async function addresses(file, values) {
@@ -228,7 +248,7 @@ export async function main(argv) {
     }
   }
   if (command === 'pipeline') {
-    if (extra.length || !['text', 'json', 'markdown'].includes(values.format) || (values.locked && values['update-standards']) || values['update-approval']) {
+    if (extra.length || !['text', 'json', 'markdown'].includes(values.format) || (values.against && command !== 'rules') || (values.locked && values['update-standards']) || values['update-approval']) {
       console.error(USAGE);
       return 2;
     }

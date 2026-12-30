@@ -1,0 +1,103 @@
+import './scratch.mjs';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {design} from './changes-fixture.mjs';
+
+const bin = fileURLToPath(new URL('../bin/tenet.mjs', import.meta.url));
+const beside = (file, name) => join(dirname(file), name);
+const report = file => readFileSync(beside(file, 'design.firewall-check.md'), 'utf8');
+const ADDRESSES = `parts:
+  waf: {address: 10.1.0.4, ports: {HTTPS: 443}}
+  shop-prod.web: {address: 10.2.0.4, ports: {HTTPS: 443}}
+  shop-prod.api: {address: 10.2.0.5}
+  shop-prod.db: {address: 10.4.1.4, ports: {TLS: 5432}}
+  shop-staging.api: {address: 10.2.9.5}
+  shop-staging.db: {address: 10.4.9.4, ports: {TLS: 5432}}
+`;
+const HEAD = 'firewall,name,source,destination,protocol,port,action';
+const EXACT = ['edge,web-in,any,10.1.0.4,tcp,443,allow', 'inner,to-web,10.1.0.4,10.2.0.4,tcp,443,allow',
+  'datafw,prod-db,10.2.0.5,10.4.1.4,tcp,5432,allow', 'datafw,staging-db,10.2.9.5,10.4.9.4,tcp,5432,allow'];
+function project(rows = EXACT, edit = text => text) {
+  const file = design(edit);
+  writeFileSync(beside(file, 'design.addresses.yaml'), ADDRESSES);
+  writeFileSync(beside(file, 'export.csv'), [HEAD, ...rows, ''].join('\n'));
+  return file;
+}
+const tenet = (file, ...args) => spawnSync(process.execPath, [bin, 'rules', 'design.tenet.yaml', ...args], {cwd: dirname(file), encoding: 'utf8'});
+const against = (file, ...args) => tenet(file, '--against', 'export.csv', ...args);
+const waiver = more => `\nwaivers:\n  - {control: SEC-FW-02, element: datafw, reason: jump host, approved-by: sec, expires: 2999-01-01${more}}\n`;
+
+test('everything in place exits 0 and writes the report', () => {
+  const file = project();
+  const r = against(file);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(report(file), /^<!--tenet-firewall-check design-->\n/);
+  assert.match(report(file), /export\.csv: 4 rules/);
+  assert.match(report(file), /\| datafw:shop-prod\.api:shop-prod\.db:TLS \|.*\| in place \| prod-db \|/);
+  assert.match(report(file), /## Open beyond the list\n\nNothing was found/);
+  assert.match(report(file), /draft/i);
+  assert.match(r.stdout, /4 in place.*0 open beyond the list/);
+  assert.ok(existsSync(beside(file, 'design.firewall.md')));
+});
+
+test('something open beyond the list exits 1, and a missing rule only with --strict', () => {
+  const wide = project([...EXACT.slice(0, 3), 'datafw,ssh,10.9.9.9,10.4.1.4,tcp,22,allow']);
+  assert.equal(against(wide).status, 1);
+  assert.match(report(wide), /\| datafw \| ssh \| 10\.9\.9\.9 \| 10\.4\.1\.4 \| tcp \| 22 \| not on the list \|/);
+  const short = project(EXACT.slice(0, 3));
+  assert.equal(against(short).status, 0);
+  assert.equal(against(short, '--strict').status, 1);
+  assert.match(report(short), /missing/);
+});
+
+test('a firewall with no rules given is not checked', () => {
+  const file = project(EXACT.slice(2));
+  assert.equal(against(file).status, 0);
+  assert.match(report(file), /not checked/);
+  assert.match(report(file), /No rules were given for: edge, inner/);
+});
+
+test('several exports are read, and without one nothing changes', () => {
+  const file = project(EXACT.slice(0, 2));
+  writeFileSync(beside(file, 'two.csv'), [HEAD, ...EXACT.slice(2), ''].join('\n'));
+  const r = tenet(file, '--against', 'export.csv', '--against', 'two.csv', '--strict');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const plain = project();
+  assert.equal(tenet(plain).status, 0);
+  assert.equal(existsSync(beside(plain, 'design.firewall-check.md')), false);
+});
+
+test('a known extra rule is waived by name, on its firewall', () => {
+  const rows = [...EXACT, 'datafw,jump,10.9.9.9,10.4.1.4,tcp,22,allow'];
+  const waived = project(rows, text => text + waiver(', rule: jump'));
+  const r = against(waived);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(report(waived), /not on the list \(waived by sec until 2999-01-01: jump host\)/);
+  assert.equal(against(project(rows, text => text + waiver(', rule: other'))).status, 1);
+  const unnamed = against(project(rows, text => text + waiver('')));
+  assert.equal(unnamed.status, 1);
+  assert.match(unnamed.stdout, /needs "rule"/);
+});
+
+test('an export that cannot be read exits 2 and marks an earlier report out of date', () => {
+  const file = project();
+  assert.equal(against(file).status, 0);
+  writeFileSync(beside(file, 'export.csv'), `${HEAD}\nnope,x,any,any,tcp,1,allow\n`);
+  const r = against(file);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /no firewall called 'nope'/);
+  assert.match(report(file), /# Out of date/);
+});
+
+test('a report tenet did not write is left alone, and text from an export is escaped', () => {
+  const file = project([...EXACT, 'datafw,<b>[x](y)|z,10.9.9.9,10.4.1.4,tcp,22,allow']);
+  assert.equal(against(file).status, 1);
+  assert.doesNotMatch(report(file), /<b>|\[x\]\(y\)/);
+  writeFileSync(beside(file, 'design.firewall-check.md'), 'mine\n');
+  assert.equal(against(file).status, 2);
+  assert.equal(report(file), 'mine\n');
+});

@@ -1,0 +1,99 @@
+import './scratch.mjs';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {readDeployed} from '../src/deployed.mjs';
+import {checkRules} from '../src/deployed-compare.mjs';
+
+const HEAD = 'firewall,name,source,destination,protocol,port,action';
+const walls = new Set(['fw', 'other']);
+function file(text) {
+  const path = join(mkdtempSync(join(tmpdir(), 'deployed-')), 'export.csv');
+  writeFileSync(path, text);
+  return path;
+}
+const read = (...rows) => readDeployed([file([HEAD, ...rows, ''].join('\n'))], walls);
+const rule = (more = {}) => ({key: 'fw:a:b:TLS', firewall: 'fw', from: 'a', to: 'b', protocol: 'TLS', status: 'approved',
+  source: ['10.0.1.0/24'], destination: ['10.0.2.4'], port: '5432/tcp', ...more});
+const check = (rows, lines, own = ['10.0.1.0/24', '10.0.2.4']) => checkRules({rows, rules: read(...lines).rules, own});
+const result = (lines, more) => check([rule(more)], lines).rows[0].result;
+const beyond = (lines, rows = [rule()], own) => check(rows, lines, own).beyond.map(b => b.result);
+const OK = 'fw,app-db,10.0.1.0/24,10.0.2.4,tcp,5432,allow';
+
+test('a spreadsheet export is read: any column order, extra columns, mark and Windows line ends', () => {
+  const path = file('\uFEFF"Action",Owner,Firewall,Source,Destination,Protocol,Port\r\nallow,"net, team",fw,"10.0.0.1; 10.0.0.2",Internet,ANY,"80, 443"\r\n\r\n');
+  const got = readDeployed([path], walls);
+  assert.equal(got.files[0].count, 1);
+  assert.equal(got.rules[0].text.destination, 'any');
+  assert.equal(got.rules[0].where, 'export.csv line 2');
+});
+
+test('what cannot be used is an error that names the line', () => {
+  assert.throws(() => read('nope,x,any,any,tcp,1,allow'), /line 2.*no firewall called 'nope'/);
+  assert.throws(() => read('fw,x,any,any,tcp,1,'), /line 2.*"allow" or "deny"/);
+  assert.throws(() => readDeployed([file('firewall,source\n')], walls), /needs the columns/);
+  assert.throws(() => readDeployed([file(`${HEAD}\n`)], walls), /holds no rules/);
+});
+
+test('in place, partly, missing and not checked', () => {
+  assert.equal(result([OK]), 'in place');
+  assert.equal(result(['fw,half,10.0.1.0/25,10.0.2.4,tcp,5432,allow']), 'partly');
+  assert.equal(result(['fw,a,10.0.1.0/25,10.0.2.4,tcp,5432,allow', 'fw,b,10.0.1.128/25,10.0.2.4,tcp,5432,allow']), 'in place');
+  assert.equal(result(['fw,x,10.0.9.0/24,10.0.2.4,tcp,5432,allow']), 'missing');
+  assert.equal(result(['fw,udp,10.0.1.0/24,10.0.2.4,udp,5432,allow']), 'missing');
+  assert.equal(result(['other,x,any,any,any,any,allow']), 'not checked');
+});
+
+test('a deny, an unreadable value, a host name or a missing value cannot be told', () => {
+  assert.equal(result([OK, 'fw,block,10.0.1.7,any,any,any,deny']), 'cannot tell');
+  assert.equal(result([OK, 'fw,block,10.0.9.0/24,any,any,any,deny']), 'in place');
+  assert.equal(result(['fw,group,app-servers,10.0.2.4,tcp,5432,allow']), 'cannot tell');
+  assert.equal(result(['fw,named,10.0.1.0/24,db.example.invalid,tcp,5432,allow']), 'cannot tell');
+  assert.equal(result([OK, 'fw,group,any,app-servers,tcp,22,deny']), 'in place');
+  assert.equal(result([OK], {port: null}), 'cannot tell');
+});
+
+test('internet as a source is in place for any or all of IPv4', () => {
+  for (const source of ['any', '*', '0.0.0.0/0'])
+    assert.equal(result([`fw,web,${source},10.0.2.4,tcp,5432,allow`], {source: 'any'}), 'in place', source);
+  assert.equal(result(['fw,web,203.0.113.0/24,10.0.2.4,tcp,5432,allow'], {source: 'any'}), 'partly');
+});
+
+test('a rule to close reads still open or closed, and one not approved says when it is already open', () => {
+  assert.equal(result([OK], {status: 'to close'}), 'still open');
+  assert.equal(result(['fw,x,10.0.9.9,10.0.9.8,tcp,1,allow'], {status: 'to close'}), 'closed');
+  assert.equal(result([OK], {status: 'not approved'}), 'open before approval');
+  assert.equal(result(['fw,x,10.0.9.9,10.0.9.8,tcp,1,allow'], {status: 'not approved'}), 'not open');
+  assert.deepEqual(beyond([OK], [rule({status: 'to close'})]), []);
+});
+
+test('wider than asked, not on the list, and rules of another project', () => {
+  assert.deepEqual(beyond([OK]), []);
+  assert.deepEqual(beyond(['fw,broad,10.0.0.0/16,10.0.2.4,tcp,5432,allow']), ['wider than asked']);
+  assert.deepEqual(beyond(['fw,ports,10.0.1.0/24,10.0.2.4,tcp,5000-6000,allow']), ['wider than asked']);
+  assert.deepEqual(beyond(['fw,ssh,10.0.9.9,10.0.2.4,tcp,22,allow']), ['not on the list']);
+  assert.deepEqual(beyond(['fw,all,any,any,any,any,allow']), ['wider than asked']);
+  const theirs = check([rule()], [OK, 'fw,theirs,172.16.0.1,172.16.0.2,tcp,22,allow', 'fw,their-web,any,172.16.0.3,tcp,443,allow']);
+  assert.deepEqual([theirs.beyond, theirs.others], [[], 2]);
+});
+
+test('one real rule that serves several listed rules exactly is not wider', () => {
+  const rows = [rule(), rule({key: 'fw:a:c:TLS', to: 'c', destination: ['10.0.2.5']})];
+  const got = check(rows, ['fw,both,10.0.1.0/24,10.0.2.4 10.0.2.5,tcp,5432,allow'], ['10.0.1.0/24', '10.0.2.4', '10.0.2.5']);
+  assert.deepEqual([got.rows.map(r => r.result), got.beyond], [['in place', 'in place'], []]);
+});
+
+test('a rule that may be the design\'s is listed as cannot tell, not counted as another\'s', () => {
+  assert.deepEqual(beyond(['fw,group,any,app-servers,tcp,22,allow']), ['cannot tell']);
+  assert.deepEqual(beyond(['fw,named,10.0.1.0/24,db.example.invalid,tcp,5432,allow']), ['cannot tell']);
+});
+
+test('IPv4 and IPv6 are not mixed, and many rows are quick', () => {
+  assert.equal(result(['fw,six,2001:db8::/64,2001:db8::4,tcp,5432,allow']), 'missing');
+  const many = Array.from({length: 5000}, (_, i) => `fw,r${i},10.0.1.${i % 256},10.0.2.4,tcp,5432,allow`);
+  const started = Date.now();
+  assert.equal(result(many), 'in place');
+  assert.ok(Date.now() - started < 10000);
+});

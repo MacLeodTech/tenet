@@ -398,6 +398,57 @@ more hosts than the part, and a subnet wider than the limit is marked like any o
 The board's folder holds the found file beside the typed one. It only changes when the command is run:
 `--check` writes nothing and exits 1 when the file no longer matches the plan.
 
+## Checking the real firewall rules
+
+`tenet rules design.tenet.yaml --against export.csv` compares what the firewalls allow with the list, and writes
+`design.firewall-check.md`. `--against` may be given more than once. No firewall is contacted or changed.
+
+The export is a CSV in one common format, whatever the firewall. Columns may be in any order and extra ones are ignored:
+
+```csv
+firewall,name,source,destination,protocol,port,action
+datafw,app-to-db,10.30.8.0/24,10.30.3.10,tcp,5432,allow
+edge,web-in,any,10.30.1.4,tcp,443,allow
+```
+
+| Column | Meaning |
+|---|---|
+| `firewall` | The design's id of the firewall the rule is on. Map your own names in the sheet |
+| `name` | Optional. How you find the rule again, and how a waiver names it |
+| `source`, `destination` | Addresses, CIDR ranges, host names (with a dot) or `any`, separated by spaces or semicolons. `*`, `Internet` and `any` are the same |
+| `protocol` | `tcp`, `udp`, `icmp` or `any` |
+| `port` | A number, a range `8000-8010`, a list, or `any` |
+| `action` | `allow` or `deny` |
+
+Put the rules in force in it, with object groups resolved to addresses, and leave disabled rules out. A value that is
+not read, such as a group name or a service tag, makes what depends on it "cannot tell". Rule order, NAT, routing and
+DNS are not worked out.
+
+| A listed rule reads | Means |
+|---|---|
+| in place | The allow rules together cover everything asked for |
+| partly | They cover some of it; what is not covered is shown |
+| missing | None of it is allowed |
+| cannot tell | A deny or an unread value overlaps it, it still needs a value, or a host name meets an address |
+| not checked | No rule was given for its firewall |
+| still open, closed | A rule to close that is, or is not, still allowed |
+| open before approval, not open | A rule the board has not approved that is, or is not, already allowed |
+
+Allow rules that open more than the whole list needs are listed as **wider than asked** or **not on the list**. A
+firewall also carries other projects' rules: only those whose source or destination overlaps an address of the design
+are listed, and the rest are counted. `any` on one side does not by itself make a rule the design's.
+
+The job exits 1 when something is open that the approved design does not need. A missing rule opens nothing, so it
+fails only with `--strict`, as do partly, cannot tell and not checked. A known extra rule is waived by name, and only
+a waiver in the approved design counts:
+
+```yaml
+waivers:
+  - {control: SEC-FW-02, element: datafw, rule: jump-host, reason: support access, approved-by: security, expires: 2027-06-30}
+```
+
+The export and the report hold real firewall rules. Do not commit them to a public repository.
+
 ## Organisation standards
 
 **Standards** say which parts must carry which controls: a `standards.yaml` and a control library laid
