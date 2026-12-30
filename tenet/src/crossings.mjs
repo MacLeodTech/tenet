@@ -24,13 +24,23 @@ function names(arch) {
   return {model, label: id => labels.get(id)};
 }
 
+/**
+ * The findings about one hop of a connection. An actor's connection to several parts has one id, so a finding
+ * that names another of its hops is not about this one.
+ */
+export function findingsOf(relationship, hop, findings) {
+  const path = ({from, to}) => `[${from.id} -> ${to.id}]`;
+  const others = hopsOf(relationship).map(path).filter(other => other !== path(hop));
+  return findings.filter(f => f.element === relationship['unique-id'] && !others.some(other => f.message.includes(other)));
+}
+
 /** One row for each crossing. `ran` false means the checks did not run, so nothing is known to be met. */
 export function crossingRows(arch, findings, ran = true) {
   const {label} = names(arch);
   const everywhere = controlIds(arch);
   return (arch.relationships ?? []).flatMap(relationship => hopsOf(relationship).filter(hop => hop.borders.length).map(hop => {
     const id = relationship['unique-id'];
-    const here = findings.filter(f => f.element === id);
+    const here = findingsOf(relationship, hop, findings);
     const errors = here.filter(f => f.severity === 'error');
     const unverified = here.filter(f => f.unverified);
     const waived = here.filter(f => f.message.includes('(waived by '));
@@ -42,7 +52,7 @@ export function crossingRows(arch, findings, ran = true) {
           : missing.length === RULES.length ? ['to validate', [{message: 'no zone rule checks it'}]]
             : missing.length ? ['to validate', [{message: `${missing.join(', ')} not asked for`}]]
               : waived.length ? ['waived', waived] : ['met', []];
-    return {id, from: label(hop.from.id), to: label(hop.to.id), protocol: typeof relationship.protocol === 'string' ? relationship.protocol : '',
+    return {id, ends: [hop.from.id, hop.to.id], from: label(hop.from.id), to: label(hop.to.id), protocol: typeof relationship.protocol === 'string' ? relationship.protocol : '',
       walls: hop.firewalls, firewalls: hop.firewalls.map(label), result,
       reasons: why.map(f => [f.control, f.message].filter(Boolean).join(' '))};
   })).sort((a, b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result));

@@ -231,9 +231,11 @@ Four controls, required like any other, under `controls:` for the whole design o
 Beside the design, `render`, `check` and `watch` write:
 
 - `<name>.zones.svg`, the grid: environments across, zones down, firewalls as bars. A dot marks where a connection
-  passes a firewall. Red with `✖` breaks a rule; amber, dashed, with `?` is for a person to validate.
+  passes a firewall, and a line hops over one it only crosses. Opened in a browser, a line under the pointer
+  thickens and says where it goes. Red with `✖` breaks a rule; amber, dashed, with `?` is for a person to validate.
   With two or more blocks, it is a summary with one box for each block in each place, and each block also gets
-  `<name>.zones-<block>.svg`, showing its parts and what they connect to directly.
+  `<name>.zones-<block>.svg`, showing its parts, what they connect to, and the path on through parts that belong to no block, such as a shared
+  gateway.
 - `<name>.crossings.md`: each connection that crosses a border with its protocol, firewall and result, then what each
   firewall is designed to let through, then everything left to validate, by control. Give this to the security team.
 

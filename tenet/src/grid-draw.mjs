@@ -1,7 +1,7 @@
 /** The grid of a zoned design as SVG, and the grid files a design gets. */
 import {existsSync, readdirSync, readFileSync, rmSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
-import {crossingRows} from './crossings.mjs';
+import {crossingRows, findingsOf, writeCrossings} from './crossings.mjs';
 import {controlIds, svgText, withBanner, wrap} from './diagram.mjs';
 import {outputsFor} from './pipeline.mjs';
 import {layoutGrid} from './route.mjs';
@@ -25,14 +25,16 @@ const worse = (a, b) => (RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a;
 /** Each connection of the design, hop by hop, with its result. */
 function connectionsOf(arch, findings, ran) {
   const crossed = new Map();
-  for (const row of crossingRows(arch, findings, ran)) crossed.set(row.id, worse(crossed.get(row.id) ?? row.result, row.result));
+  const keyOf = (id, ends) => [id, ...ends].join(' ');
+  for (const row of crossingRows(arch, findings, ran)) crossed.set(keyOf(row.id, row.ends), row.result);
   return (arch.relationships ?? []).flatMap(r => hopsOf(r).map(hop => {
     const id = r['unique-id'];
-    const own = findings.some(f => f.element === id && f.severity === 'error') ? 'failed'
-      : findings.some(f => f.element === id && f.unverified) ? 'to validate'
-        : findings.some(f => f.element === id && f.message.includes('(waived by ')) ? 'waived' : 'met';
+    const here = findingsOf(r, hop, findings);
+    const own = here.some(f => f.severity === 'error') ? 'failed'
+      : here.some(f => f.unverified) ? 'to validate'
+        : here.some(f => f.message.includes('(waived by ')) ? 'waived' : 'met';
     return {id, from: hop.from.id, to: hop.to.id, firewalls: hop.firewalls, protocol: typeof r.protocol === 'string' ? r.protocol : '',
-      result: worse(crossed.get(id) ?? 'met', own)};
+      result: worse(crossed.get(keyOf(id, [hop.from.id, hop.to.id])) ?? 'met', own)};
   }));
 }
 
@@ -66,10 +68,38 @@ function labelOf(points, text, colour, turn) {
   return svgText(x, y, text, `text-anchor="${anchor}" fill="${colour}" stroke="#fff" stroke-width="3" paint-order="stroke"`, 9.5);
 }
 
-function drawLines(lines, connections, bars) {
+const HOP = 5;
+
+/** A line's path, with a small hop wherever its level run crosses another line's upright one. */
+function pathOf(points, uprights) {
+  let d = `M${points[0].x} ${points[0].y}`;
+  for (const [k, to] of points.slice(1).entries()) {
+    const from = points[k];
+    if (from.y === to.y) {
+      const way = to.x > from.x ? 1 : -1;
+      const [low, high] = [Math.min(from.x, to.x) + HOP, Math.max(from.x, to.x) - HOP];
+      const crossed = uprights.filter(u => u.x > low && u.x < high && from.y > u.low && from.y < u.high)
+        .map(u => u.x).sort((a, b) => way * (a - b));
+      let last = null;
+      for (const x of crossed) {
+        if (last !== null && Math.abs(x - last) < 2 * HOP) continue;
+        d += ` L${x - way * HOP} ${from.y} a${HOP} ${HOP} 0 0 ${way > 0 ? 1 : 0} ${way * 2 * HOP} 0`;
+        last = x;
+      }
+    }
+    d += ` L${to.x} ${to.y}`;
+  }
+  return d;
+}
+
+function drawLines(lines, connections, bars, names) {
   const turns = new Map();
+  const uprights = lines.map(line => line.points.slice(1).flatMap((to, k) => {
+    const from = line.points[k];
+    return from.x === to.x ? [{x: from.x, low: Math.min(from.y, to.y), high: Math.max(from.y, to.y)}] : [];
+  }));
   return lines.map((line, i) => {
-    const {protocol, result, to, firewalls} = connections[i];
+    const {protocol, result, from, to, firewalls} = connections[i];
     const style = styleOf(result);
     const dots = passes(line.points, bars, firewalls ?? []).map(d =>
       `<circle class="tenet-pass" data-for="${escapeXml(d.id)}" cx="${d.x}" cy="${d.y}" r="4" fill="${style.colour}" stroke="#fff" stroke-width="1.5"/>`).join('');
@@ -77,8 +107,11 @@ function drawLines(lines, connections, bars) {
     turns.set(to, turn + 1);
     const name = result in STYLE ? result.replace(' ', '-') : 'plain';
     const words = `${style.sign}${protocol}`.trim();
-    return `<g class="tenet-line" data-for="${escapeXml(line.id)}" data-result="${escapeXml(result)}">` +
-      `<polyline points="${line.points.map(p => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="${style.colour}" ` +
+    const d = pathOf(line.points, uprights.filter((_, k) => k !== i).flat());
+    const title = `${names.get(from) ?? from} → ${names.get(to) ?? to}${protocol && ` (${protocol})`}`;
+    return `<g class="tenet-line" data-for="${escapeXml(line.id)}" data-result="${escapeXml(result)}"><title>${escapeXml(title)}</title>` +
+      `<path d="${d}" fill="none" stroke="transparent" stroke-width="9"/>` +
+      `<path class="tenet-run" d="${d}" fill="none" stroke="${style.colour}" ` +
       `stroke-width="${style.width}"${style.dash && ` stroke-dasharray="${style.dash}"`} marker-end="url(#grid-${name})"/>` +
       `${dots}${words ? labelOf(line.points, words, style.colour, turn) : ''}</g>`;
   });
@@ -128,10 +161,10 @@ function picture({model, parts, connections, names, title, subtitle, findings, r
   const bottom = top + placed.height + 20;
   const height = bottom + wrapped.length * 16 + 12;
   return [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-    arrows, '<rect width="100%" height="100%" fill="#fff"/>',
+    arrows, '<style>.tenet-line:hover .tenet-run{stroke-width:4}.tenet-line:hover text{font-weight:bold}</style>', '<rect width="100%" height="100%" fill="#fff"/>',
     svgText(MARGIN, 30, title, `class="tenet-title" font-weight="bold" fill="${INK}"`, 19),
     svgText(MARGIN, 48, subtitle, `class="tenet-subtitle" fill="${GREY}"`, 12),
-    `<g transform="translate(${MARGIN} ${top})">`, ...frames, ...placed.bars.map(reach), ...bars, ...drawLines(placed.lines, connections, placed.bars), ...boxes, '</g>',
+    `<g transform="translate(${MARGIN} ${top})">`, ...frames, ...placed.bars.map(reach), ...bars, ...drawLines(placed.lines, connections, placed.bars, names), ...boxes, '</g>',
     ...wrapped.map(([part, colour], i) => svgText(MARGIN, bottom + 12 + i * 16, part, `fill="${colour}"`)),
     '</svg>'].join('\n');
 }
@@ -141,8 +174,16 @@ function whole(arch, findings, {blocks = new Map(), ran = true}) {
   const model = zonesOf(arch);
   const parts = arch.nodes.filter(n => model.places[n['unique-id']]);
   const names = new Map(arch.nodes.map(n => [n['unique-id'], String(n.name)]));
+  const short = n => {
+    const id = n['unique-id'];
+    return blocks.has(id) && n.name === id ? id.slice(id.lastIndexOf('.') + 1) : String(n.name);
+  };
+  const reads = n => `${model.places[n['unique-id']].environment} ${short(n)}`;
+  const count = new Map();
+  for (const n of parts) count.set(reads(n), (count.get(reads(n)) ?? 0) + 1);
+  const labelled = parts.map(n => count.get(reads(n)) === 1 ? {...n, name: short(n)} : n);
   const used = [...new Set(parts.map(n => blocks.get(n['unique-id'])).filter(Boolean))];
-  return {model, parts, names, used, blocks, connections: connectionsOf(arch, findings, ran), findings, ran,
+  return {model, parts: labelled, names, used, blocks, connections: connectionsOf(arch, findings, ran), findings, ran,
     title: String(arch.title ?? 'Design')};
 }
 
@@ -153,7 +194,23 @@ export function drawGrid(arch, findings, options = {}) {
 /** One block's parts, what they connect to, and every firewall. */
 function ofBlock(all, block) {
   const own = new Set(all.parts.map(n => n['unique-id']).filter(id => all.blocks.get(id) === block));
-  const connections = all.connections.filter(c => own.has(c.from) || own.has(c.to));
+  const direct = all.connections.filter(c => own.has(c.from) || own.has(c.to));
+  const path = new Set(direct);
+  // Upstream stays upstream and downstream downstream, so a shared part does not pull in the whole design.
+  for (const [near, far] of [['to', 'from'], ['from', 'to']]) {
+    const queue = direct.filter(c => own.has(c[near])).map(c => c[far]);
+    const seen = new Set();
+    while (queue.length) {
+      const id = queue.pop();
+      if (seen.has(id) || all.blocks.has(id)) continue;
+      seen.add(id);
+      for (const c of all.connections) if (c[near] === id) {
+        path.add(c);
+        queue.push(c[far]);
+      }
+    }
+  }
+  const connections = all.connections.filter(c => path.has(c));
   const shown = new Set([...own, ...connections.flatMap(c => [c.from, c.to])]);
   const about = new Set([...shown, ...connections.map(c => c.id)]);
   return {...all, parts: all.parts.filter(n => shown.has(n['unique-id'])), connections,
@@ -204,13 +261,37 @@ function owned(file) {
 
 const marked = (svg, marker) => svg.replace(/<\/svg>\s*$/, () => `${marker}\n</svg>\n`);
 
+/** The end of each block's file name: a block in a folder must not take the name of another. */
+function keys(blocks) {
+  const taken = new Set();
+  return [...blocks].sort().map(block => {
+    const base = block.replaceAll('/', '-');
+    let key = base;
+    for (let n = 2; taken.has(key.toLowerCase()); n++) key = `${base}-${n}`;
+    taken.add(key.toLowerCase());
+    return [key, block];
+  });
+}
+
+/** The crossing list and the grids. One that cannot be written does not hold the other back. */
+export function writeReview(file, result) {
+  let failed;
+  try {
+    writeCrossings(file, result.arch, result.findings, result.ran);
+  } catch (error) {
+    failed = error;
+  }
+  writeGrids(file, result);
+  if (failed) throw failed;
+}
+
 /** Draw the grids beside the design, and remove those no longer wanted. */
 export function writeGrids(file, {arch, findings, blocks, ran = true}) {
   let wanted = [];
   if (zonesOf(arch)) {
     const all = whole(arch, findings, {blocks, ran});
     wanted = all.used.length < 2 ? [['', {...all, subtitle: 'Environments and zones'}]]
-      : [['', summary(all)], ...all.used.map(block => [block.replaceAll('/', '-'), ofBlock(all, block)])];
+      : [['', summary(all)], ...keys(all.used).map(([key, block]) => [key, ofBlock(all, block)])];
   }
   const mine = owned(file);
   const removed = mine.filter(({key}) => !wanted.some(([k]) => k === key)).map(({path}) => path);

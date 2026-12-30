@@ -2,8 +2,8 @@ import {existsSync, statSync} from 'node:fs';
 import {basename, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {compare} from './compare.mjs';
-import {staleCrossings, writeCrossings} from './crossings.mjs';
-import {staleGrids, writeGrids} from './grid-draw.mjs';
+import {staleCrossings} from './crossings.mjs';
+import {staleGrids, writeReview} from './grid-draw.mjs';
 import {diff} from './diff.mjs';
 import {discover} from './discover.mjs';
 import {doctor} from './doctor.mjs';
@@ -242,8 +242,7 @@ export async function main(argv) {
     if (result.findings.length || result.ran) console.log(format(result.findings, values.format));
     if (command === 'render' || command === 'check') {
       try {
-        writeCrossings(file, result.arch, result.findings, result.ran);
-        writeGrids(file, result);
+        writeReview(file, result);
       } catch (error) {
         console.error(explain(error));
         return 2;
