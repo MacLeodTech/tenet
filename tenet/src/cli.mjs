@@ -30,7 +30,7 @@ const USAGE = `Usage:
   tenet draft --tfshow <file> [--out <file.yaml>] [--tf-dir <dir>]
                            write a first design from a Terraform plan (default draft.tenet.yaml);
                            --tf-dir (also compare --tfshow): the folder of its .tf files, to read how references are written (needs python-hcl2)
-  tenet discover [--repo <dir>] [--tfshow <file>] [--out <file.yaml>]
+  tenet discover [--repo <dir>] [--tfshow <file>] [--cloudformation <file>]... [--out <file.yaml>]
                            draft a design from the files of a repository (default draft.tenet.yaml): what deploys it,
                            its code and its settings; guesses are comments
                            discover --add <file.json>: put in the draft what the tenet-discover skill found and quoted
@@ -48,11 +48,13 @@ Options:
   --repo <dir>        check, compare, pipeline, scan-*: repository (default: current directory)
   --compose <file>    check, compare: Compose file, relative to --repo (check default compose.yaml)
   --tfshow <file>     check, compare: output of 'tofu show -json' or 'terraform show -json'
+  --cloudformation <file>  discover: a template Git does not track, such as CDK output (repeatable)
   --kubernetes <path> compare, check: rendered manifests, a file or a folder, relative to --repo`;
 
 const OPTIONS = {
   library: {type: 'string', multiple: true}, format: {type: 'string', default: 'text'},
   design: {type: 'string'}, repo: {type: 'string'}, compose: {type: 'string'}, tfshow: {type: 'string'}, kubernetes: {type: 'string'},
+  cloudformation: {type: 'string', multiple: true},
   'update-standards': {type: 'boolean'}, add: {type: 'string'}, locked: {type: 'boolean'}, strict: {type: 'boolean'}, out: {type: 'string'}, 'tf-dir': {type: 'string'},
   stdio: {type: 'boolean'},   // lsp: some editors name the transport
   views: {type: 'boolean'},   // render, watch

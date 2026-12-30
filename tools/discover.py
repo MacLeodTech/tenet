@@ -5,6 +5,7 @@ The same files give the same output. Facts are written; anything inferred is a c
 import argparse, json, sys
 from pathlib import Path
 
+from discover_cloudformation import cloudformation
 from discover_code import code
 from discover_config import config, routes
 from discover_deploy import compose, dockerfiles, kubernetes, terraform
@@ -26,8 +27,10 @@ def added(claims):
     return found
 
 
-def discover(repo, files, plan=None, claims=()):
-    founds = [compose(repo, files), kubernetes(repo, files), terraform(repo, files, plan),
+def discover(repo, files, plan=None, claims=(), templates=()):
+    stacks, read = cloudformation(repo, files, templates)
+    files = [f for f in files if f not in read]   # another reader would take a template for something else
+    founds = [compose(repo, files), kubernetes(repo, files), terraform(repo, files, plan), stacks,
               dockerfiles(repo, files), code(repo, files)]
     parts = merge(founds).parts
     founds += [config(repo, files, parts), routes(repo, files, parts)]
@@ -81,12 +84,14 @@ def main():
     ap.add_argument("--repo", required=True)
     ap.add_argument("--files", required=True, help="a JSON list of the files that may be read, from --repo")
     ap.add_argument("--tfshow", help="path to `terraform|tofu show -json` output")
+    ap.add_argument("--cloudformation", action="append", default=[], help="a template Git does not track, such as CDK output")
     ap.add_argument("--add", help="a JSON list of the agent's claims, already checked")
     a = ap.parse_args()
     try:
         found = discover(Path(a.repo), json.loads(Path(a.files).read_text(encoding="utf-8")),
                          Path(a.tfshow) if a.tfshow else None,
-                         json.loads(Path(a.add).read_text(encoding="utf-8")) if a.add else ())
+                         json.loads(Path(a.add).read_text(encoding="utf-8")) if a.add else (),
+                         [Path(t) for t in a.cloudformation])
         design, items = written(found)
     except InputError as error:
         print(error, file=sys.stderr)
