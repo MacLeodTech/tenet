@@ -14,7 +14,8 @@ proof that nothing else is there.
 ## Steps
 
 1. `TENET discover` (add `--tfshow plan.json` if the user gives a plan, and `--manifests rendered.yaml` if they
-   give the output of `helm template` or `kubectl kustomize`; do not run those tools to make one, and do not open either file).
+   give the output of `helm template` or `kubectl kustomize`, `--arm main.json` for compiled Bicep, and
+   `--cloudformation template.json`, repeatable, for CDK output; do not run those tools or `cdk` to make one, and do not open these files).
    It writes `draft.tenet.yaml`, `draft.svg` and `discover.json`, and prints what it did not read.
 2. `TENET scan-context draft.tenet.yaml --repo .` prints `files`, the only files you may open. Read them with the
    Read tool. No search across the repository, no `cat`. Files left out include secrets. Do not run a secret
@@ -43,7 +44,8 @@ proof that nothing else is there.
   data-asset. `protocol` is HTTP, HTTPS, TCP, TLS, mTLS, JDBC, AMQP, WebSocket, LDAP, FTP, SFTP or SocketIO.
 - Add only what a line shows. Never put a secret value in any field.
 
-5. `TENET discover --add discover-additions.json` (with the same `--tfshow` and `--manifests`, if any).
+5. `TENET discover --add discover-additions.json` (with the same `--tfshow`, `--manifests`, `--arm` and
+   `--cloudformation`, if any).
 6. Report.
 
 Write `discover-additions.json` and edit nothing else: never the draft by hand.

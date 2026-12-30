@@ -214,3 +214,18 @@ test('discover --arm reads a compiled template, and --add asks for it again', ()
   assert.equal(without.status, 2);
   assert.match(without.stderr, /give --arm as on the first run/);
 });
+
+test('discover takes CloudFormation output that Git does not track, and wants it again with --add', () => {
+  const dir = repo({'readme.txt': 'x\n'});
+  writeFileSync(join(dir, 'a.template.json'), JSON.stringify({Resources: {Jobs: {Type: 'AWS::SQS::Queue'}}}));
+  writeFileSync(join(dir, 'b.template.json'), JSON.stringify({Resources: {Vault: {Type: 'AWS::SecretsManager::Secret'}}}));
+  const r = tenet(dir, 'discover', '--cloudformation', 'a.template.json', '--cloudformation', 'b.template.json');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const yaml = readFileSync(join(dir, 'draft.tenet.yaml'), 'utf8');
+  assert.match(yaml, /^ {2}jobs: \{type: database\} +# a\.template\.json:1 cloudformation resource$/m);
+  assert.match(yaml, /^ {2}vault: /m);
+  writeFileSync(join(dir, 'add.json'), '{}');
+  const without = tenet(dir, 'discover', '--add', 'add.json');
+  assert.equal(without.status, 2);
+  assert.match(without.stderr, /--cloudformation/);
+});

@@ -634,10 +634,11 @@ tenet discover                          # writes draft.tenet.yaml, draft.svg and
 tenet discover --tfshow plan.json       # better for Terraform: what is really planned
 tenet discover --manifests rendered.yaml   # Helm and Kustomize: what is really deployed
 tenet discover --arm main.json          # Bicep: what `az bicep build` compiled
+tenet discover --cloudformation cdk.out/App.template.json   # CDK output, which Git does not track
 ```
 
 It reads Compose files (`compose.yaml` and `name.compose.yaml` alike), Caddyfiles, Dockerfiles, Kubernetes
-manifests, Terraform, ARM templates, `package.json`, `pyproject.toml`, `requirements.txt`, Python and JavaScript/TypeScript source, and JSON, YAML, TOML, INI and properties settings. Nothing
+manifests, Terraform, ARM templates, [CloudFormation](#cloudformation-sam-and-cdk), `package.json`, `pyproject.toml`, `requirements.txt`, Python and JavaScript/TypeScript source, and JSON, YAML, TOML, INI and properties settings. Nothing
 in the repository is run. Every part and connection ends with the file and line it came from, and `discover.json`
 holds the same.
 
@@ -688,6 +689,26 @@ For several releases, append each to the one file, putting a line holding `---` 
   connection. ConfigMaps and Secrets are not read.
 - A part from a chart names its template, from the `# Source:` line.
 - Rendered output can hold passwords. Keep it out of Git, and delete it when you are done.
+
+### CloudFormation, SAM and CDK
+
+Templates that Git tracks, in YAML or JSON, are read with no option. A CDK app's templates are build output: make
+them with `cdk synth`, then give each one with `--cloudformation` (repeat it for more than one stack).
+
+- **Parts:** compute (Lambda, ECS services, EKS, EC2, Auto Scaling, App Runner, Elastic Beanstalk, Step Functions), data
+  stores (RDS, DynamoDB, ElastiCache, MemoryDB, Redshift, DocumentDB, Neptune, OpenSearch, S3, EFS), queues (SQS, SNS,
+  Kinesis, MSK, Amazon MQ, EventBridge buses), gateways (API Gateway, AppSync, load balancers, CloudFront) and Secrets
+  Manager secrets. Other kinds of resource are left out.
+- **Connections** are guesses: one resource naming another with `Ref`, `Fn::GetAtt`, `Fn::Sub` or `DependsOn`. An ECS
+  service has the references of its task definition. API methods and integrations, event source mappings and SNS
+  subscriptions join the two resources they name. IAM policies and load balancer target groups are not followed, and
+  neither are values imported from another stack.
+- A resource under a `Condition` may not be deployed, so it is left as a comment.
+- Only logical ids, types and references are kept, never a property's value. Parameters, `NoEcho` ones among them, are
+  not looked at.
+- A template is not read as Kubernetes or as settings too. One over 500 KB that Git tracks is skipped like any file
+  that size; give it with `--cloudformation`.
+- `compare` does not read CloudFormation.
 
 **With the `tenet-discover` skill**, Claude Code runs the command, reads the files it listed, and claims what it
 missed. Each claim quotes a line, and `tenet discover --add` drops any whose quote is not there.

@@ -6,6 +6,7 @@ import argparse, json, sys
 from pathlib import Path
 
 from discover_arm import BICEP, arm, template_files
+from discover_cloudformation import cloudformation
 from discover_code import code
 from discover_config import config, routes
 from discover_deploy import compose, dockerfiles, kubernetes, terraform
@@ -29,7 +30,9 @@ def added(claims):
     return found
 
 
-def discover(repo, files, plan=None, claims=(), manifests=None, arm_file=None):
+def discover(repo, files, plan=None, claims=(), manifests=None, arm_file=None, templates=()):
+    stacks, read = cloudformation(repo, files, templates)
+    files = [f for f in files if f not in read]   # another reader would take a template for something else
     given, replaced = [], set()
     if manifests:   # as a plan does for Terraform: what is really deployed, in place of the repository's manifests
         documents, given = rendered(manifests)
@@ -38,7 +41,7 @@ def discover(repo, files, plan=None, claims=(), manifests=None, arm_file=None):
         cluster.unread += [(f, "--manifests is read instead") for f in sorted(replaced)]
     else:
         cluster = kubernetes(repo, files)
-    founds = [compose(repo, files), cluster, terraform(repo, files, plan),
+    founds = [compose(repo, files), cluster, terraform(repo, files, plan), stacks,
               dockerfiles(repo, files), code(repo, files), arm(repo, files, arm_file)]
     parts = merge(founds).parts
     skipped = replaced | set(template_files(repo, files))    # the values in a template are not settings
@@ -102,6 +105,7 @@ def main():
     ap.add_argument("--tfshow", help="path to `terraform|tofu show -json` output")
     ap.add_argument("--manifests", help="path to `helm template` or `kubectl kustomize` output")
     ap.add_argument("--arm", help="path to an ARM template, such as `az bicep build` writes")
+    ap.add_argument("--cloudformation", action="append", default=[], help="a template Git does not track, such as CDK output")
     ap.add_argument("--add", help="a JSON list of the agent's claims, already checked")
     a = ap.parse_args()
     try:
@@ -109,7 +113,8 @@ def main():
                          Path(a.tfshow) if a.tfshow else None,
                          json.loads(Path(a.add).read_text(encoding="utf-8")) if a.add else (),
                          Path(a.manifests) if a.manifests else None,
-                         Path(a.arm) if a.arm else None)
+                         Path(a.arm) if a.arm else None,
+                         [Path(t) for t in a.cloudformation])
         design, items = written(found)
     except InputError as error:
         print(error, file=sys.stderr)
