@@ -8,7 +8,7 @@ import {written} from './addresses.mjs';
 
 /** One line holds every address: IPv4, then IPv6, then each host name as a point of its own. */
 const V4 = 1n << 32n, V6 = V4 + (1n << 128n), END = V6 + (1n << 64n);
-const names = new Map();
+const names = new Map(), spelt = [];
 
 function numberOf(address, family) {
   if (family === 4) return address.split('.').reduce((n, part) => n * 256n + BigInt(part), 0n);
@@ -47,7 +47,8 @@ export function spanOf(text, {host = true} = {}) {
   }
   if (!host) return null;
   const name = text.toLowerCase().replace(/\.$/, '');
-  if (!names.has(name)) names.set(name, V6 + 2n * BigInt(names.size));
+  // Each a point of its own, apart from ::/0 and from the next, so a set of names stays names.
+  if (!names.has(name)) names.set(name, V6 + 1n + 2n * BigInt(spelt.push(name) - 1));
   return [names.get(name), names.get(name) + 1n];
 }
 
@@ -114,29 +115,73 @@ function without(box, hole) {
 
 const subtract = (list, holes) => holes.reduce((left, hole) => left.length ? left.flatMap(box => without(box, hole)) : left, list);
 
-/**
- * Where a firewall's rules have an order, the denies that come before an allow, or at its number; where they
- * have none, nothing is known to come before it.
- */
-const before = (denies, allow) => allow.order === null ? [] : denies.filter(deny => deny.order <= allow.order);
-/** What an allow still lets through of what can be read of it. */
-const passed = (allow, denies) => subtract([boxOf(allow)].filter(filled), before(denies, allow).map(boxOf).filter(filled));
-/** Whether the denies before an allow shut off even the widest thing it could be. */
-function shut(allow, denies) {
-  const earlier = before(denies, allow).map(boxOf).filter(filled);
-  return earlier.length > 0 && !subtract([sidesOf(allow).map((side, i) => side.unknown ? [[0n, i === 2 ? 196608n : END]] : boxOf(allow)[i])], earlier).length;
+const keys = new WeakMap();
+const keyOf = set => keys.get(set) ?? keys.set(set, set.join(';')).get(set);
+
+/** Boxes alike on two sides made one, so a long blocklist is a few boxes and leaves few pieces. */
+function mergeBoxes(list) {
+  for (let i = 0; i < 3; i++) {
+    const groups = new Map();
+    for (const box of list) {
+      const key = box.filter((set, j) => j !== i).map(keyOf).join('|');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(box);
+    }
+    list = [...groups.values()].map(group => group.length === 1 ? group[0]
+      : group[0].map((set, j) => j === i ? setOf(group.flatMap(box => box[i].map(span => [...span]))) : set));
+  }
+  return list;
 }
 
-/** A firewall's denies, and what each of its allows that is not shut off still lets through: worked out once. */
+/** `box` without the holes: each cut to it first, and those that only shorten a side taken before those that split. */
+function remainder(box, holes) {
+  const near = mergeBoxes(holes.filter(hole => boxMeets(box, hole)).map(hole => hole.map((set, i) => shared(set, box[i]))));
+  const whole = hole => hole.filter((set, i) => keyOf(set) === keyOf(box[i])).length;
+  return subtract([box], near.sort((a, b) => whole(b) - whole(a)));
+}
+
+const anything = i => [[0n, i === 2 ? 196608n : END]];
+/** A real rule with every side that is not wholly read taken as anything. */
+const widened = rule => sidesOf(rule).map((side, i) => side.unknown ? anything(i) : boxOf(rule)[i]);
+
+/**
+ * A firewall's denies, and what each of its allows that is not shut off still lets through: worked out once.
+ * Where the rules have an order, a deny comes before an allow at a lower number or the same one; where they
+ * have none, nothing is known to come before it.
+ */
 function firewall(real) {
   const denies = real.filter(r => r.action === 'deny');
-  return {denies, passes: new Map(real.filter(r => r.action === 'allow' && !shut(r, denies)).map(r => [r, passed(r, denies)]))};
+  const ordered = denies.filter(r => r.order !== null).sort((a, b) => a.order - b.order);
+  const open = new Map(), sureOf = new Map();
+  let earlier = [], widest = [], next = 0;
+  for (const allow of real.filter(r => r.action === 'allow').sort((a, b) => a.order - b.order)) {
+    const from = next;
+    while (allow.order !== null && next < ordered.length && ordered[next].order <= allow.order) next++;
+    if (next > from) {
+      const added = ordered.slice(from, next);
+      earlier = mergeBoxes([...earlier, ...added.map(boxOf).filter(filled)]);
+      widest = mergeBoxes([...widest, ...added.map(widened).filter(filled)]);
+    }
+    const left = filled(boxOf(allow)) ? remainder(boxOf(allow), earlier) : [];
+    if (!unreadable(allow)) {
+      if (left.length) open.set(allow, left);
+      continue;
+    }
+    // Shut off only if even the widest thing it could be is denied.
+    if (earlier.length && !remainder(widened(allow), earlier).length) continue;
+    open.set(allow, left);
+    // What it opens whatever is unread, taking each earlier deny to be as wide as it can.
+    const sides = sidesOf(allow);
+    const blocked = widest.map(box => box.map((set, i) => sides[i].unknown ? anything(i) : set));
+    sureOf.set(allow, remainder(widened(allow), blocked).map(box => box.map((set, i) => sides[i].unknown ? boxOf(allow)[i] : set)));
+  }
+  return {denies, passes: new Map(real.filter(r => open.has(r)).map(r => [r, open.get(r)])), sureOf};
 }
 
 /** Whether one of two names is the first label of the other: they may be the same host. */
 function alias(a, b) {
   if (!isName(a) || !isName(b)) return false;
-  const [one, two] = [a, b].map(span => [...names.keys()][Number((span[0] - V6) / 2n)]);
+  const [one, two] = [a, b].map(span => spelt[Number((span[0] - V6) / 2n)]);
   return !two.includes('.') && one.startsWith(`${two}.`) || !one.includes('.') && two.startsWith(`${one}.`);
 }
 
@@ -148,10 +193,9 @@ function mayApply(rule, wanted) {
   return wanted.some(box => {
     const sides = sidesOf(rule).map((side, i) => {
       const mine = boxOf(rule)[i];
-      if (meet(mine, box[i])) return 'yes';
-      if (side.unknown) return 'maybe';
-      if (i < 2 && mine.some(span => box[i].some(other => alias(span, other)))) return 'maybe';
-      return i < 2 && (mine.some(isName) && box[i].some(isAddress) || mine.some(isAddress) && box[i].some(isName)) ? 'maybe' : 'no';
+      if (side.unknown || i < 2 && (mine.some(isName) && box[i].some(isAddress) || mine.some(isAddress) && box[i].some(isName)
+        || mine.some(span => box[i].some(other => alias(span, other))))) return 'maybe';
+      return meet(mine, box[i]) ? 'yes' : 'no';
     });
     return !sides.includes('no') && sides.includes('maybe');
   });
@@ -204,6 +248,12 @@ function spanText([low, high], side) {
   return (size & (size - 1n)) === 0n && from % size === 0n ? `${one(from)}/${prefix}` : `${one(from)}-${one(from + size - 1n)}`;
 }
 
+/** A set as addresses can be written: cut where IPv4 ends, and without the room host names have. */
+const byFamily = set => set.flatMap(([low, high]) => [[0n, V4], [V4, V6], [V6, END]].flatMap(([from, to]) => {
+  const span = [low > from ? low : from, high < to ? high : to];
+  return span[0] < span[1] && (from < V6 || span[1] - span[0] === 1n) ? [span] : [];
+}));
+
 /** What is left of one wanted combination, the first few of them. A side left whole keeps the words the list uses. */
 function leftOver(wanted, holes) {
   const shown = [];
@@ -211,7 +261,7 @@ function leftOver(wanted, holes) {
   for (const {box: whole, parts} of wanted) {
     for (const box of subtract([whole], holes)) {
       const [sources, destinations, ports] = box.map((set, i) => set.length === 1 && set[0][0] === whole[i][0][0] && set[0][1] === whole[i][0][1]
-        ? [parts[i]] : set.map(span => spanText(span, i)));
+        ? [parts[i]] : (i === 2 ? set : byFamily(set)).map(span => spanText(span, i)));
       count += sources.length * destinations.length * ports.length;
       for (const source of sources) for (const destination of destinations) for (const port of ports) {
         if (shown.length >= 5) break;
@@ -249,8 +299,13 @@ function judge(rule, real, needed) {
     : (unreadable(deny) && reaches(boxOf(deny), mine) || mayApply(deny, mine)) && [...allows, ...unread].some(r => r.order >= deny.order));
   const unsure = [...doubts, ...unread];
   const some = allows.length > 0;
+  // What an allow opens before every deny in doubt is open whatever that deny stands for.
+  const first = doubts.reduce((low, deny) => Math.min(low, deny.order ?? -1), Infinity);
+  const sure = allows.filter(r => !doubts.length || r.order !== null && r.order < first);
+  const certain = ending ? sure.length > 0 : rule.status === 'approved' && doubts.length > 0 && sure.length > 0
+    && !subtract(mine, sure.flatMap(r => passes.get(r))).length;
   // An unread allow can only add access, so it cannot make what is plainly open any less so.
-  const result = ending && some && !doubts.length ? rule.status === 'to close' ? 'still open' : 'open before approval'
+  const result = certain ? rule.status === 'to close' ? 'still open' : rule.status === 'not approved' ? 'open before approval' : 'in place'
     : unsure.length ? 'cannot tell'
       : rule.status === 'to close' ? some ? 'still open' : 'closed'
         : rule.status === 'not approved' ? some ? 'open before approval' : 'not open'
@@ -277,8 +332,8 @@ const outside = (set, list, i) => less(set, setOf(list.flatMap(box => box[i].map
  * Whether a rule is too wide whatever its unread values are: a port no listed rule has, or an address no
  * listed rule has on that side. A host name may be the same host as a listed address, so it proves nothing.
  */
-function certainlyMore(rule, listed) {
-  const box = boxOf(rule);
+const certainlyMore = (list, listed) => list.some(box => tooWide(box, listed));
+function tooWide(box, listed) {
   if (box[2].length && outside(box[2], listed, 2).length) return true;
   return [0, 1].some(i => {
     const named = listed.some(other => other[i].some(isName));
@@ -314,7 +369,7 @@ export function checkRules({rows, rules, own}) {
   let others = 0;
   const elsewhere = [];
   for (const rule of rules.filter(r => r.action === 'allow')) {
-    const {denies, passes} = walls.get(rule.firewall);
+    const {passes, sureOf} = walls.get(rule.firewall);
     // Shut off by what comes before it, so it opens nothing.
     if (!passes.has(rule)) continue;
     const whose = concerns(rule, ownSpans);
@@ -327,9 +382,7 @@ export function checkRules({rows, rules, own}) {
     const all = reported.get(rule.firewall), mine = needed.get(rule.firewall);
     const unread = unreadable(rule);
     const open = passes.get(rule);
-    // What an unread rule shows too much of may be what an earlier deny takes away.
-    const untouched = !before(denies, rule).some(deny => readMeets(rule, [boxOf(deny)]));
-    if (whose === 'ours' && unread && untouched && certainlyMore(rule, all)) {
+    if (whose === 'ours' && unread && certainlyMore(sureOf.get(rule), all)) {
       beyond.push({rule, result: readMeets(rule, mine) ? 'wider than asked' : 'not on the list'});
       continue;
     }
@@ -337,7 +390,7 @@ export function checkRules({rows, rules, own}) {
     const listedAddresses = setOf(all.flatMap(box => [...box[0], ...box[1]].map(span => [...span])));
     const named = mayApply(rule, all) || [0, 1].some(i => boxOf(rule)[i].some(isName) && !meet(boxOf(rule)[i], listedAddresses));
     // A name may be a listed address, so an excess that rests on one is not certain.
-    const sure = whose === 'ours' && !unread && (!named || certainlyMore(rule, all));
+    const sure = whose === 'ours' && !unread && (!named || certainlyMore(open, all));
     const maybe = whose === 'ours' && !unread && here.get(rule.firewall).flatMap(perhaps)
       // Where the listed rule names no address, a real "any" is still not that address.
       .filter(p => !p.open.some((is, i) => is && everything([rule.source, rule.destination][i])));

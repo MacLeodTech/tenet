@@ -151,8 +151,11 @@ export function readDeployed(paths, firewalls, hosts = []) {
       if (written && !/^\d{1,9}$/.test(written)) fail(`line ${line}: "order" is a whole number, the lowest matched first, not '${written}'`);
       const order = written ? Number(written) : null;
       // Which rule comes first is known for all of a firewall's rules or for none.
-      if ((ordered.get(firewall) ?? order !== null) !== (order !== null)) fail(`line ${line}: "order" is given on every rule of '${firewall}' or on none`);
-      ordered.set(firewall, order !== null);
+      const given = ordered.get(firewall) ?? {by: order !== null, path};
+      if (given.by !== (order !== null)) fail(`line ${line}: "order" is given on every rule of '${firewall}' or on none`);
+      // Each export numbers its own rules, so two cannot be put in one order.
+      if (given.by && given.path !== path) fail(`line ${line}: '${firewall}' is ordered in ${basename(given.path)} too; put a firewall's ordered rules in one file`);
+      ordered.set(firewall, given);
       const where = `${name} line ${line}`;
       rules.push({firewall, action, order, source, destination, ports: service, where,
         name: columns.includes('name') ? cell('name') : '',

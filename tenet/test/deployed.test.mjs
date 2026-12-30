@@ -338,3 +338,69 @@ test('the comparison agrees with trying every address and port, over random rule
     assert.deepEqual(got.beyond.map(b => b.rule.name), extra, `round ${round} beyond\n${rows.join('\n')}\n${JSON.stringify(listed)}`);
   }
 });
+
+// The third review: rule order with unread cells.
+const run = (rows, listed = rule(), own = ['10.0.1.0/24', '10.0.2.4']) => checkRules({rows: [listed], own,
+  rules: readDeployed([file([`${HEAD},order`, ...rows, ''].join('\n'))], walls).rules});
+
+test('a cell part read and part unread may be more than the part read', () => {
+  for (const more of ['host.corp', 'GRP']) {
+    const shadowed = ['fw,d,10.0.1.5,any,any,any,deny,1', `fw,a,10.0.1.5 ${more},10.0.2.4,tcp,5432,allow,2`];
+    assert.equal(run(shadowed, rule({status: 'to close'})).rows[0].result, 'cannot tell', more);
+    assert.equal(run(shadowed, rule({status: 'not approved'})).rows[0].result, 'cannot tell', more);
+    assert.equal(run(shadowed).rows[0].result, 'cannot tell', more);
+    assert.equal(run(['fw,a,10.0.1.5,10.0.2.4,tcp,5432,allow,1', `fw,d,10.0.1.5 ${more},any,any,any,deny,2`, `${OK},3`]).rows[0].result, 'cannot tell', more);
+  }
+});
+
+test('the first host name seen is still a name, after every IPv6 address', async () => {
+  const {execFileSync} = await import('node:child_process');
+  const code = `import {spanOf} from ${JSON.stringify(new URL('../src/deployed-compare.mjs', import.meta.url).href)};
+    process.stdout.write(String(spanOf('first.corp')[0] > spanOf('::/0')[1]));`;
+  assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', code], {encoding: 'utf8'}), 'true');
+});
+
+test('what is open before every doubtful deny is open, or in place, whatever follows', () => {
+  const rows = [`${OK},1`, 'fw,d,GRP,any,any,any,deny,2', 'fw,x,10.0.1.5,10.0.2.4,tcp,5432,allow,3'];
+  assert.equal(run(rows, rule({status: 'to close'})).rows[0].result, 'still open');
+  assert.equal(run(rows, rule({status: 'not approved'})).rows[0].result, 'open before approval');
+  assert.equal(run(rows).rows[0].result, 'in place');
+  assert.equal(run(['fw,d,GRP,any,any,any,deny,1', `${OK},2`], rule({status: 'to close'})).rows[0].result, 'cannot tell');
+});
+
+test('an earlier deny that leaves an excess standing does not hide it', () => {
+  const wide = 'fw,g,GROUP,10.0.2.4,any,any,allow,5';
+  const got = rows => run(rows).beyond.map(b => b.result);
+  assert.deepEqual(got(['fw,d,any,any,tcp,23,deny,1', wide]), ['wider than asked']);
+  // It may be that everything the group stands for is denied.
+  assert.deepEqual(got(['fw,d,10.0.0.0/8,any,any,any,deny,1', wide]), ['cannot tell']);
+  assert.deepEqual(got(['fw,d,any,any,any,any,deny,1', 'fw,a,any,any,any,any,allow,5']), []);
+  assert.deepEqual(got(['fw,d,any,any,tcp,23,deny,1', 'fw,a,10.0.1.0/24,10.0.2.4,tcp,23 5432,allow,5']), []);
+});
+
+test('what is left is written a family at a time', () => {
+  const open = real => run([`fw,x,${real},10.0.2.4,tcp,5432,allow,1`], rule({source: 'any', status: 'to close'})).rows[0].open;
+  assert.deepEqual(open('0.0.0.0/0'), ['::/0 -> 10.0.2.4 5432/tcp']);
+  assert.deepEqual(open('10.0.0.0/8'), ['0.0.0.0-9.255.255.255 -> 10.0.2.4 5432/tcp', '11.0.0.0-255.255.255.255 -> 10.0.2.4 5432/tcp', '::/0 -> 10.0.2.4 5432/tcp']);
+  assert.deepEqual(open('0.0.0.0/0 ::/0'), []);
+});
+
+test('the order of one firewall comes from one file', () => {
+  const [a, b] = [file(`${HEAD},order\n${OK},1\n`), file(`${HEAD},order\nfw,d,any,any,any,any,deny,1\n`)];
+  assert.throws(() => readDeployed([a, b], walls), /'fw'.*one file/);
+});
+
+test('many ordered denies are quick', () => {
+  const ip = (net, i) => `10.${net}.${i >> 8}.${i & 255}`;
+  const time = (lines) => {
+    const started = Date.now();
+    run([...lines, 'fw,all,any,any,any,any,allow,100000']);
+    const taken = Date.now() - started;
+    assert.ok(taken < 5000, `${taken}ms`);
+  };
+  time(Array.from({length: 3000}, (_, i) => i % 2
+    ? `fw,r${i},any,${ip(2, i)},tcp,${1000 + i},deny,${i}` : `fw,r${i},${ip(1, i)},any,any,any,deny,${i}`));
+  const blocks = Array.from({length: 2000}, (_, i) => i < 1000
+    ? `fw,s${i},${ip(3, i * 2)},any,any,any,deny,${i}` : `fw,t${i},any,${ip(4, i * 2)},any,any,deny,${i}`);
+  time([...blocks, ...Array.from({length: 1000}, (_, i) => `fw,a${i},10.0.1.${i % 250},10.0.2.4,tcp,5432,allow,${5000 + i}`)]);
+});
