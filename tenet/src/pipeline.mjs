@@ -12,6 +12,7 @@ import {evaluate, loadStandards, patternsFor} from './standards.mjs';
 import {applyWaivers} from './waivers.mjs';
 import {acceptedProblems, applyAccepted} from './accepted.mjs';
 import {convert, readBlocks, readStandards} from './yaml-to-calm.mjs';
+import {zonesOf} from './zones.mjs';
 
 const BUILT_IN = fileURLToPath(new URL('../../controls', import.meta.url));
 
@@ -21,7 +22,7 @@ export function outputsFor(file) {
   const stem = basename(file).replace(/(\.tenet)?\.ya?ml$/i, '');
   const beside = suffix => join(dirname(file), `${stem}${suffix}`);
   return {svg: beside('.svg'), compareSvg: beside('.compare.svg'), diffSvg: beside('.diff.svg'), previewSvg: beside('.preview.svg'), json: beside('.architecture.json'),
-    crossings: beside('.crossings.md')};
+    crossings: beside('.crossings.md'), zonesSvg: beside('.zones.svg')};
 }
 
 function unique(findings) {
@@ -90,7 +91,10 @@ export async function run(file, {repoChecks = false, repo = '.', compose, tfshow
   if (repoChecks) checks.push(await checkRepo(arch, {repo: resolve(repo), compose, tfshow: tfshow && resolve(tfshow),
     kubernetes: kubernetes && resolve(repo, kubernetes)}));
 
-  let found = unique([...findings, ...checks.flatMap(c => c.findings)]);
+  // Nothing connects to a firewall: it stands on a border, so CALM's warning about that says nothing.
+  const walls = new Set(zonesOf(arch)?.firewalls.map(f => f.id));
+  let found = unique([...findings, ...checks.flatMap(c => c.findings)])
+    .filter(f => !(walls.has(f.element) && f.source === 'validate' && /is not referenced by any relationships/.test(f.message)));
   if (repoChecks) found = applyAccepted(found, meta.accepted, today(), {repo: resolve(repo), design: resolve(file), text});
   // What the standards require before production, read from the repository's own pipeline files.
   const rules = repoChecks && standards ? pipelineRules(standards, sets) : [];

@@ -42,6 +42,11 @@ test('a shared environment may reach production', async () => {
   assert.ok(!found.some(e => e.startsWith('SEC-ZONE-01')), found.join('\n'));
 });
 
+test('a firewall with no connections is not warned about', async () => {
+  const result = await check();
+  assert.deepEqual(result.findings.filter(f => /is not referenced by any relationships/.test(f.message)), []);
+});
+
 test('a rule written on one connection judges only it', async () => {
   const result = await run(write({replace: ['shop-prod.api -> fraud: HTTPS', 'shop-prod.api -> fraud: {protocol: HTTPS, controls: [SEC-ZONE-03]}']}));
   assert.deepEqual(errors(result), ['SEC-ZONE-03 r-shop-prod.api-fraud']);

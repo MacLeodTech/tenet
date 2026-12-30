@@ -4,7 +4,7 @@
  */
 import {OUTSIDE} from './zones.mjs';
 
-const LEFT = 130, HEADER = 34, PAD = 16, GAP = 28, GUTTER = 24, BAR = 14, LEVEL = 18, MIN_COLUMN = 200;
+const LEFT = 130, HEADER = 34, PAD = 16, GAP = 48, GUTTER = 24, BAR = 14, LEVEL = 18, MIN_COLUMN = 200;
 
 const sum = list => list.reduce((a, b) => a + b, 0);
 
