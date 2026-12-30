@@ -305,6 +305,59 @@ pipeline. Both show in a pull request, so require review of the design and pipel
 address is only noted, so a reviewer should look at one that points somewhere unexpected. The comparison is of
 designs: whether the running firewalls match is not checked.
 
+## The firewall rules to request
+
+`tenet rules design.tenet.yaml` lists the rules a zoned design needs: one for each firewall each connection passes,
+tied to no vendor. Addresses and ports are written beside the design, in `design.addresses.yaml` for
+`design.tenet.yaml`:
+
+```yaml
+parts:
+  shop-prod.web: {address: 10.30.2.4, ports: {HTTPS: 443}}   # ports are what the part listens on, by protocol
+  shop-prod.api: {address: [10.30.2.5, 10.30.2.6]}
+  payments: {address: api.payments.example.invalid, ports: {HTTPS: 443}}
+```
+
+An address is an IP address, a CIDR range or a host name. A port is a number or a range, with `/udp` for UDP. `any`,
+`0.0.0.0/0`, wildcard host names, a range with bits set past its prefix and a part the design does not have are
+errors. A part in the `internet` zone reads "any (internet)" as a source unless an address is written. A value that
+is not written reads "address needed" or "port needed"; it is never guessed.
+
+The rules come from the **approved** design and the address file in the board's folder:
+
+| Status | Means |
+|---|---|
+| approved | The same now |
+| changed | The address or port differs now. The approved value is the one to request |
+| to close | Approved, and no longer designed |
+| not approved | Designed now and not approved. Listed apart, and not requested |
+
+It writes `design.firewall.md`, a table for each firewall, and `design.firewall.csv`, which holds only the rules that
+can be requested: approved, with nothing needed, and within the limits. A design that names no approval gets a draft
+list and no CSV. No firewall is read, so nothing in the list is known to be in place.
+
+**Width limits.** A rule wider than these is marked, kept out of the CSV and fails the job:
+
+| Limit | Default | Key |
+|---|---|---|
+| Widest IPv4 range | /24 | `widest-ipv4-prefix` |
+| Widest IPv6 range | /64 | `widest-ipv6-prefix` |
+| Ports in one rule | 1 | `most-ports` |
+| Addresses in one entry | 16 | `most-addresses` |
+
+Security sets other numbers in `sec-fw-01.control.json` of the standards library (copy the one in
+`controls/examples/`). It is not put on a part. A rule is let past a limit by a waiver of `SEC-FW-01` on the part
+whose address or port is too wide, and only once that waiver is in the approved design.
+
+`tenet diff` compares the address files too. A wider range, an added address or a wider port range is a security
+change; another address or port is noted, and listed under **Noted, but worth a look**.
+
+| Exit | Means |
+|---|---|
+| 0 | Listed, within the limits, nothing waiting. Values still needed are counted |
+| 1 | A rule breaks a limit or waits for approval. With `--strict`, also any value still needed |
+| 2 | No list could be made. An earlier one is marked out of date and its CSV removed |
+
 ## Organisation standards
 
 **Standards** say which parts must carry which controls: a `standards.yaml` and a control library laid

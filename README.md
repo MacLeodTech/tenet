@@ -14,6 +14,7 @@ This is an independent guide. It is not part of, or endorsed by, FINOS.
 | Draft a design from existing Terraform | [`docs/15-yaml-and-preview.md`](docs/15-yaml-and-preview.md#draft-a-design-from-terraform) |
 | Write a design in YAML and check a deployment against it | [`docs/15-yaml-and-preview.md`](docs/15-yaml-and-preview.md) |
 | Show environments, zones and firewalls for a review | [Landing zones](examples/landing-zones/README.md): a made-up system in three environments and two clouds |
+| List the firewall rules a project has to request | [`docs/15-yaml-and-preview.md`](docs/15-yaml-and-preview.md#the-firewall-rules-to-request) |
 | Try it on a cloud stack | [Azure](examples/azure-web-app/README.md), [Google Cloud](examples/gcp-web-app/README.md), [AWS](examples/aws-web-app/README.md) |
 | See it on a large system | [An insurance claims platform](examples/azure-claims-platform/README.md): 23 parts, planted mistakes, and what is missed |
 | Understand the idea, at any technical level | [`docs/README.md`](docs/README.md) (17 pages, with reading paths by role) |

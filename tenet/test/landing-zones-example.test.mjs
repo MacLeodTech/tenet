@@ -26,3 +26,15 @@ test('the landing zones example fails on the planted link alone, and draws what 
     .split('\n').filter(line => line.startsWith('|')).slice(2);
   assert.equal(rows.length, Number(/lists the (\d+) border\s+crossings/.exec(readFileSync(join(dir, 'README.md'), 'utf8'))[1]));
 });
+
+test('the committed firewall list is what tenet rules writes, one rule for each crossing through a firewall', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'landing-'));
+  cpSync(example, dir, {recursive: true});
+  const r = spawnSync(process.execPath, [bin, 'rules', 'design.tenet.yaml'], {cwd: dir, encoding: 'utf8'});
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const list = readFileSync(join(dir, 'design.firewall.md'), 'utf8');
+  assert.equal(readFileSync(join(example, 'design.firewall.md'), 'utf8'), list);
+  assert.equal(list.split('\n').filter(line => /^\| \w+:/.test(line)).length, 13);
+  assert.match(list, /address needed/);
+  assert.equal(Number(/lists the (\d+) firewall\s+rules/.exec(readFileSync(join(dir, 'README.md'), 'utf8'))[1]), 13);
+});
