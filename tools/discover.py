@@ -5,6 +5,7 @@ The same files give the same output. Facts are written; anything inferred is a c
 import argparse, json, sys
 from pathlib import Path
 
+from discover_arm import BICEP, arm, template_files
 from discover_code import code
 from discover_config import config, routes
 from discover_deploy import compose, dockerfiles, kubernetes, terraform
@@ -28,7 +29,7 @@ def added(claims):
     return found
 
 
-def discover(repo, files, plan=None, claims=(), manifests=None):
+def discover(repo, files, plan=None, claims=(), manifests=None, arm_file=None):
     given, replaced = [], set()
     if manifests:   # as a plan does for Terraform: what is really deployed, in place of the repository's manifests
         documents, given = rendered(manifests)
@@ -38,9 +39,10 @@ def discover(repo, files, plan=None, claims=(), manifests=None):
     else:
         cluster = kubernetes(repo, files)
     founds = [compose(repo, files), cluster, terraform(repo, files, plan),
-              dockerfiles(repo, files), code(repo, files)]
+              dockerfiles(repo, files), code(repo, files), arm(repo, files, arm_file)]
     parts = merge(founds).parts
-    rest = [f for f in files if f not in replaced]
+    skipped = replaced | set(template_files(repo, files))    # the values in a template are not settings
+    rest = [f for f in files if f not in skipped]
     founds += [config(repo, rest, parts, given), routes(repo, files, parts)]
     return merge(founds, added(claims))
 
@@ -60,6 +62,7 @@ def written(found):
     if not facts:
         guessed = "".join(f"\n  {p.key} ({comment(where(p))})" for p in found.parts)
         raise InputError("nothing that deploys was found, so there is nothing to draw" +
+                         (f". {BICEP}" if any(why == BICEP for _, why in found.unread) else "") +
                          (f". Code that may be part of a system:{guessed}" if guessed else ""))
     evidence = []
     lines = ["# DRAFT found in a repository. It is not an approved design: check every line.",
@@ -98,13 +101,15 @@ def main():
     ap.add_argument("--files", required=True, help="a JSON list of the files that may be read, from --repo")
     ap.add_argument("--tfshow", help="path to `terraform|tofu show -json` output")
     ap.add_argument("--manifests", help="path to `helm template` or `kubectl kustomize` output")
+    ap.add_argument("--arm", help="path to an ARM template, such as `az bicep build` writes")
     ap.add_argument("--add", help="a JSON list of the agent's claims, already checked")
     a = ap.parse_args()
     try:
         found = discover(Path(a.repo), json.loads(Path(a.files).read_text(encoding="utf-8")),
                          Path(a.tfshow) if a.tfshow else None,
                          json.loads(Path(a.add).read_text(encoding="utf-8")) if a.add else (),
-                         Path(a.manifests) if a.manifests else None)
+                         Path(a.manifests) if a.manifests else None,
+                         Path(a.arm) if a.arm else None)
         design, items = written(found)
     except InputError as error:
         print(error, file=sys.stderr)

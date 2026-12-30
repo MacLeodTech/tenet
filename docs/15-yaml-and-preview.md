@@ -633,10 +633,11 @@ cd your-project
 tenet discover                          # writes draft.tenet.yaml, draft.svg and discover.json
 tenet discover --tfshow plan.json       # better for Terraform: what is really planned
 tenet discover --manifests rendered.yaml   # Helm and Kustomize: what is really deployed
+tenet discover --arm main.json          # Bicep: what `az bicep build` compiled
 ```
 
 It reads Compose files (`compose.yaml` and `name.compose.yaml` alike), Caddyfiles, Dockerfiles, Kubernetes
-manifests, Terraform, `package.json`, `pyproject.toml`, `requirements.txt`, Python and JavaScript/TypeScript source, and JSON, YAML, TOML, INI and properties settings. Nothing
+manifests, Terraform, ARM templates, `package.json`, `pyproject.toml`, `requirements.txt`, Python and JavaScript/TypeScript source, and JSON, YAML, TOML, INI and properties settings. Nothing
 in the repository is run. Every part and connection ends with the file and line it came from, and `discover.json`
 holds the same.
 
@@ -652,6 +653,20 @@ holds the same.
   Terraform module (from a plan) or the folder of a `.tf` file. There is no group for the top folder of the repository,
   for a single part, or when there would be only one group. A group holds the parts written as fact; a stack that is all
   guesses is commented out with them. A group named like a part gets `-stack` added to its id.
+- **ARM templates** tracked in the repository are read. For **Bicep**, compile it yourself, then give `discover` the
+  result (`tenet` runs neither):
+  ```bash
+  az bicep build --file infra/main.bicep --outfile main.json
+  tenet discover --arm main.json
+  ```
+  With `--arm`, that template is read instead of the templates in the repository. Modules are part of it; a linked
+  template (`templateLink`) is not followed.
+  - Compute, data stores, queues and event topics, gateways and Key Vaults are read; other resource types are left out,
+    and so are `existing` resources. A resource with a `condition` is a comment, and so is every `dependsOn`.
+  - No expression is evaluated. A part whose name is one is called by its Bicep symbolic name where the template keeps
+    it, else by the text or parameter name in the expression, else by its module or kind.
+  - `parameters` (secure or not), `variables` and resource properties are never read, and parameter files are not
+    read for settings either.
 - **Settings often hold passwords.** Only the scheme, host and port are taken from a value.
 - It reads only files Git tracks, never ones named like secrets or flagged by gitleaks, and lists what it left out.
 - It never writes over a design. A draft is a starting point, not an approval.
