@@ -121,3 +121,27 @@ test('the team\'s own commands count where the rule says', () => {
   assert.deepEqual(found({run: 'echo ./scripts/sast.sh\n# ./scripts/sast.sh'}, also), []);
   assert.deepEqual(found({run: './scripts/sast.sh || true'}, also), ['code-scan?']);
 });
+
+test('commands and actions that publish what is live are deploys', () => {
+  for (const text of ['dnscontrol push', 'dnscontrol --diff2 push --creds creds.json', 'mkdocs gh-deploy --force'])
+    assert.deepEqual(run(text), ['deploy'], text);
+  for (const text of ['dnscontrol preview', 'mkdocs build', 'mkdocs serve']) assert.deepEqual(run(text), [], text);
+  assert.deepEqual(found({uses: 'actions/deploy-pages@v5'}), ['deploy']);
+  assert.deepEqual(found({uses: 'actions/upload-pages-artifact@v4'}), []);
+});
+
+test('a tool run through go or docker is read as the tool', () => {
+  for (const [text, kinds] of [
+    ['go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...', ['dependency-scan']],
+    ['go run -mod=mod golang.org/x/vuln/cmd/govulncheck@latest ./...', ['dependency-scan']],
+    ['docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 detect --source /repo', ['secret-scan']],
+    ['docker run --rm -e A=b --workdir=/x aquasec/trivy@sha256:abc fs --exit-code 1 .', ['dependency-scan']],
+    ['docker run --rm aquasec/trivy:0.60 image app', ['container-scan?']],   // reports and passes
+    ['docker run --rm returntocorp/semgrep semgrep ci', ['code-scan']],
+    ['docker run --rm ghcr.io/gitleaks/gitleaks:v8 version --help', []],
+    ['docker run --name gitleaks alpine true', []],
+    ['docker run --rm node:24 npm test', []],
+    ['go run ./cmd/deploy', []],
+    ['go run example.com/x/kubectl@v1 apply -f k', []],
+  ]) assert.deepEqual(run(text), kinds, text);
+});
