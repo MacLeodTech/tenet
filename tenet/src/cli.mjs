@@ -185,6 +185,7 @@ async function addresses(file, values) {
     if (values.format === 'json') console.log(JSON.stringify(result, null, 2));
     else {
       for (const {part, value, why} of result.unfilled) console.log(terminal(`${part}  ${value} not filled: ${why}`));
+      for (const said of result.says) console.log(terminal(said));
       for (const message of result.undesigned) console.log(terminal(`${message}; no rule is made for it`));
       console.log(terminal(values.check ? `${basename(result.path)} is ${result.stale ? 'out of date' : 'up to date'}`
         : `Wrote ${basename(result.path)}: ${result.filled} parts filled, ${result.unfilled.length} values not.`));

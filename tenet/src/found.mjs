@@ -4,7 +4,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import {basename, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parse, stringify} from 'yaml';
-import {refused} from './addresses.mjs';
+import {readAddresses, refused} from './addresses.mjs';
 import {readSide} from './approved.mjs';
 import {checkDeployment, withArch} from './check.mjs';
 import {outputsFor} from './pipeline.mjs';
@@ -98,6 +98,7 @@ export async function findAddresses(file, {tfshow, environment, check = false, l
   const text = `${HEADER} Put corrections in ${basename(outputsFor(file).addresses)}.\n${stringify({parts: sorted}, {lineWidth: 0})}`;
   const stale = !existsSync(path) || readFileSync(path, 'utf8').replaceAll('\r\n', '\n') !== text;
   if (!check) writeOwn(path, text);
-  return {path, stale, filled: next.size, undesigned,
+  const says = [...readAddresses(file, arch)].flatMap(([id, e]) => (e.says ?? []).map(said => `${id}: ${said}`));
+  return {path, stale, filled: next.size, undesigned, says,
     unfilled: unfilled.filter(u => replaced(u.part) && (u.value !== 'address' || !shared.has(u.part) || u.why.includes('--environment')))};
 }

@@ -12,7 +12,7 @@ const tenet = (file, ...args) => spawnSync(process.execPath, [bin, 'rules', file
 const beside = (file, name) => join(dirname(file), name);
 const md = file => readFileSync(beside(file, 'design.firewall.md'), 'utf8');
 const csv = file => readFileSync(beside(file, 'design.firewall.csv'), 'utf8');
-const HEADER = 'rule,firewall,from,from address,to,to address,protocol,port,status';
+const HEADER = 'rule,firewall,from,from address,from address source,to,to address,to address source,protocol,port,status';
 
 /** Every rule of the fixture, complete. */
 const FULL = `parts:
@@ -44,7 +44,7 @@ test('writes a table per firewall and a CSV', () => {
   assert.match(md(file), /not pinned/);
   assert.equal(csv(file).split('\n')[0], HEADER);
   assert.equal(csv(file).trim().split('\n').length, 5);
-  assert.match(csv(file), /"datafw:shop-prod\.api:shop-prod\.db:TLS","datafw",.*"10\.4\.1\.4","TLS","5432\/tcp","changed"/);
+  assert.match(csv(file), /"datafw:shop-prod\.api:shop-prod\.db:TLS","datafw",.*"10\.4\.1\.4","typed","TLS","5432\/tcp","changed"/);
   assert.doesNotMatch(csv(file), /10\.4\.1\.9/);
   assert.match(r.stdout, /4 rules to request, 0 needed values, 0 waiting for approval, 0 to close\./);
 });

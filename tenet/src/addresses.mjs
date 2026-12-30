@@ -90,16 +90,13 @@ export function refused(address) {
     ? null : `'${address}' is not an IP address, a CIDR range or a host name`;
 }
 
-/** Part id to what the file says of it. A design with no address file has an empty map. */
-export function readAddresses(designFile, arch) {
-  const file = outputsFor(designFile).addresses;
+/**
+ * Part id to what one address file says of it. `generated` is the file tenet wrote from code: it names where each
+ * value came from, and may still hold a part the design no longer has.
+ */
+function readFile(file, arch, generated) {
   const found = new Map();
-  if (!existsSync(file)) {
-    // A design may end .yml, so this is an easy mistake, and every value would quietly read as needed.
-    const other = file.replace(/yaml$/, 'yml');
-    if (existsSync(other)) throw Object.assign(new DesignError(`name the address file ${basename(file)}`), {file: other});
-    return found;
-  }
+  if (!existsSync(file)) return found;
   const lines = new LineCounter();
   const doc = parseDocument(readFileSync(file, 'utf8'), {lineCounter: lines});
   const fail = (message, offset) => {
@@ -120,11 +117,12 @@ export function readAddresses(designFile, arch) {
   const walls = new Set(model?.firewalls.map(f => f.id));
   for (const [id, entry] of Object.entries(data.parts)) {
     const wrong = message => fail(`'${id}': ${message}`, at.get(id));
+    if (generated && (!ids.has(id) || walls.has(id))) continue;
     if (!ids.has(id)) fail(`the design has no part called '${id}'`, at.get(id));
     if (walls.has(id)) fail(`'${id}' is a firewall; give addresses to the parts it separates`, at.get(id));
     if (model && !model.places[id]) wrong('holds other parts; give each of those its address');
     if (!isObject(entry)) wrong('what a part has is a map with "address", "sends-from" and "ports"');
-    const unknown = Object.keys(entry).find(key => !['address', 'sends-from', 'ports'].includes(key));
+    const unknown = Object.keys(entry).find(key => !['address', 'sends-from', 'ports', ...generated ? ['address-source', 'sends-from-source', 'port-source'] : []].includes(key));
     if (unknown !== undefined) wrong(`there is no key called '${unknown}'`);
 
     const addressesOf = key => {
@@ -145,9 +143,55 @@ export function readAddresses(designFile, arch) {
       if (ports.has(protocol.toLowerCase())) wrong(`${protocol} is written twice`);
       ports.set(protocol.toLowerCase(), `${port.from}${port.to > port.from ? `-${port.to}` : ''}/${port.transport}`);
     }
-    found.set(id, {address, ports, ...sendsFrom.length ? {sendsFrom} : {}});
+    const sources = generated ? {address: entry['address-source'], sendsFrom: entry['sends-from-source'], port: entry['port-source']} : {};
+    found.set(id, {address, ports, ...sendsFrom.length ? {sendsFrom} : {}, ...generated ? {sources} : {}});
   }
   return found;
+}
+
+/** One part's typed values over its found ones, with where the found ones came from and where the two differ. */
+function merged(typed = {address: [], ports: new Map()}, found) {
+  if (!found) return typed;
+  const from = {}, says = [];
+  const within = (mine, theirs) => mine.every(one => theirs.some(other => covers(other, one)));
+  const source = key => String(found.sources[key] ?? 'code');
+
+  const address = typed.address.length ? typed.address : found.address;
+  if (!typed.address.length && found.address.length) from.address = source('address');
+  else if (found.address.length && !within(typed.address, found.address)) says.push(`code says it is reached at ${found.address.join(', ')}`);
+
+  // A typed address serves both ways, so it is what the found source is held against.
+  const sending = typed.sendsFrom ?? (typed.address.length ? typed.address : null);
+  let {sendsFrom} = typed;
+  if (!sending && found.sendsFrom) {
+    sendsFrom = found.sendsFrom;
+    from.sendsFrom = source('sendsFrom');
+  } else if (sending && found.sendsFrom && !within(sending, found.sendsFrom)) says.push(`code says it sends from ${found.sendsFrom.join(', ')}`);
+
+  const ports = new Map(typed.ports);
+  for (const [protocol, port] of found.ports) {
+    if (!ports.has(protocol)) {
+      ports.set(protocol, port);
+      (from.ports ??= new Map()).set(protocol, source('port'));
+    } else if (!portsCover(port, ports.get(protocol))) says.push(`code says ${protocol.toUpperCase()} is port ${port}`);
+  }
+  return {address, ports, ...sendsFrom ? {sendsFrom} : {}, ...Object.keys(from).length ? {from} : {}, ...says.length ? {says} : {}};
+}
+
+/**
+ * Where a part's connections come from. A found address is where the code says it is reached, which is not
+ * where it sends from, so it never stands in for one.
+ */
+export const sourceOf = entry => entry?.sendsFrom ?? (entry?.from?.address ? [] : entry?.address ?? []);
+
+/** What the typed file and the generated one say of each part. A design with neither has an empty map. */
+export function readAddresses(designFile, arch) {
+  const {addresses: file, found: generated} = outputsFor(designFile);
+  // A design may end .yml, so this is an easy mistake, and every value would quietly read as needed.
+  const other = file.replace(/yaml$/, 'yml');
+  if (!existsSync(file) && existsSync(other)) throw Object.assign(new DesignError(`name the address file ${basename(file)}`), {file: other});
+  const [typed, found] = [readFile(file, arch, false), readFile(generated, arch, true)];
+  return new Map([...new Set([...typed.keys(), ...found.keys()])].map(id => [id, merged(typed.get(id), found.get(id))]));
 }
 
 /** How many bits of an address are free: a single host, or a host name, has none. */
@@ -183,14 +227,14 @@ export function addressChanges(approved, current, parts) {
   const differ = (a, b) => JSON.stringify([...a].sort()) !== JSON.stringify([...b].sort());
   for (const {id, internet} of parts) {
     const [was, now] = [approved.get(id), current.get(id)];
-    const separate = !!(was?.sendsFrom || now?.sendsFrom);
+    const separate = [was, now].some(e => e?.sendsFrom || e?.from?.address);
     // With no address to send from, an internet source reads "any" again. A value that was needed is only filled.
     const compare = (what, old, built, anyWhenGone) => {
       if (differ(old, built)) say(id, what, said(old), said(built),
         old.length > 0 && (built.length ? allowsMore(old, built) : anyWhenGone) ? 'security' : 'noted');
     };
     compare('address', was?.address ?? [], now?.address ?? [], internet && !separate);
-    if (separate) compare('sends-from', was?.sendsFrom ?? was?.address ?? [], now?.sendsFrom ?? now?.address ?? [], internet);
+    if (separate) compare('sends-from', sourceOf(was), sourceOf(now), internet);
     for (const protocol of new Set([...was?.ports.keys() ?? [], ...now?.ports.keys() ?? []])) {
       const [a, b] = [was?.ports.get(protocol), now?.ports.get(protocol)];
       if (a !== b) say(id, `${protocol} port`, a ?? 'none', b ?? 'none', !a || !b ? 'noted' : ports(b) > ports(a) ? 'security' : 'board');
