@@ -404,3 +404,93 @@ test('many ordered denies are quick', () => {
     ? `fw,s${i},${ip(3, i * 2)},any,any,any,deny,${i}` : `fw,t${i},any,${ip(4, i * 2)},any,any,deny,${i}`);
   time([...blocks, ...Array.from({length: 1000}, (_, i) => `fw,a${i},10.0.1.${i % 250},10.0.2.4,tcp,5432,allow,${5000 + i}`)]);
 });
+
+const doubts = got => got.beyond.map(b => b.doubt ?? null);
+const ORDERED = `${HEAD},order`;
+const byOrder = (rows, lines) => checkRules({rows, own: ['10.0.1.0/24', '10.0.2.4'],
+  rules: readDeployed([file([ORDERED, ...lines, ''].join('\n'))], walls, ['web']).rules});
+
+test('an extra opening an earlier unread deny may block still counts, and names that deny', () => {
+  const lines = ['fw,app,10.0.1.0/24,10.0.2.4,tcp,5432,allow,2', 'fw,extra,10.0.1.9,10.0.2.4,tcp,22,allow,2'];
+  const got = byOrder([rule()], [...lines, 'fw,block,some-group,10.0.2.4,tcp,22,deny,1']);
+  assert.deepEqual(got.beyond.map(b => b.result), ['not on the list']);
+  assert.deepEqual(doubts(got), [{denies: ['block'], name: false}]);
+  // One that comes after, or is on another port, settles nothing.
+  assert.deepEqual(doubts(byOrder([rule()], [...lines, 'fw,late,some-group,10.0.2.4,tcp,22,deny,3',
+    'fw,other,some-group,10.0.2.4,tcp,80,deny,1'])), [null]);
+  // Nor does a closing deny that is wholly read, where the file gives no order.
+  assert.deepEqual(doubts(check([rule()], [OK, 'fw,extra,10.0.1.9,10.0.2.4,tcp,22,allow', 'fw,cleanup,any,any,any,any,deny'])), [null]);
+});
+
+test('one extra address that a listed host name may be is not called certain', () => {
+  const got = byOrder([rule(), rule({key: 'w', source: ['web']})], ['fw,far,10.0.9.9,10.0.2.4,tcp,5432,allow,1']);
+  assert.deepEqual(got.beyond.map(b => [b.result, b.doubt]), [['cannot tell', undefined]]);
+});
+
+test('still open says when another approved rule may need the same access under a host name', () => {
+  for (const [needs, closes] of [['web', '10.0.1.5'], ['10.0.1.5', 'web']]) {
+    const got = byOrder([rule({source: [needs]}), rule({key: 'j', status: 'to close', source: [closes]})],
+      [`fw,old,${closes},10.0.2.4,tcp,5432,allow,1`]);
+    assert.equal(got.rows[1].result, 'still open', needs);
+    assert.equal(got.rows[1].doubt?.name, true, needs);
+  }
+  assert.equal(check([rule({status: 'to close'})], [OK]).rows[0].doubt, undefined);
+});
+
+test('a deny that may block a host name in the extra opening is named, and only a few are', () => {
+  const lines = ['fw,extra,web,10.0.2.4,tcp,22,allow,9', ...[1, 2, 3, 4, 5].map(i => `fw,d${i},10.0.1.${i},10.0.2.4,tcp,22,deny,${i}`)];
+  assert.deepEqual(doubts(byOrder([rule()], lines)), [{denies: ['d1', 'd2', 'd3', 'another'], name: false}]);
+});
+
+test('the note is there for a partly read allow, and for what "any" leaves open under a host name', () => {
+  const partly = byOrder([rule()], ['fw,x,10.0.1.9,10.0.2.4 some-group,tcp,22,allow,2', 'fw,block,web,10.0.2.4,tcp,22,deny,1']);
+  assert.deepEqual(partly.beyond.map(b => [b.result, b.doubt]), [['not on the list', {denies: ['block'], name: false}]]);
+  const rows = [rule({status: 'not approved', source: 'any'}), rule({key: 'n', source: ['10.0.1.5']})];
+  assert.equal(byOrder(rows, ['fw,old,web,10.0.2.4,tcp,5432,allow,1']).rows[0].doubt?.name, true);
+  // Open to an address no approved rule has, whatever the name is: no note.
+  assert.equal(byOrder(rows, ['fw,old,web,10.0.2.4,tcp,5432,allow,1', 'fw,o,10.0.1.9,10.0.2.4,tcp,5432,allow,1'])
+    .rows[0].doubt, undefined);
+});
+
+test('a listed line that is open only by what a deny may block names that deny', () => {
+  const rows = [rule({status: 'to close', source: 'any'})];
+  const got = byOrder(rows, ['fw,old,web,10.0.2.4,tcp,5432,allow,2', 'fw,block,10.0.1.0/24,10.0.2.4,tcp,5432,deny,1']);
+  assert.equal(got.rows[0].result, 'still open');
+  assert.deepEqual(got.rows[0].doubt, {denies: ['block'], name: false});
+});
+
+test('a deny on a name is found for the unread side of a partly read allow', () => {
+  const got = byOrder([rule()], ['fw,x,some-group,10.0.2.4,tcp,22,allow,2', 'fw,block,any,web,tcp,22,deny,1']);
+  assert.deepEqual(doubts(got), [{denies: ['block'], name: false}]);
+});
+
+test('a doubtful deny that cannot block all of an opening does not hide it', () => {
+  const lines = ['fw,old,10.0.1.0/24,10.0.2.4,tcp,5432,allow,5', 'fw,block,10.0.1.7,some-group,tcp,5432,deny,1'];
+  assert.equal(byOrder([rule({status: 'to close'})], lines).rows[0].result, 'still open');
+  assert.equal(byOrder([rule({status: 'not approved'})], lines).rows[0].result, 'open before approval');
+  // What it may block is not certainly in place.
+  assert.equal(byOrder([rule()], lines).rows[0].result, 'cannot tell');
+  // Without an order, a deny that cannot reach an address leaves it open all the same.
+  assert.equal(result([OK, 'fw,block,10.0.1.7,any,any,any,deny'], {status: 'to close'}), 'still open');
+  // One that may block everything still leaves it in doubt, by group or by name.
+  for (const deny of ['fw,block,some-group,10.0.2.4,tcp,5432,deny,1', 'fw,block,any,web,tcp,5432,deny,1'])
+    assert.equal(byOrder([rule({status: 'to close'})], [lines[0], deny]).rows[0].result, 'cannot tell', deny);
+});
+
+test('many doubtful denies against many allows are quick', () => {
+  const ip = (net, i) => `10.0.${net}.${i % 250}`;
+  const started = Date.now();
+  const got = result([...Array.from({length: 3000}, (_, i) => `fw,a${i},${ip(1, i)},10.0.2.4,tcp,5432,allow`),
+    ...Array.from({length: 3000}, (_, i) => `fw,d${i},${ip(1, i)},grp${i},tcp,5432,deny`)], {status: 'to close'});
+  assert.equal(got, 'cannot tell');
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started}ms`);
+});
+
+test('closing a rule against many ordered group denies is quick', () => {
+  const ip = i => `10.0.1.${i % 250}`;
+  const lines = [...Array.from({length: 3000}, (_, i) => `fw,d${i},grp${i},10.0.2.4,tcp,5432,deny,${i}`),
+    ...Array.from({length: 3000}, (_, i) => `fw,a${i},${ip(i)},10.0.2.4,tcp,5432,allow,5000`)];
+  const started = Date.now();
+  assert.equal(byOrder([rule({status: 'to close'})], lines).rows[0].result, 'cannot tell');
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started}ms`);
+});

@@ -12,6 +12,14 @@ const said = value => value === null ? 'needed' : value === 'any' ? 'any (intern
 /** How a team finds a rule again. */
 export const ruleName = rule => rule.name || rule.where;
 
+/** A result with what the files cannot settle about it, where there is something. */
+function told(result, doubt) {
+  if (!doubt) return result;
+  const why = [doubt.denies.length && `${doubt.denies.join(', ')} may deny some or all of it`,
+    doubt.name && 'an approved rule may need it, a host name being one of its addresses'];
+  return `${result}; ${why.filter(Boolean).join('; ')}`;
+}
+
 export function checkMarkdown(list) {
   const {check} = list;
   const walls = new Map(list.rows.map(r => [r.firewall, r.labels.firewall]));
@@ -22,13 +30,15 @@ export function checkMarkdown(list) {
     'What these files hold is all this check knows. Object groups, NAT and routing are not worked out, and rule order only where the files give it.', '',
     '## Listed rules', '',
     ...check.rows.length ? table(['Rule', 'From', 'To', 'Port', 'Result', 'Real rules', 'Not fully covered'], check.rows.map(r =>
-      [r.key, said(r.source), said(r.destination), said(r.port), r.status === 'to close' || r.status === 'not approved' ? `${r.result} (${r.status})` : r.result,
+      [r.key, said(r.source), said(r.destination), said(r.port), told(r.status === 'to close' || r.status === 'not approved' ? `${r.result} (${r.status})` : r.result, r.doubt),
         r.by.join(', '), r.open.join('; ')])) : ['None.'], '',
     '## Open beyond the list', '',
     ...check.beyond.length ? table(['Firewall', 'Real rule', 'Source', 'Destination', 'Protocol', 'Port', 'Result'], check.beyond.map(b =>
       [walls.get(b.rule.firewall) ?? b.rule.firewall, ruleName(b.rule), b.rule.source, b.rule.destination, b.rule.protocol, b.rule.port,
-        b.waived ?? b.result])) : [check.blind.length || check.elsewhere.length ? 'Nothing was found among the rules that could be recognised.'
+        b.waived ?? told(b.result, b.doubt)])) : [check.blind.length || check.elsewhere.length ? 'Nothing was found among the rules that could be recognised.'
       : 'Nothing was found in the rules given.'], '',
+    ...[...check.rows, ...check.beyond].some(line => line.doubt && !line.waived)
+      ? ['A result that goes on to say "may" rests on something these files cannot settle. It counts all the same: check it before acting on it.', ''] : [],
     ...check.blind.length ? [`These parts have no IP address in the address files, so a rule for one of them cannot be recognised: ${cell(check.blind.join(', '))}. ` +
       'Add their IP addresses to the address file to have them checked.', ''] : [],
     ...check.elsewhere.length ? ['## Open from or to any address, for hosts the design does not name', '',

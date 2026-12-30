@@ -443,6 +443,10 @@ address cannot be recognised in an export; the report names such parts.
 | still open, closed | A rule to close that is, or is not, still allowed |
 | open before approval, not open | A rule the board has not approved that is, or is not, already allowed |
 
+An open result may go on to say what these files cannot settle: that a deny with an unread or named side **may**
+deny some or all of it, or that an approved rule **may** need it, a host name in one of the two being an address in the
+other. Such a line counts as it reads, and the job's exit code is the same, so check it before acting on it.
+
 Allow rules that open more than the whole list needs are listed as **wider than asked** or **not on the list**. A
 firewall also carries other projects' rules: only those whose source or destination overlaps an address of the design
 are listed, and the rest are counted. `any` on one side does not by itself make a rule the design's:

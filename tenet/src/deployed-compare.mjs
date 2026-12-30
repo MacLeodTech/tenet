@@ -175,7 +175,8 @@ function firewall(real) {
     const blocked = widest.map(box => box.map((set, i) => sides[i].unknown ? anything(i) : set));
     sureOf.set(allow, remainder(widened(allow), blocked).map(box => box.map((set, i) => sides[i].unknown ? boxOf(allow)[i] : set)));
   }
-  return {denies, passes: new Map(real.filter(r => open.has(r)).map(r => [r, open.get(r)])), sureOf};
+  const vague = denies.filter(deny => unreadable(deny) || boxOf(deny).slice(0, 2).some(set => set.some(isName)));
+  return {denies, vague, passes: new Map(real.filter(r => open.has(r)).map(r => [r, open.get(r)])), sureOf};
 }
 
 /** Whether one of two names is the first label of the other: they may be the same host. */
@@ -185,19 +186,49 @@ function alias(a, b) {
   return !two.includes('.') && one.startsWith(`${two}.`) || !one.includes('.') && two.startsWith(`${one}.`);
 }
 
+/** Whether a host name on one side may be what the other says: an address, or the same name written short. */
+const maybeSame = (mine, theirs) => mine.some(isName) && theirs.some(isAddress) || mine.some(isAddress) && theirs.some(isName)
+  || mine.some(span => theirs.some(other => alias(span, other)));
+
+/** Whether two lists of boxes overlap only if a host name in one is what the other says. */
+const onlyByName = (list, others) => list.some(box => others.some(other => {
+  if (!meet(box[2], other[2])) return false;
+  const sides = [0, 1].map(i => maybeSame(box[i], other[i]) ? 'maybe' : meet(box[i], other[i]) ? 'yes' : 'no');
+  return !sides.includes('no') && sides.includes('maybe');
+}));
+
+/**
+ * The denies that may come before an allow and block some of what it opens, though that cannot be told:
+ * up to four of their names, the fourth standing for the rest.
+ */
+function mayBlock(allow, opened, {denies, vague}, names = new Set()) {
+  // A side that is not read at all holds nothing, and may be anything.
+  const boxes = opened.map(box => box.map((set, i) => set.length ? set : anything(i)));
+  // Against plain addresses, only a deny with something unread or named in it can be in doubt.
+  const named = boxes.some(box => box[0].some(isName) || box[1].some(isName));
+  for (const deny of named ? denies : vague) {
+    if (names.size > 3) break;
+    if (allow.order !== null && deny.order > allow.order) continue;
+    if (mayApply(deny, boxes)) names.add(deny.name || deny.where);
+  }
+  return names;
+}
+const few = names => names.size > 3 ? [...[...names].slice(0, 3), 'another'] : [...names];
+
 /**
  * Whether a real rule may apply to what is wanted without its saying so: one side of it is not read,
  * or is a host name where an address is wanted, or the other way round.
  */
 function mayApply(rule, wanted) {
+  const sides = sidesOf(rule), mine = boxOf(rule);
   return wanted.some(box => {
-    const sides = sidesOf(rule).map((side, i) => {
-      const mine = boxOf(rule)[i];
-      if (side.unknown || i < 2 && (mine.some(isName) && box[i].some(isAddress) || mine.some(isAddress) && box[i].some(isName)
-        || mine.some(span => box[i].some(other => alias(span, other))))) return 'maybe';
-      return meet(mine, box[i]) ? 'yes' : 'no';
-    });
-    return !sides.includes('no') && sides.includes('maybe');
+    let doubt = false;
+    // The port first: it is the cheapest way out of a long list.
+    for (const i of [2, 0, 1]) {
+      if (sides[i].unknown || i < 2 && maybeSame(mine[i], box[i])) doubt = true;
+      else if (!meet(mine[i], box[i])) return false;
+    }
+    return doubt;
   });
 }
 
@@ -272,6 +303,21 @@ function leftOver(wanted, holes) {
   return count > shown.length ? [...shown, `and ${count - shown.length} more`] : shown;
 }
 
+/**
+ * What an allow certainly opens of what is wanted, whatever the denies in doubt stand for: each that may come
+ * before it is taken as wide as it can be against the piece in hand.
+ */
+function beyondDoubt(allow, pieces, doubts, seen) {
+  const before = doubts.filter(deny => allow.order === null || deny.order === null || deny.order <= allow.order);
+  return pieces.flatMap(piece => {
+    // How wide the denies are taken turns only on their number and on what kind of thing the piece holds.
+    const key = [before.length, ...[0, 1].map(i => `${piece[i].filter(isName)} ${piece[i].some(isAddress)}`)].join('|');
+    if (!seen.has(key)) seen.set(key, mergeBoxes(before.map(deny => sidesOf(deny).map((side, i) =>
+      side.unknown || i < 2 && maybeSame(boxOf(deny)[i], piece[i]) ? anything(i) : boxOf(deny)[i])).filter(filled)));
+    return remainder(piece, seen.get(key));
+  });
+}
+
 /** What one listed rule reads against the real rules of its firewall. `needed` is what other approved rules ask. */
 function judge(rule, real, needed) {
   const ending = rule.status === 'to close' || rule.status === 'not approved';
@@ -299,18 +345,31 @@ function judge(rule, real, needed) {
     : (unreadable(deny) && reaches(boxOf(deny), mine) || mayApply(deny, mine)) && [...allows, ...unread].some(r => r.order >= deny.order));
   const unsure = [...doubts, ...unread];
   const some = allows.length > 0;
-  // What an allow opens before every deny in doubt is open whatever that deny stands for.
-  const first = doubts.reduce((low, deny) => Math.min(low, deny.order ?? -1), Infinity);
-  const sure = allows.filter(r => !doubts.length || r.order !== null && r.order < first);
-  const certain = ending ? sure.length > 0 : rule.status === 'approved' && doubts.length > 0 && sure.length > 0
-    && !subtract(mine, sure.flatMap(r => passes.get(r))).length;
+  const opened = allow => passes.get(allow).flatMap(hole => mine.map(box => box.map((set, i) => shared(set, hole[i])))).filter(filled);
+  // What no deny in doubt can block is open whatever that deny stands for.
+  const seen = new Map(), ranked = [...doubts].sort((a, b) => a.order - b.order);
+  const sure = allow => beyondDoubt(allow, opened(allow), ranked, seen);
+  const certain = some && (ending ? !doubts.length || allows.some(allow => sure(allow).length)
+    : rule.status === 'approved' && doubts.length > 0 && !subtract(mine, allows.flatMap(sure)).length);
   // An unread allow can only add access, so it cannot make what is plainly open any less so.
   const result = certain ? rule.status === 'to close' ? 'still open' : rule.status === 'not approved' ? 'open before approval' : 'in place'
     : unsure.length ? 'cannot tell'
       : rule.status === 'to close' ? some ? 'still open' : 'closed'
         : rule.status === 'not approved' ? some ? 'open before approval' : 'not open'
           : !left.length ? 'in place' : some ? 'partly' : 'missing';
-  return {result, by: [...new Set([...allows, ...unsure])], open: some && left.length ? leftOver(wanted, holes) : []};
+  // What may make an open line wrong: a deny that may block it, or an approved rule that may need it after all.
+  let doubt = null;
+  if (result === 'still open' || result === 'open before approval') {
+    const names = new Set(), pieces = [];
+    for (const allow of allows) {
+      const open = opened(allow);
+      pieces.push(...open);
+      mayBlock(allow, open, real, names);
+    }
+    const name = pieces.length > 0 && pieces.every(piece => onlyByName([piece], needed));
+    if (names.size || name) doubt = {denies: few(names), name};
+  }
+  return {result, by: [...new Set([...allows, ...unsure])], open: some && left.length ? leftOver(wanted, holes) : [], ...doubt && {doubt}};
 }
 
 /** All addresses, or all of one family: exports write either for "any". */
@@ -382,8 +441,12 @@ export function checkRules({rows, rules, own}) {
     const all = reported.get(rule.firewall), mine = needed.get(rule.firewall);
     const unread = unreadable(rule);
     const open = passes.get(rule);
+    const doubted = excess => {
+      const denies = few(mayBlock(rule, excess, walls.get(rule.firewall)));
+      return denies.length ? {doubt: {denies, name: false}} : {};
+    };
     if (whose === 'ours' && unread && certainlyMore(sureOf.get(rule), all)) {
-      beyond.push({rule, result: readMeets(rule, mine) ? 'wider than asked' : 'not on the list'});
+      beyond.push({rule, result: readMeets(rule, mine) ? 'wider than asked' : 'not on the list', ...doubted(subtract(sureOf.get(rule), all))});
       continue;
     }
     if (whose === 'ours' && !unread && !subtract(open, all).length) continue;
@@ -399,7 +462,8 @@ export function checkRules({rows, rules, own}) {
       continue;
     }
     const covers = open.some(box => reaches(box, mine));
-    beyond.push({rule, result: !sure ? 'cannot tell' : covers ? 'wider than asked' : 'not on the list'});
+    const result = !sure ? 'cannot tell' : covers ? 'wider than asked' : 'not on the list';
+    beyond.push({rule, result, ...sure && doubted(subtract(open, all))});
   }
   return {rows: listed, beyond, others, elsewhere, unchecked: [...new Set(rows.map(r => r.firewall))].filter(id => !on.has(id))};
 }
