@@ -415,13 +415,14 @@ edge,web-in,any,10.30.1.4,tcp,443,allow
 |---|---|
 | `firewall` | The design's id of the firewall the rule is on. Map your own names in the sheet |
 | `name` | Optional. How you find the rule again, and how a waiver names it |
-| `source`, `destination` | Addresses, CIDR ranges, host names (with a dot) or `any`, separated by spaces or semicolons. `*`, `Internet` and `any` are the same |
+| `source`, `destination` | Addresses, CIDR ranges, host names or `any`, separated by spaces or semicolons. `*`, `Internet` and `any` are the same |
 | `protocol` | `tcp`, `udp`, `icmp` or `any` |
 | `port` | A number, a range `8000-8010`, a list, or `any` |
 | `action` | `allow` or `deny` |
 
-Put the rules in force in it, with object groups resolved to addresses. A row with `enabled` false or `disabled` true is
-left out. A value that is
+Put the rules in force in it, with object groups resolved to addresses. A row with `enabled` false, `disabled` true, or a
+`status` or `state` of disabled, inactive or off is left out. A host name has a dot, or is one the design's address file
+uses; any other single word is taken for a group. A value that is
 not read, such as a group name or a service tag, makes what depends on it "cannot tell". Rule order, NAT, routing and
 DNS are not worked out. A cell that negates (`not`, `!`, `except`) or holds a netmask is not read. A part with no IP
 address cannot be recognised in an export; the report names such parts.
@@ -439,7 +440,8 @@ address cannot be recognised in an export; the report names such parts.
 
 Allow rules that open more than the whole list needs are listed as **wider than asked** or **not on the list**. A
 firewall also carries other projects' rules: only those whose source or destination overlaps an address of the design
-are listed, and the rest are counted. `any` on one side does not by itself make a rule the design's.
+are listed, and the rest are counted. `any` on one side does not by itself make a rule the design's:
+such rules for other hosts are listed apart and do not fail the job.
 
 The job exits 1 when something is open that the approved design does not need. A missing rule opens nothing, so it
 fails only with `--strict`, as do partly, cannot tell and not checked. A known extra rule is waived by name, and only

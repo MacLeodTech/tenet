@@ -4,7 +4,7 @@ import {expand} from './blocks.mjs';
 import {DesignError} from './design-error.mjs';
 import {KINDS} from './kinds.mjs';
 import {applyZones, refuseOwnKeys} from './zones.mjs';
-import {RULE_WIDTH} from './library.mjs';
+import {RULE_EXTRA, RULE_WIDTH} from './library.mjs';
 
 const SCHEMA = 'https://calm.finos.org/release/1.2/meta/calm.json';
 /** Keys of the short form; everything else at the top level is CALM and passes through. */
@@ -25,6 +25,7 @@ function endpoints(type) {
 }
 
 const NOT_ON_A_PART = `${RULE_WIDTH} is not put on a part: it limits every firewall rule, and security sets it in the standards`;
+const EXTRA_NOT_ON_A_PART = `${RULE_EXTRA} is not put on a part: "tenet rules --against" judges the real firewall rules by it`;
 
 /** Why a CALM controls block cannot be read, or null. What the settings mean is left to CALM. */
 function badControls(controls) {
@@ -69,6 +70,7 @@ function reviewControls(arch, library, lineOf, where) {
       for (const requirement of domain.requirements) {
         const id = requirement?.config?.['control-id'];
         if (id === RULE_WIDTH) throw new DesignError(NOT_ON_A_PART, lineOf(holder));
+        if (id === RULE_EXTRA) throw new DesignError(EXTRA_NOT_ON_A_PART, lineOf(holder));
         const own = library.controls.get(id);
         if (!own) continue;
         if (requirement['requirement-url'] !== own.requirementUrl)
@@ -251,6 +253,7 @@ export function convert(text, library) {
       if (overrides !== null && !isObject(overrides))
         throw new DesignError(`the settings of '${id}' must be a map`, line(...path, i));
       if (id === RULE_WIDTH) throw new DesignError(NOT_ON_A_PART, line(...path, i));
+      if (id === RULE_EXTRA) throw new DesignError(EXTRA_NOT_ON_A_PART, line(...path, i));
       const control = library.controls.get(id);
       if (!control) throw new DesignError(
         `unknown control '${id}'; the library has ${[...library.controls.keys()].join(', ')}`, line(...path, i));

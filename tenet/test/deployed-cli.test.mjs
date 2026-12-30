@@ -131,3 +131,31 @@ test('--against is refused by other commands', () => {
     assert.match(r.stderr, /^Usage:/, command);
   }
 });
+
+test('check does not call a waiver of a real rule unused, and still names a broken one', () => {
+  const run = more => spawnSync(process.execPath, [bin, 'check', 'design.tenet.yaml', '--repo', '.'],
+    {cwd: dirname(project(EXACT, text => text + waiver(more))), encoding: 'utf8'}).stdout;
+  assert.doesNotMatch(run(', rule: jump'), /covers no error/);
+  assert.match(run(''), /needs "rule"/);
+});
+
+test('an export that cannot be read is named, not the design', () => {
+  const file = project(['nope,x,any,any,tcp,1,allow']);
+  assert.match(against(file).stderr, /^export\.csv: line 2: /);
+  const missing = tenet(file, '--against', 'gone.csv');
+  assert.match(missing.stderr, /^gone\.csv: it cannot be read/);
+});
+
+test('SEC-FW-02 is in the library and is not put on a part', () => {
+  const file = project(EXACT, text => text.replace('controls: [', 'controls: [SEC-FW-02, '));
+  const r = against(file);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /SEC-FW-02 is not put on a part/);
+});
+
+test('any-sided rules of other hosts are shown in their own table', () => {
+  const file = project([...EXACT, 'datafw,theirs,any,172.16.0.9,tcp,443,allow']);
+  const r = against(file);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(report(file), /## Open from or to any address[^]*\| datafw \| theirs \| any \| 172\.16\.0\.9 \|/);
+});

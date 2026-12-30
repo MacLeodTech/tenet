@@ -140,7 +140,7 @@ test('what is certainly too much is said, whatever the unread value is', () => {
 
 test('all of IPv4 written as a range is any, and any-sided rules of others are counted apart', () => {
   const got = open(['fw,web,0.0.0.0/0,172.16.0.9,tcp,443,allow']);
-  assert.deepEqual([got.beyond, got.others, got.anySided], [[], 1, 1]);
+  assert.deepEqual([got.beyond, got.others, got.elsewhere.length], [[], 1, 1]);
 });
 
 test('access another approved rule needs is not "still open"', () => {
@@ -154,4 +154,34 @@ test('an IPv4-mapped address is the IPv4 one, and a maybe is judged box by box',
   assert.equal(result([OK, 'fw,block,::ffff:10.0.1.7,any,any,any,deny']), 'cannot tell');
   const two = {source: ['10.0.1.1', '10.0.1.2'], destination: ['10.0.2.4', '10.0.2.5']};
   assert.equal(result(['fw,x,10.0.1.1 GROUP,10.0.2.4,tcp,5432,allow'], two), 'cannot tell');
+});
+
+test('a short host name is read when the design uses it, and is otherwise a group', () => {
+  const rows = [rule({destination: ['dbhost']})];
+  const path = file(`${HEAD}\nfw,x,10.0.1.0/24,DbHost,tcp,5432,allow\n`);
+  assert.equal(checkRules({rows, rules: readDeployed([path], walls, ['dbhost']).rules, own: []}).rows[0].result, 'in place');
+  assert.equal(checkRules({rows, rules: readDeployed([path], walls).rules, own: []}).rows[0].result, 'cannot tell');
+});
+
+test('only what is left uncovered is shown', () => {
+  const left = lines => check([rule()], lines).rows[0].open;
+  assert.deepEqual(left(['fw,a,10.0.1.0/26,10.0.2.4,tcp,5432,allow']), ['10.0.1.64-10.0.1.255 -> 10.0.2.4 5432/tcp']);
+  assert.deepEqual(left(['fw,a,10.0.1.0/25,10.0.2.4,tcp,5432,allow']), ['10.0.1.128/25 -> 10.0.2.4 5432/tcp']);
+});
+
+test('any-sided rules of others are listed, not only counted', () => {
+  const got = check([rule()], [OK, 'fw,web,any,172.16.0.9,tcp,443,allow']);
+  assert.deepEqual(got.elsewhere.map(r => r.name), ['web']);
+});
+
+test('a status column that says disabled leaves the rule out', () => {
+  for (const [column, value] of [['status', 'Disabled'], ['state', 'inactive']])
+    assert.equal(readDeployed([file(`${HEAD},${column}\n${OK},${value}\n`)], walls).rules.length, 0, column);
+});
+
+test('a cell of thousands of addresses is quick', () => {
+  const many = Array.from({length: 2000}, (_, i) => `10.0.${i >> 8}.${i & 255}`).join(' ');
+  const started = Date.now();
+  assert.equal(result([`fw,big,${many},${many},tcp,"80,443,5432",allow`]), 'in place');
+  assert.ok(Date.now() - started < 3000, `${Date.now() - started}ms`);
 });

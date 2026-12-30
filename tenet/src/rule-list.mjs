@@ -5,10 +5,10 @@ import {checkRules} from './deployed-compare.mjs';
 import {ruleName} from './deployed-report.mjs';
 import {readDeployed} from './deployed.mjs';
 import {names} from './crossings.mjs';
-import {RULE_WIDTH} from './library.mjs';
+import {RULE_EXTRA, RULE_WIDTH} from './library.mjs';
 import {today} from './pipeline.mjs';
 import {breaches, compareRules, limitsOf, ruleRows} from './rules.mjs';
-import {applyWaivers, RULE_EXTRA} from './waivers.mjs';
+import {applyWaivers} from './waivers.mjs';
 import {zonesOf} from './zones.mjs';
 
 /** The values a rule still needs. */
@@ -53,8 +53,9 @@ export async function ruleList(file, {library = [], locked = false, updateStanda
 /** The real rules of the exports beside the listed ones, with SEC-FW-02 for what is open beyond them. */
 function checkAgainst(paths, {side, asBuilt, listed, addresses}) {
   const walls = new Set([side, asBuilt].flatMap(s => zonesOf(s.arch)?.firewalls.map(f => f.id) ?? []));
-  const {rules, files} = readDeployed(paths, walls);
   const own = addresses.flatMap(map => [...map?.values() ?? []].flatMap(e => [...e.address, ...e.sendsFrom ?? []]));
+  // A single word is a group or a tag unless the design itself uses it as a host name.
+  const {rules, files} = readDeployed(paths, walls, own.filter(a => !prefixOf(a) && !a.includes('.')));
   const check = checkRules({rows: listed, rules, own});
   const blind = unrecognised(asBuilt.arch, addresses);
   const open = check.beyond.filter(b => b.result !== 'cannot tell').map(b => ({beyond: b, finding: {severity: 'error', source: 'rules',
@@ -87,7 +88,7 @@ function checkAgainst(paths, {side, asBuilt, listed, addresses}) {
       message: `waiver of ${RULE_EXTRA} on '${w.element}' is not in the approved design, so it is not used`}))];
   // Plain values only: this is also printed as JSON.
   const plain = ({firewall, name, where, text}) => ({firewall, name, where, ...text});
-  return {files, others: check.others, anySided: check.anySided, unchecked: check.unchecked, blind,
+  return {files, elsewhere: check.elsewhere.map(plain), others: check.others, anySided: check.anySided, unchecked: check.unchecked, blind,
     rows: check.rows.map(r => ({...r, by: r.by.map(ruleName)})),
     beyond: check.beyond.map(({rule, ...rest}) => ({...rest, rule: plain(rule)})),
     findings: [...judged.filter((f, i) => i >= open.length || f.severity !== 'error'), ...notes]};

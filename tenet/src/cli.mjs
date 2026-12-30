@@ -186,7 +186,7 @@ async function rules(file, values) {
 }
 
 /** How the real rules compare: what is open that nothing approved needs, and what is not shown to be so or otherwise. */
-function tally({rows, beyond, blind, others}, print) {
+function tally({rows, beyond, blind, others, elsewhere}, print) {
   const count = result => rows.filter(r => r.result === result).length;
   const extra = beyond.filter(b => !b.waived && b.result !== 'cannot tell').length;
   const open = extra + count('still open') + count('open before approval');
@@ -197,7 +197,8 @@ function tally({rows, beyond, blind, others}, print) {
   if (print) console.log(`Firewalls: ${['in place', 'partly', 'missing', 'cannot tell', 'not checked', 'still open', 'open before approval']
     .filter(result => result === 'in place' || count(result)).map(result => `${count(result)} ${result}`).join(', ')}; ${extra} open beyond the list` +
     `${beyond.some(b => b.result === 'cannot tell') ? `, ${beyond.filter(b => b.result === 'cannot tell').length} that cannot be told` : ''}` +
-    `${blind.length ? `; ${blind.length} parts have no IP address to know their rules by` : ''}.`);
+    `${blind.length ? `; ${blind.length} parts have no IP address to know their rules by` : ''}` +
+    `${elsewhere.length ? `; ${elsewhere.length} from or to any address for other hosts` : ''}.`);
   return {open, unsure};
 }
 

@@ -1,0 +1,7 @@
+{
+  "config": {
+    "control-id": "SEC-FW-02",
+    "name": "Firewall rules beyond the design",
+    "description": "A real firewall rule that opens more than the approved design needs; a waiver names the rule"
+  }
+}

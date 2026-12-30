@@ -6,7 +6,7 @@ import {spanOf} from './deployed-compare.mjs';
 
 const COLUMNS = ['firewall', 'source', 'destination', 'protocol', 'port', 'action'];
 /** The columns that are read; any other is named in the report. */
-const KNOWN = [...COLUMNS, 'name', 'enabled', 'disabled'];
+const KNOWN = [...COLUMNS, 'name', 'enabled', 'disabled', 'status', 'state'];
 const ANY = ['any', '*', 'internet'];
 const PROTOCOLS = {tcp: 'tcp', udp: 'udp', icmp: 'icmp', any: 'any', all: 'any', '*': 'any', '-1': 'any'};
 // A host name has a dot. A single word is as likely an object group or a service tag, which is not read.
@@ -47,13 +47,13 @@ function isMask(word) {
 }
 
 /** One cell of addresses: {spans, unknown}, and the text to show. */
-function addresses(cell, negated) {
+function addresses(cell, negated, known) {
   const words = cell.split(/[\s;]+/).filter(Boolean);
   const out = {spans: [], unknown: !words.length};
   const text = [];
   for (const word of words) {
     const all = ANY.includes(word.toLowerCase());
-    const span = spanOf(all ? 'any' : word, {host: HOST.test(word) && !isIP(word)});
+    const span = spanOf(all ? 'any' : word, {host: (HOST.test(word) || known.has(word.toLowerCase())) && !isIP(word)});
     if (span) out.spans.push(span);
     else out.unknown = true;
     text.push(all ? 'any' : word);
@@ -84,13 +84,22 @@ function ports(protocol, port) {
 
 const YES = ['true', 'yes', 'y', '1'];
 const NO = ['false', 'no', 'n', '0'];
+const OFF = ['disabled', 'inactive', 'off'];
 
-export function readDeployed(paths, firewalls) {
+/** `hosts` are the single-word host names the design uses; any other single word is not read. */
+export function readDeployed(paths, firewalls, hosts = []) {
+  const known = new Set(hosts.map(host => host.toLowerCase()));
   const rules = [], files = [];
   for (const path of paths) {
     const name = basename(path);
-    const fail = message => { throw new Error(`${name}: ${message}`); };
-    const [head, ...body] = rows(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''), fail);
+    const fail = message => { throw Object.assign(new Error(message), {file: path}); };
+    let content;
+    try {
+      content = readFileSync(path, 'utf8');
+    } catch (error) {
+      fail(`it cannot be read (${error.code})`);
+    }
+    const [head, ...body] = rows(content.replace(/^\uFEFF/, ''), fail);
     const columns = (head?.fields ?? []).map(field => field.trim().toLowerCase());
     const lacking = COLUMNS.filter(column => !columns.includes(column));
     if (lacking.length) fail(`it needs the columns ${COLUMNS.join(', ')}; it has no ${lacking.join(', ')}`);
@@ -104,13 +113,13 @@ export function readDeployed(paths, firewalls) {
       const cell = column => String(fields[columns.indexOf(column)] ?? '').trim();
       const has = (column, words) => columns.includes(column) && words.includes(cell(column).toLowerCase());
       // A rule that is off allows nothing, and must not stand as one in place.
-      if (has('enabled', NO) || has('disabled', YES)) { disabled++; continue; }
+      if (has('enabled', NO) || has('disabled', YES) || has('status', OFF) || has('state', OFF)) { disabled++; continue; }
       const firewall = cell('firewall'), action = cell('action').toLowerCase();
       if (!firewalls.has(firewall)) fail(`line ${line}: the design has no firewall called '${firewall}'`);
       if (action !== 'allow' && action !== 'deny') fail(`line ${line}: "action" is "allow" or "deny", not '${action}'`);
       const negated = side => columns.some((column, i) => /negat/.test(column) && (column.startsWith(side) || column.startsWith('negat'))
         && !['', ...NO].includes(String(fields[i] ?? '').trim().toLowerCase()));
-      const [source, destination] = ['source', 'destination'].map(side => addresses(cell(side), negated(side)));
+      const [source, destination] = ['source', 'destination'].map(side => addresses(cell(side), negated(side), known));
       const where = `${name} line ${line}`;
       rules.push({firewall, action, source, destination, ports: ports(cell('protocol'), cell('port')), where,
         name: columns.includes('name') ? cell('name') : '',

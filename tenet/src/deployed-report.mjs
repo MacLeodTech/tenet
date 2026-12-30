@@ -27,12 +27,16 @@ export function checkMarkdown(list) {
     '## Open beyond the list', '',
     ...check.beyond.length ? table(['Firewall', 'Real rule', 'Source', 'Destination', 'Protocol', 'Port', 'Result'], check.beyond.map(b =>
       [walls.get(b.rule.firewall) ?? b.rule.firewall, ruleName(b.rule), b.rule.source, b.rule.destination, b.rule.protocol, b.rule.port,
-        b.waived ?? b.result])) : [check.blind.length || check.anySided ? 'Nothing was found among the rules that could be recognised.'
+        b.waived ?? b.result])) : [check.blind.length || check.elsewhere.length ? 'Nothing was found among the rules that could be recognised.'
       : 'Nothing was found in the rules given.'], '',
-    ...check.blind.length ? [`These parts have no IP address in the address files, so a rule for one of them cannot be recognised: ${cell(check.blind.join(', '))}.`, ''] : [],
+    ...check.blind.length ? [`These parts have no IP address in the address files, so a rule for one of them cannot be recognised: ${cell(check.blind.join(', '))}. ` +
+      'Add their IP addresses to the address file to have them checked.', ''] : [],
+    ...check.elsewhere.length ? ['## Open from or to any address, for hosts the design does not name', '',
+      'An `any` side takes in the design\'s own addresses. Nothing says these rules are this design\'s, so they do not fail the job.', '',
+      ...table(['Firewall', 'Real rule', 'Source', 'Destination', 'Protocol', 'Port'], check.elsewhere.map(r =>
+        [walls.get(r.firewall) ?? r.firewall, ruleName(r), r.source, r.destination, r.protocol, r.port])), ''] : [],
     ...check.unchecked.length ? [`No rules were given for: ${cell(check.unchecked.map(id => walls.get(id)).join(', '))}. Nothing is known of them.`, ''] : [],
-    `Allow rules not recognised as this design's, so not listed: ${check.others}.` + (check.anySided
-      ? ` ${check.anySided} of them have \`any\` on one side, which includes this design's own addresses.` : ''), ''].join('\n');
+    `Allow rules not recognised as this design's: ${check.others}${check.elsewhere.length ? `, ${check.elsewhere.length} of them listed above` : ''}.`, ''].join('\n');
 }
 
 const markerFor = file => `<!--tenet-firewall-check ${basename(outputsFor(file).svg, '.svg').replace(/[<>]/g, '')}-->`;

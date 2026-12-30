@@ -1,7 +1,7 @@
 import {existsSync, readFileSync, realpathSync} from 'node:fs';
 import {join, relative, resolve, sep} from 'node:path';
 import {parse} from 'yaml';
-import {loadLibrary, RULE_WIDTH} from './library.mjs';
+import {loadLibrary, RULE_EXTRA, RULE_WIDTH} from './library.mjs';
 import {KINDS} from './pipelines/classify.mjs';
 
 export const MANIFEST = 'standards.yaml';
@@ -53,6 +53,7 @@ export function loadStandards(dir, {contained = false} = {}) {
         return rule;
       }
       if (!onlyKeys(rule, ['control', 'on'])) fail(`set '${name}': a rule is {control, on}, {pattern} or {pipeline, before, level}, not ${JSON.stringify(rule)}`);
+      if (rule.control === RULE_EXTRA) fail(`set '${name}': ${RULE_EXTRA} is judged by tenet rules, so no set requires it`);
       if (rule.control === RULE_WIDTH) fail(`set '${name}': ${RULE_WIDTH} limits every rule, so no set requires it`);
       if (!controls.has(rule.control)) fail(`set '${name}' names a control the library does not have: ${rule.control}`);
       const {on} = rule;

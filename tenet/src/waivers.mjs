@@ -1,6 +1,5 @@
+import {RULE_EXTRA} from './library.mjs';
 const FIELDS = ['control', 'element', 'scope', 'reason', 'approved-by', 'expires', 'only', 'rule'];
-/** The one control whose findings are about a single firewall rule, which its waiver names. */
-export const RULE_EXTRA = 'SEC-FW-02';
 
 export const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) &&
   new Date(v).toISOString().startsWith(v);
