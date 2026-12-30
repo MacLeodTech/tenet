@@ -4,6 +4,7 @@ import {parseArgs} from 'node:util';
 import {compare} from './compare.mjs';
 import {staleCrossings} from './crossings.mjs';
 import {staleGrids, writeReview} from './grid-draw.mjs';
+import {staleChanges, writeChanges} from './changes.mjs';
 import {diff} from './diff.mjs';
 import {discover} from './discover.mjs';
 import {doctor} from './doctor.mjs';
@@ -25,6 +26,8 @@ const USAGE = `Usage:
   tenet compare <file.yaml>  how a deployment differs from the design, drawn in <name>.compare.svg;
                            takes exactly one of --compose, --tfshow or --kubernetes
                            --environment <name>: compare only that environment's parts, for a zoned design
+  tenet diff <design.yaml>  what changed from the approval the design names, listed in <name>.changes.md;
+                           exit 1 when the board must see a change, 2 when it could not compare
   tenet diff <approved.yaml> <as-built.yaml>
                            parts, connections and controls that differ, drawn in <as-built>.diff.svg
   tenet pipeline [<file.yaml>] [--repo <dir>]
@@ -188,7 +191,7 @@ export async function main(argv) {
     return draft(values);
   }
   if (!['render', 'watch', 'check', 'compare', 'diff', 'scan-context', 'scan-verify'].includes(command) || !file
-      || extra.length !== (command === 'diff' ? 1 : 0)
+      || extra.length > (command === 'diff' ? 1 : 0)
       || (command === 'compare' && [values.compose, values.tfshow, values.kubernetes].filter(Boolean).length !== 1)
       || (values.kubernetes && !['check', 'compare'].includes(command))
       || !['text', 'json', 'markdown'].includes(values.format) || (command === 'watch' && values['update-standards'])
@@ -231,15 +234,23 @@ export async function main(argv) {
   const comparing = command === 'compare';
   const diffing = command === 'diff';
   const output = comparing ? 'compareSvg' : diffing ? 'diffSvg' : 'svg';
-  const drawn = diffing ? extra[0] : file;   // the file the diagram is named after
+  const drawn = diffing ? extra[0] ?? file : file;   // the file the diagram is named after
   const options = {...values, updateStandards: values['update-standards']};
   try {
     const result = comparing ? await compare(file, options)
-      : diffing ? await diff(file, extra[0], options)
+      : diffing ? await diff(extra.length ? file : null, drawn, options)
         : await run(file, {...options, repoChecks: command === 'check'});
     if (!comparing && !diffing) writeArch(file, result.arch);
     writeSvg(drawn, result.svg, output);
     if (result.findings.length || result.ran) console.log(format(result.findings, values.format));
+    if (diffing) {
+      try {
+        writeChanges(drawn, result.changes, result.approval);
+      } catch (error) {
+        console.error(explain(error));
+        return 2;
+      }
+    }
     if (command === 'render' || command === 'check') {
       try {
         writeReview(file, result);
@@ -269,12 +280,17 @@ export async function main(argv) {
     try {
       writeSvg(drawn, withBanner(lastSvg(drawn, output), [message]), output);
       if (values.views) bannerViews(file, [message]);
-      staleCrossings(file, message);
-      staleGrids(file, [message]);
+      // "diff" made no list or grid from the file it compared with, so those are left as they are.
+      if (diffing) staleChanges(drawn, message);
+      else {
+        staleCrossings(file, message);
+        staleGrids(file, [message]);
+      }
     } catch (failed) {
       console.error(explain(failed));
       return 2;
     }
-    return design ? 1 : 2;
+    // A comparison that could not be made is never a pass, and never "there are changes".
+    return design && !diffing ? 1 : 2;
   }
 }
