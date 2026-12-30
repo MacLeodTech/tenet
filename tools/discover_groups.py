@@ -1,4 +1,5 @@
-"""The stacks of what was found: a Compose folder, a Kubernetes namespace or a Terraform module."""
+"""The stacks of what was found: a Compose folder, a Kubernetes namespace or Helm chart, a Terraform or Bicep module,
+or a CloudFormation template."""
 import posixpath, re
 from dataclasses import dataclass
 
@@ -17,21 +18,26 @@ class Group:
 
 
 def place(part):
-    """(kind, path) of the stack a part is in, or None. The top folder of the repository is not one."""
-    for kind in ("compose", "kubernetes"):
+    """(kind, path) of the stack a part is in, or None. The top folder of the repository is not one, and neither is a
+    Bicep template outside its modules."""
+    def declared(kind):
         paths = sorted(i[1] for i in part.ids if i[0] == kind and i[1])
         own = posixpath.dirname(part.file)
         if paths: return kind, own if own in paths else paths[0]
-    return ("terraform", part.module) if part.module else None
+
+    return (declared("compose") or declared("kubernetes") or (("chart", part.chart) if part.chart else None)
+            or (("terraform", part.module) if part.module else None) or declared("arm") or declared("cloudformation"))
 
 
 def short(kind, path):
     if kind == "terraform" and path.startswith("module."):
         return "/".join(re.findall(r"module\.([^.\[]+)", path))
-    return posixpath.basename(path)
+    name = posixpath.basename(path)
+    return name.split(".")[0] if kind == "cloudformation" else name
 
 
-RULES = {"compose": "compose folder", "kubernetes": "kubernetes namespace", "terraform": "terraform module"}
+RULES = {"compose": "compose folder", "kubernetes": "kubernetes namespace", "chart": "helm chart",
+         "terraform": "terraform module", "arm": "bicep module", "cloudformation": "cloudformation template"}
 
 
 def grouped(parts):

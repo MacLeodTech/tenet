@@ -221,7 +221,8 @@ def kubernetes(repo, files, rendered=None):
         key = unique(f"{name}-{kind.lower()}" if twin else name, space, keys)
         rule = f"kubernetes workload from {source}" if source else "kubernetes workload"
         part = Part(key, "service", file, entries(doc)["kind"][0], rule, hosts={name}, name=name,
-                    runtime={"kubernetes-workload": f"{kind}/{name}"}, ids={("kubernetes", space, name, kind)})
+                    runtime={"kubernetes-workload": f"{kind}/{name}"}, ids={("kubernetes", space, name, kind)},
+                    chart=source.partition("/templates/")[0] if source and "/templates/" in source else "")
         if any(kind_of(i) == "database" for i in images): part.type = "database"
         if part.type == "database": part.family = next(filter(None, map(family, images)), None)
         parts[space, name, kind] = part
