@@ -18,7 +18,7 @@ const spawn = (program, args, env) => new Promise(done => execFile(program, args
 const failure = (source, message) => ({severity: 'error', source, element: null, control: null,
   message: `${source} did not run: ${stripVTControlCharacters(message).trim().split('\n').slice(-3).join(' ').slice(0, 500)}`, file: null, line: null});
 
-async function withArch(arch, work) {
+export async function withArch(arch, work) {
   const dir = await mkdtemp(join(tmpdir(), 'tenet-'));
   try {
     const file = join(dir, 'design.architecture.json');

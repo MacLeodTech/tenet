@@ -72,7 +72,7 @@ export function portsCover(outer, inner) {
 }
 
 /** Why an address cannot be used, or null. */
-function refused(address) {
+export function refused(address) {
   if (typeof address !== 'string' || !address) return 'an address is an IP address, a CIDR range or a host name';
   const ip = ipOf(address);
   if (ip) {
