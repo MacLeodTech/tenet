@@ -52,6 +52,14 @@ def environment(node):
             yield name, value, item.start_mark.line + 1
 
 
+def workload_settings(doc):
+    """[(id, key, value, line)] of the environment values written in a Kubernetes workload."""
+    whose = ("kubernetes", namespace_of(doc), text(at(doc, "metadata", "name")), text(at(doc, "kind")))
+    variables = [v for container in containers(at(doc, "spec")) for v in items(at(container, "env"))]
+    return [(whose, text(at(v, "name")) or "", value.value, value.start_mark.line + 1)
+            for v in variables if text(value := at(v, "value")) is not None]
+
+
 def settings(repo, file, found):
     """[(id or None, key, value, line)] a file holds. An id, as in Part.ids, means the file says whose setting it is."""
     raw = (repo / file).read_text(encoding="utf-8", errors="replace")
@@ -72,12 +80,7 @@ def settings(repo, file, found):
             for name, (_, service) in entries(at(doc, "services")).items():
                 result += [(("compose", posixpath.dirname(file), name), *pair) for pair in environment(at(service, "environment"))]
         elif text(at(doc, "kind")) in WORKLOADS:
-            whose = ("kubernetes", namespace_of(doc), text(at(doc, "metadata", "name")), text(at(doc, "kind")))
-            for container in containers(at(doc, "spec")):
-                for variable in items(at(container, "env")):
-                    value = at(variable, "value")
-                    if text(value) is not None:
-                        result.append((whose, text(at(variable, "name")) or "", value.value, value.start_mark.line + 1))
+            result += workload_settings(doc)
         else:
             result += [(None, *found_value) for found_value in values(doc)]
     return result
@@ -144,8 +147,9 @@ def routes(repo, files, parts):
     return found
 
 
-def config(repo, files, parts):
-    """A link for each setting of a part that names another part, or an address elsewhere."""
+def config(repo, files, parts, given=()):
+    """A link for each setting of a part that names another part, or an address elsewhere. `given` holds settings
+    already read, each as (file, (id, key, value, line))."""
     found, names = Found(), Names(parts)
     declared = {i: p for p in parts for i in p.ids}
 
@@ -157,21 +161,27 @@ def config(repo, files, parts):
             if here or above == ".": return here, len(here) == 1 and above != "."   # anything can be below the root
             above = posixpath.dirname(above) or "."
 
+    def connect(file, setting, holders=(), certain=False):
+        whose, key, value, line = setting
+        if NOT_ADDRESSES.search(key): return
+        where = endpoint(value)
+        plain = re.fullmatch(r"([A-Za-z0-9_.-]+)(:[0-9]+)?", value.strip()) if NAMES_A_HOST.search(key) else None
+        if where is None and not plain: return
+        rule = f"setting {key}" if re.fullmatch(r"[\w.:-]{1,60}", key) else "a setting"
+        for owner in ([declared[whose]] if whose in declared else []) if whose else holders:
+            host = where[1] if where else plain[1].lower()
+            target, sure = names.find(host, owner)
+            # A bare word is an address only if a part answers to it.
+            if target is owner or not elsewhere(host) or not where and not target: continue
+            found.links.append(Link(owner.key, target.key if target else host, protocol(where[0]) if where else "TCP",
+                                    file, line, rule, "fact" if target and sure and (whose or certain) else "guess"))
+
     wanted = lambda f: SETTINGS.search(f) and not NOT_SETTINGS.search(f)
     for file in chosen(found, files, wanted):
         with reading(found, file):
             holders, certain = owners(file)
-            for whose, key, value, line in settings(repo, file, found):
-                if NOT_ADDRESSES.search(key): continue
-                where = endpoint(value)
-                plain = re.fullmatch(r"([A-Za-z0-9_.-]+)(:[0-9]+)?", value.strip()) if NAMES_A_HOST.search(key) else None
-                if where is None and not plain: continue
-                rule = f"setting {key}" if re.fullmatch(r"[\w.:-]{1,60}", key) else "a setting"
-                for owner in ([declared[whose]] if whose in declared else []) if whose else holders:
-                    host = where[1] if where else plain[1].lower()
-                    target, sure = names.find(host, owner)
-                    # A bare word is an address only if a part answers to it.
-                    if target is owner or not elsewhere(host) or not where and not target: continue
-                    found.links.append(Link(owner.key, target.key if target else host, protocol(where[0]) if where else "TCP",
-                                            file, line, rule, "fact" if target and sure and (whose or certain) else "guess"))
+            for setting in settings(repo, file, found): connect(file, setting, holders, certain)
+    for file, setting in given:
+        with reading(found, file):
+            connect(file, setting)
     return found

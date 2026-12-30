@@ -179,6 +179,42 @@ test('a run that takes too long is stopped and says so', async () => {
   assert.ok(!existsSync(join(dir, 'draft.tenet.yaml')));
 });
 
+test('discover reads rendered manifests, asks for them again with --add, and keeps none of their values', () => {
+  const dir = repo({'README.md': 'hello\n'});
+  const rendered = join(mkdtempSync(join(tmpdir(), 'rendered-')), 'rendered.yaml');
+  writeFileSync(rendered, ['# Source: shop/templates/secret.yaml', 'apiVersion: v1', 'kind: Secret', 'metadata: {name: s}',
+    'stringData: {password: hunter2}', '---', '# Source: shop/templates/api.yaml', 'apiVersion: apps/v1', 'kind: Deployment',
+    'metadata: {name: api}', 'spec: {template: {spec: {containers: [{image: x, env: [{name: TOKEN, value: hunter2}]}]}}}', ''].join('\n'));
+  const r = tenet(dir, 'discover', '--manifests', rendered);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(readFileSync(join(dir, 'draft.tenet.yaml'), 'utf8'),
+    /^ {2}api: \{type: service, .*# rendered\.yaml:9 kubernetes workload from shop\/templates\/api\.yaml$/m);
+  for (const name of readdirSync(dir).filter(n => /^(draft|discover)/.test(n)))
+    assert.doesNotMatch(readFileSync(join(dir, name), 'utf8'), /hunter2/, name);
+  assert.doesNotMatch(r.stdout + r.stderr, /hunter2/);
+  writeFileSync(join(dir, 'add.json'), '{}');
+  const without = tenet(dir, 'discover', '--add', 'add.json');
+  assert.equal(without.status, 2);
+  assert.match(without.stderr, /give --manifests as on the first run/);
+  const again = tenet(dir, 'discover', '--add', 'add.json', '--manifests', rendered);
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+});
+
+test('discover --arm reads a compiled template, and --add asks for it again', () => {
+  const template = {$schema: 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#',
+    resources: [{type: 'Microsoft.Web/sites', name: 'shop-api', dependsOn: ['shop-db']},
+      {type: 'Microsoft.Sql/servers', name: 'shop-db'}]};
+  const dir = repo({'main.bicep': '// compiled outside tenet\n', 'app/note.txt': 'hello\n'});
+  writeFileSync(join(dir, 'main.json'), JSON.stringify(template, null, 2));   // not tracked, as a build's output
+  const r = tenet(dir, 'discover', '--arm', 'main.json');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(draftOf(dir), /^ {2}shop-api: \{type: service\} +# main\.json:\d+ arm resource$/m);
+  assert.match(draftOf(dir), /^ {2}# - shop-api -> shop-db: TCP +# main\.json:\d+ arm dependsOn$/m);
+  const without = tenet(dir, 'discover', '--add', 'none.json');
+  assert.equal(without.status, 2);
+  assert.match(without.stderr, /give --arm as on the first run/);
+});
+
 test('discover takes CloudFormation output that Git does not track, and wants it again with --add', () => {
   const dir = repo({'readme.txt': 'x\n'});
   writeFileSync(join(dir, 'a.template.json'), JSON.stringify({Resources: {Jobs: {Type: 'AWS::SQS::Queue'}}}));
