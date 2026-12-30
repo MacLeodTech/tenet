@@ -11,8 +11,21 @@ const RELAXING = ['external', 'allowed-sources'];
 
 const lost = (was, now) => (was ?? []).filter(x => !(now ?? []).includes(x));
 
+/** A waiver or an accepted finding covers more when it is new, lasts longer or loses "only". */
+function exemption(was, now) {
+  if (was === undefined) return 'security';
+  if (now === undefined) return 'noted';
+  const last = list => list.map(e => String(e?.expires)).sort().at(-1);
+  const narrow = list => list.every(e => e?.only);
+  if (last(now) > last(was) || (narrow(was) && !narrow(now)) || now.length > was.length) return 'security';
+  const undated = list => JSON.stringify(list.map(({expires, ...rest}) => rest));
+  return undated(was) === undated(now) ? 'noted' : 'board';
+}
+
 function groupOf(path, was, now) {
   const [kind] = path;
+  if (kind === 'waiver' || kind === 'accepted') return exemption(was, now);
+  if (['standards', 'set', 'rule', 'pattern'].includes(kind)) return was === undefined ? 'noted' : 'security';
   const field = kind === 'connection' ? path[3] : ['node', 'design', 'environment', 'zone', 'flow'].includes(kind) ? path.at(-1) : undefined;
   if (kind === 'control') return was === undefined ? 'noted' : 'security';
   if (kind === 'runtime') {
@@ -29,13 +42,24 @@ function groupOf(path, was, now) {
   return isField && WORDING.includes(field) ? 'noted' : 'board';
 }
 
+const happened = (was, now) => was === undefined ? 'added' : now === undefined ? 'removed' : 'changed';
+
 const said = value => value === undefined ? 'none' : typeof value === 'string' ? value
   : Array.isArray(value) && value.every(v => typeof v !== 'object') ? value.join(', ') || 'none' : JSON.stringify(value);
 
 function messageOf(path, was, now) {
   const [kind, a, b] = path;
   const moved = `${said(was)} -> ${said(now)}`;
-  if (kind === 'control') return `${a}: ${b} ${was === undefined ? 'added' : now === undefined ? 'removed' : 'changed'}`;
+  if (kind === 'control') return `${a}: ${b} ${happened(was, now)}`;
+  const until = list => list?.map(e => e?.expires).join(', ');
+  if (kind === 'waiver' || kind === 'accepted') {
+    const what = kind === 'waiver' ? `waiver of ${a} on ${b}` : `accepted ${b} finding in ${a}`;
+    return `${what} ${happened(was, now)}${was && now ? `: until ${until(was)} -> ${until(now)}` : ` (until ${until(was ?? now)})`}`;
+  }
+  if (kind === 'standards') return `standards ${a}: ${moved}`;
+  if (kind === 'set') return `set '${a}' ${happened(was, now)}`;
+  if (kind === 'rule') return `rule ${b} of set '${a}' ${happened(was, now)}`;
+  if (kind === 'pattern') return `the pattern was ${happened(was, now)}`;
   if (kind === 'walls') {
     if (now === undefined) return `${a} -> ${b} no longer crosses a border (was ${said(was)})`;
     if (was === undefined) return `${a} -> ${b} now crosses a border, passing ${now.length ? said(now) : 'no firewall'}`;
@@ -73,6 +97,7 @@ function wholes(before, after) {
     || (kind === 'control' && (parts.has(a) || [...pairs].some(p => JSON.parse(p).join(' -> ') === a)))
     || (['connection', 'walls'].includes(kind) && pairs.has(JSON.stringify([a, b])))
     || (kind === 'contains' && (parts.has(a) || parts.has(b)))
+    || (kind === 'rule' && [before, after].some(map => !map.has(JSON.stringify(['set', a]))))
     || (['environment', 'zone'].includes(kind) && [before, after].some(map => !map.has(JSON.stringify([kind, a]))));
   return {list, covered};
 }

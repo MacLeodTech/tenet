@@ -10,7 +10,7 @@ const canon = v => Array.isArray(v) ? v.map(canon).sort((a, b) => JSON.stringify
   : isObject(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
 const metadataOf = element => Object.assign({}, ...[element.metadata ?? []].flat().filter(isObject));
 
-export function facts({arch}) {
+export function facts({arch, data = {}, sets = new Map(), pattern}) {
   const all = new Map();
   const add = (path, value, element) => all.set(JSON.stringify(path), {path, value: canon(value), element});
   /** Several of a thing under one key: a connection written twice, a control required twice. */
@@ -76,5 +76,14 @@ export function facts({arch}) {
     add(['flow', id], steps, id);
     for (const [key, value] of [['name', name], ['description', description]]) if (value !== undefined) add(['flow', id, key], value, id);
   }
+  for (const waiver of data.waivers ?? [])
+    collect(['waiver', waiver?.control ?? null, waiver?.element ?? 'the design'], waiver, waiver?.element ?? null);
+  for (const entry of data.accepted ?? []) collect(['accepted', entry?.file ?? null, entry?.control ?? null, entry?.quote ?? null], entry, null);
+  for (const key of ['source', 'version']) if (data.standards?.[key] !== undefined) add(['standards', key], data.standards[key], null);
+  for (const [name, rules] of sets) {
+    add(['set', name], true, null);
+    for (const rule of rules) add(['rule', name, JSON.stringify(canon(rule))], true, null);
+  }
+  if (pattern !== undefined) add(['pattern'], pattern, null);
   return all;
 }

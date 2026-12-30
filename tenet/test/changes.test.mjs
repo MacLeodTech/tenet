@@ -1,6 +1,9 @@
 import './scratch.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {cpSync, writeFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {readSide} from '../src/approved.mjs';
 import {changes} from '../src/changes.mjs';
 import {design} from './changes-fixture.mjs';
@@ -107,4 +110,59 @@ test('a connection written twice and one actor with several targets are compared
   const uses = nodes => ['connects:', `relationships:\n  - unique-id: uses\n    relationship-type: {interacts: {actor: customer, nodes: [${nodes}]}}\nconnects:`];
   const one = await readSide(design(uses('waf')));
   has(changes(one, await readSide(design(uses('waf, shop-prod.web')))), 'board', 'uses', /customer -> shop-prod\.web.*new/);
+});
+
+const WAIVER = {control: 'SEC-ZONE-01', element: 'r-customer-waf', reason: 'r', 'approved-by': 's', expires: '2030-01-01'};
+const key = (name, entry) => n => `${n}${name}:\n  - ${JSON.stringify(entry)}\n`;
+const ACCEPTED = {file: 'a.py', control: 'SEC-LOG-01', quote: 'x = 1', reason: 'r', 'approved-by': 's', expires: '2030-01-01'};
+
+for (const [name, entry] of [['waivers', WAIVER], ['accepted', ACCEPTED]]) {
+  const element = name === 'waivers' ? 'r-customer-waf' : null;
+  test(`${name}: added, extended and widened are security changes; removed and shortened are noted`, async () => {
+    const listed = async extra => readSide(design(key(name, {...entry, ...extra})));
+    const [none, held] = [base, await listed({})];
+    const one = (was, now, group, words) => has(changes(was, now), group, element, words);
+    one(none, held, 'security', /added/);
+    one(held, none, 'noted', /removed/);
+    one(held, await listed({expires: '2031-01-01'}), 'security', /2031/);
+    one(held, await listed({expires: '2029-01-01'}), 'noted', /2029/);
+    one(held, await listed({reason: 'another'}), 'board', /changed/);
+    if (name === 'waivers') one(await listed({only: 'not-verified'}), held, 'security', /changed/);
+  });
+}
+
+test('a pattern changed or removed is a security change; one added is noted', async () => {
+  const withPattern = text => design(['title: Zoned shop', 'title: Zoned shop\npattern: p.json'], {files: {'p.json': text}});
+  const one = await readSide(withPattern('{"type": "object"}'));
+  has(changes(one, await readSide(withPattern('{}'))), 'security', null, /pattern/);
+  has(changes(one, base), 'security', null, /pattern/);
+  has(changes(base, one), 'noted', null, /pattern/);
+});
+
+/** The design under standards of its own folder. */
+async function under(rules, {sets = '[net]', version = ''} = {}) {
+  const file = design(['title: Zoned shop', `title: Zoned shop\nstandards: {source: ./standards, sets: ${sets}${version}}`],
+    {files: {'standards/standards.yaml': `library: controls\nsets:\n  net:\n${rules.map(r => `    - ${r}\n`).join('')}  more:\n    - {control: SEC-ZONE-02, on: {relationship: connects}}\n`}});
+  cpSync(fileURLToPath(new URL('../../controls', import.meta.url)), join(dirname(file), 'standards', 'controls'), {recursive: true});
+  return readSide(file);
+}
+const RULE = '{control: SEC-ZONE-01, on: {relationship: connects}}';
+const OTHER = '{control: SEC-ZONE-03, on: {relationship: connects}}';
+
+test('a standards rule or set removed is a security change; one added is noted', async () => {
+  const [both, one] = [await under([RULE, OTHER]), await under([RULE])];
+  has(changes(both, one), 'security', null, /rule .*SEC-ZONE-03.* removed/);
+  has(changes(one, both), 'noted', null, /rule .*SEC-ZONE-03.* added/);
+  has(changes(await under([RULE], {sets: '[net, more]'}), one), 'security', null, /set 'more' removed/);
+  has(changes(one, await under([RULE], {sets: '[net, more]'})), 'noted', null, /set 'more' added/);
+  assert.deepEqual(changes(one, await under([RULE])), []);
+});
+
+test('another standards source or version is a security change; taking standards on is noted', async () => {
+  const one = await under([RULE]);
+  const at = version => ({...one, data: {...one.data, standards: {...one.data.standards, version}}});
+  has(changes(at('v1'), at('v2')), 'security', null, /standards version: v1 -> v2/);
+  has(changes(one, {...one, data: {...one.data, standards: {...one.data.standards, source: '../else'}}}), 'security', null, /standards source/);
+  has(changes(one, base), 'security', null, /standards source/);
+  has(changes(base, one), 'noted', null, /standards source/);
 });
