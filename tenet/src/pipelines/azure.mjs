@@ -88,7 +88,7 @@ function stepsOf(context, job, entry) {
     const inputs = isObject(raw.inputs) ? raw.inputs : {};
     const script = [raw.script, raw.bash, raw.pwsh, raw.powershell, inputs.script, inputs.inlineScript].map(text).find(s => s !== null);
     job.steps.push({file: step.file, line: step.line, uses: null, task: text(raw.task), inputs, run: script ?? null,
-      condition: when(raw, step.conditional).condition, mayFail: yes(raw.continueOnError), manual: false,
+      ...when(raw, step.conditional), mayFail: yes(raw.continueOnError), manual: false,
       // Azure's scripts report the last command only.
       pipefail: false, lastOnly: true});
   }

@@ -87,7 +87,7 @@ function script(prop, mayFail, job) {
   return lines.flatMap(([line, at]) => [line].flat(5).map(run => [run, at])).flatMap(([run, at]) => {
     if (run === '!reference') job.unread = true;
     if (typeof run !== 'string' || run === '!reference') return [];
-    return [{file, line: doc.lineOf(...at), uses: null, task: null, inputs: {}, run, condition: false, mayFail,
+    return [{file, line: doc.lineOf(...at), uses: null, task: null, inputs: {}, run, condition: false, always: false, mayFail,
       manual: false, pipefail: true, lastOnly: false}];
   });
 }
@@ -113,7 +113,7 @@ function jobOf(context, name, entry) {
   if (entry.template) {
     job.unread = entry.template.unread;
     job.steps.push({file: entry.file, line: entry.line, uses: `gitlab:${name}`, task: null, inputs: {}, run: null,
-      condition: false, mayFail: false, manual: false, pipefail: true, lastOnly: false});
+      condition: false, always: false, mayFail: false, manual: false, pipefail: true, lastOnly: false});
   }
   job.steps.push(...script(defaulted('before_script'), false, job), ...script(props.get('script'), false, job),
     ...script(defaulted('after_script'), true, job));

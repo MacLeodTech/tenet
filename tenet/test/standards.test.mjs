@@ -83,3 +83,22 @@ test('a control whose requirement schema cannot be found is rejected', () => {
 test('a fetched repository may not reach outside itself', () => {
   assert.throws(() => loadStandards(path('../../standards'), {contained: true}), /outside/);
 });
+
+test('a pipeline rule loads, and says nothing about the design', () => {
+  const dir = standards('library: controls\nsets:\n  s:\n' +
+    '    - {pipeline: tests, before: production, level: error}\n' +
+    '    - {pipeline: approval, before: production, level: show, also: [x], environments: [prod]}\n');
+  const loaded = loadStandards(dir);
+  assert.equal(loaded.sets.get('s').length, 2);
+  assert.deepEqual(evaluate(arch({db: {type: 'database'}}), loaded, ['s']), []);
+  assert.deepEqual(patternsFor(loaded, ['s']), []);
+});
+
+test('a pipeline rule that would require nothing is rejected', () => {
+  const good = 'pipeline: tests, before: production, level: error';
+  for (const rule of [
+    good.replace('tests', 'testing'), good.replace('tests', 'deploy'), good.replace('production', 'staging'),
+    good.replace('error', 'fatal'), 'pipeline: tests, level: error', `${good}, when: x`, `${good}, also: x`,
+    `${good}, also: [""]`, `${good}, environments: []`,
+  ]) assert.throws(() => loadStandards(standards(`library: controls\nsets: {mine: [{${rule}}]}`)), /set 'mine'/, rule);
+});

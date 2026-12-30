@@ -23,7 +23,8 @@ function shellOf(step, job, data) {
 
 const stepOf = (step, file, line, job, data) => ({
   file, line, uses: text(step.uses), task: null, inputs: isObject(step.with) ? step.with : {}, run: text(step.run),
-  condition: conditional(step.if), mayFail: yes(step['continue-on-error']), manual: false, ...shellOf(step, job, data),
+  condition: conditional(step.if), always: regardless(step.if), mayFail: yes(step['continue-on-error']), manual: false,
+  ...shellOf(step, job, data),
 });
 
 /** The jobs of one workflow, with those of the local workflows it calls in place of the call. */
