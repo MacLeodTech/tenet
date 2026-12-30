@@ -26,7 +26,7 @@ function project(edits = [], {block = [], approval = '../approved'} = {}) {
   change(join(dir, 'project', 'design.tenet.yaml'), edits, `approved: {source: ${approval}, design: design.tenet.yaml}\n`);
   change(join(dir, 'project', 'blocks', 'shop.yaml'), block);
   const r = spawnSync(process.execPath, [bin, 'diff', 'design.tenet.yaml', '--format', 'json'], {cwd: join(dir, 'project'), encoding: 'utf8'});
-  return {...r, groups: () => [...new Set(JSON.parse(r.stdout).map(f => f.group))]};
+  return {...r, groups: () => [...new Set(JSON.parse(r.stdout).map(f => f.group).filter(Boolean))]};
 }
 const fails = (r, group, words) => {
   assert.equal(r.status, 1, r.stdout + r.stderr);
@@ -36,7 +36,7 @@ const fails = (r, group, words) => {
 test('the example as approved passes', () => {
   const r = project();
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), []);
+  assert.deepEqual(JSON.parse(r.stdout).filter(f => f.group), []);
 });
 
 test('what weakens a control fails the job as a security change', () => {

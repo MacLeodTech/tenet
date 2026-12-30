@@ -59,7 +59,7 @@ function contained(file, text, within) {
 export async function readSide(file, {library = [], locked = false, lib, within} = {}) {
   const text = readFileSync(file, 'utf8');
   if (within) contained(file, text, within);
-  const found = await libraryFor(file, text, {library, locked});
+  const found = await libraryFor(file, text, {library, locked, contained: !!within});
   try {
     const {blocks} = await blocksFor(file, text, {locked});
     const {arch, meta} = convert(text, {...lib ?? found.lib, blocks});

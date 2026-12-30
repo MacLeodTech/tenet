@@ -6,7 +6,7 @@ const finding = (severity, element, control, message) =>
   ({severity, source: 'standards', element, control, message, file: null, line: null});
 
 /** Why a waiver cannot be used, or null. */
-function problem(waiver) {
+export function problem(waiver) {
   if (waiver === null || typeof waiver !== 'object' || Array.isArray(waiver)) return 'a waiver is a map';
   const extra = Object.keys(waiver).find(key => !FIELDS.includes(key));
   if (extra) return `a waiver has no key called '${extra}'`;

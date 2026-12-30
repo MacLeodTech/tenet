@@ -272,15 +272,16 @@ tenet diff approved.tenet.yaml design.tenet.yaml    # against a file
 **To approve**, the board copies the design into its repository, with any `blocks` and standards folders it uses and
 its `tenet.lock` when it takes either from Git, commits and tags. The tag is pinned in the project's `tenet.lock` as
 standards are, so a tag that is later moved is an error. `tenet` writes nothing into the approved design.
-A folder also works as a `source`, for trying it out; the result says it is not pinned.
+A folder also works as a `source`, for trying it out; the result and the job's output say it is not pinned.
+`--library` cannot be used with a named approval: the project's own controls would change what was approved.
 
 Every difference goes in one of three groups:
 
 | Group | What is in it |
 |---|---|
-| **Security controls removed or weakened** | A firewall removed or moved, and each connection that no longer passes one; a control removed or its settings changed; a waiver or accepted finding added, extended or widened; an environment no longer production or newly shared; a zone newly a DMZ or in another cloud; standards or a pattern changed or removed; `runtime.external` or `allowed-sources`, or a removed deployment setting |
-| **Other changes that need the board** | Parts, connections, environments, zones and firewalls added or removed; a type, zone, environment or protocol changed; **and anything not in the other two groups** |
-| **Noted only** | Names, descriptions, titles, icons, decision records; a control, set or `production` mark added; a waiver removed or shortened; a deployment address added or changed |
+| **Security controls removed or weakened** | A firewall removed or moved, and each connection that no longer passes one; a control removed or its settings changed; a waiver or accepted finding added, extended or widened; an environment no longer production or newly shared; a zone newly a DMZ or in another cloud; standards or a pattern changed or removed; `runtime.external` or `allowed-sources`; a deployment setting removed, or an address emptied or given fewer resources |
+| **Other changes that need the board** | Parts, connections, environments, zones and firewalls added or removed; a type, zone, environment or protocol changed; a deployment address added, or given more resources; **and anything not in the other two groups** |
+| **Noted only** | Names, descriptions, titles, icons, decision records; a control, set or `production` mark added; a waiver removed or shortened; a deployment address renamed |
 
 What `tenet` reads is compared, after blocks and standards, not the text: a change inside a block is found, and
 reordering a file is not a change. A part whose id changes reads as one removed and one added.

@@ -1,3 +1,4 @@
+import {realpathSync} from 'node:fs';
 import {basename} from 'node:path';
 import {approvedDesign, readSide} from './approved.mjs';
 import {changes} from './changes.mjs';
@@ -52,15 +53,22 @@ export async function diff(approvedFile, asBuiltFile, {library = [], locked = fa
   let approved;
   if (approvedFile) approved = await readSide(approvedFile, {library, locked});
   else {
+    // A library of the project's own would change what the approved design's controls say.
+    if (library.length) throw new Error('--library cannot be used with the approval a design names');
     approval = await approvedDesign(asBuiltFile, {locked, updateStandards});
     if (!approval) throw new Error(`${basename(asBuiltFile)} names no approved design; add "approved:" to it, or give both files`);
+    if (realpathSync(approval.path) === realpathSync(asBuiltFile))
+      throw new Error(`${basename(asBuiltFile)} names itself as its approval, so it would be compared with itself`);
     // The approval's own pins decide what it means, and nothing is written into it.
-    approved = await readSide(approval.path, {library, locked: true, within: approval.within});
+    approved = await readSide(approval.path, {locked: true, within: approval.within});
   }
   const asBuilt = await readSide(asBuiltFile, {library, locked});
   const list = changes(approved, asBuilt);
   const findings = list.map(c => ({severity: c.group === 'noted' ? 'info' : 'error', source: 'diff', element: c.element,
     control: c.control, group: c.group, message: c.group === 'security' ? `[security] ${c.message}` : c.message, file: null, line: null}));
+  // An approval that is not pinned can change with the project: the job's output says so, not only the list.
+  if (approval.warning)
+    findings.push({severity: 'warning', source: 'diff', element: null, control: null, group: null, message: approval.warning, file: null, line: null});
   const {marks, merged} = compareDesigns(approved.arch, asBuilt.arch);
   const needed = list.some(c => c.group !== 'noted');
   const svg = await draw(merged, findings, {checked: true, marks, subtitle: 'Compared with the approved design',

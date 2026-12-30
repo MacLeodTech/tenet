@@ -44,7 +44,7 @@ export async function blocksFor(file, text, {updateStandards, locked, offline}) 
 }
 
 /** The control library to use, with the design's blocks, and, when it names standards, what they require. */
-export async function libraryFor(file, text, {library = [], updateStandards, locked, offline}) {
+export async function libraryFor(file, text, {library = [], updateStandards, locked, offline, contained = false}) {
   const wanted = readStandards(text);
   // An extra library wins over earlier ones, so it could quietly replace a control of the standards.
   if (wanted && library.length) throw new Error('--library cannot be used with a design that names standards');
@@ -54,7 +54,7 @@ export async function libraryFor(file, text, {library = [], updateStandards, loc
   let lib, standards;
   if (wanted) {
     const found = await resolveStandards(wanted, where);
-    standards = loadStandards(found.dir, {contained: found.commit !== null});
+    standards = loadStandards(found.dir, {contained: contained || found.commit !== null});
     lib = loadLibrary([standards.library]);
     if (found.warning) warnings.push(found.warning);
   } else lib = loadLibrary([BUILT_IN, ...library]);

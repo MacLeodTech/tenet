@@ -5,7 +5,9 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {basename} from 'node:path';
 import {facts} from './facts.mjs';
+import {unusable} from './accepted.mjs';
 import {outputsFor} from './pipeline.mjs';
+import {problem} from './waivers.mjs';
 import {isLink, writeOwn} from './write.mjs';
 
 export const GROUPS = ['security', 'board', 'noted'];
@@ -15,26 +17,56 @@ const RELAXING = ['external', 'allowed-sources'];
 
 const lost = (was, now) => (was ?? []).filter(x => !(now ?? []).includes(x));
 
-/** A waiver or an accepted finding covers more when it is new, lasts longer or loses "only". */
-function exemption(was, now) {
+/**
+ * A waiver or an accepted finding covers no more than before only if each usable entry now has an old one of its
+ * own that was at least as wide: the same thing covered, no narrower "only", and no earlier date.
+ */
+function exemption(kind, was, now) {
   if (was === undefined) return 'security';
   if (now === undefined) return 'noted';
-  const last = list => list.map(e => String(e?.expires)).sort().at(-1);
-  const narrow = list => list.every(e => e?.only);
-  if (last(now) > last(was) || (narrow(was) && !narrow(now)) || now.length > was.length) return 'security';
-  const undated = list => JSON.stringify(list.map(({expires, ...rest}) => rest));
-  return undated(was) === undated(now) ? 'noted' : 'board';
+  const usable = ({covers, ...entry}) => !(kind === 'waiver' ? problem(entry) : unusable(entry));
+  const spare = was.filter(usable);
+  let reworded = false;
+  // The widest first, so that a narrow one does not take the only old entry wide enough for another.
+  const widest = (a, b) => Number(!!a.only) - Number(!!b.only) || String(b.expires).localeCompare(String(a.expires));
+  for (const entry of now.filter(usable).sort(widest)) {
+    const [old] = spare.filter(o => JSON.stringify(o.covers) === JSON.stringify(entry.covers) && (!o.only || o.only === entry.only)
+      && o.expires >= entry.expires).sort((a, b) => a.expires.localeCompare(b.expires));
+    if (!old) return 'security';
+    spare.splice(spare.indexOf(old), 1);
+    const {expires, only, ...rest} = entry;
+    const {expires: before, only: limit, ...had} = old;
+    reworded ||= JSON.stringify(rest) !== JSON.stringify(had);
+  }
+  const seen = new Set(was.map(entry => JSON.stringify(entry)));
+  return reworded || now.some(entry => !usable(entry) && !seen.has(JSON.stringify(entry))) ? 'board' : 'noted';
 }
+
+/** True when everything in `was` is still in `now`, copies counted. */
+function kept(was, now) {
+  const rest = (now ?? []).map(x => JSON.stringify(x));
+  return was.every(x => {
+    const at = rest.indexOf(JSON.stringify(x));
+    if (at >= 0) rest.splice(at, 1);
+    return at >= 0;
+  });
+}
+
+const addresses = value => [value].flat().filter(a => typeof a === 'string' && a.trim()).length;
 
 function groupOf(path, was, now) {
   const [kind] = path;
-  if (kind === 'waiver' || kind === 'accepted') return exemption(was, now);
+  if (kind === 'waiver' || kind === 'accepted') return exemption(kind, was, now);
   if (['standards', 'set', 'rule', 'pattern'].includes(kind)) return was === undefined ? 'noted' : 'security';
-  const field = kind === 'connection' ? path[3] : ['node', 'design', 'environment', 'zone', 'flow'].includes(kind) ? path.at(-1) : undefined;
-  if (kind === 'control') return was === undefined ? 'noted' : 'security';
+  const field = kind === 'connection' ? path[3] : ['node', 'design', 'environment', 'zone', 'flow', 'relationship'].includes(kind) ? path.at(-1) : undefined;
+  if (kind === 'control') return was === undefined || kept(was, now) ? 'noted' : 'security';
   if (kind === 'runtime') {
     if (now === undefined) return 'security';
-    return ADDRESSES.includes(path[2]) ? 'noted' : RELAXING.includes(path[2]) ? 'security' : 'board';
+    if (!ADDRESSES.includes(path[2])) return RELAXING.includes(path[2]) ? 'security' : 'board';
+    // An address emptied, or one resource fewer, leaves something unchecked; so can one that is new.
+    if (was === undefined) return 'board';
+    if (!addresses(now) || addresses(now) < addresses(was)) return 'security';
+    return addresses(now) > addresses(was) ? 'board' : 'noted';
   }
   if (kind === 'firewall') return was === undefined ? 'board' : 'security';
   if (kind === 'walls') return lost(was, now).length ? 'security' : 'board';
@@ -54,7 +86,10 @@ const said = value => value === undefined ? 'none' : typeof value === 'string' ?
 function messageOf(path, was, now) {
   const [kind, a, b] = path;
   const moved = `${said(was)} -> ${said(now)}`;
-  if (kind === 'control') return `${a}: ${b} ${happened(was, now)}`;
+  if (kind === 'control') {
+    const holder = a === 'connection' ? JSON.parse(b).join(' -> ') : a === 'design' ? 'the design' : a === 'flow' ? `flow '${b}'` : b;
+    return `${holder}: ${path[3]} ${happened(was, now)}`;
+  }
   const until = list => list?.map(e => e?.expires).join(', ');
   if (kind === 'waiver' || kind === 'accepted') {
     const what = kind === 'waiver' ? `waiver of ${a} on ${b}` : `accepted ${b} finding in ${a}`;
@@ -69,7 +104,14 @@ function messageOf(path, was, now) {
     if (was === undefined) return `${a} -> ${b} now crosses a border, passing ${now.length ? said(now) : 'no firewall'}`;
     return `${a} -> ${b} now passes ${now.length ? said(now) : 'no firewall'} (was ${said(was)})`;
   }
-  if (kind === 'connection') return `${a} -> ${b} ${path[3] ?? 'protocol'}: ${moved}`;
+  if (kind === 'connection' || (kind === 'relationship' && path.length === 2)) {
+    const what = kind === 'connection' ? `${a} -> ${b}` : `the relationship of '${a}'`;
+    const field = kind === 'connection' ? path[3] : 'records';
+    if (field !== 'records') return `${what} ${field ?? 'protocol'}: ${moved}`;
+    if (was?.length !== 1 || now?.length !== 1) return `${what}: ${now?.length ?? 0} written, ${was?.length ?? 0} approved, or they differ`;
+    const keys = Object.keys({...was[0], ...now[0]}).filter(k => JSON.stringify(was[0][k]) !== JSON.stringify(now[0][k]));
+    return `${what} ${keys.join(', ')}: ${keys.map(k => `${said(was[0][k])} -> ${said(now[0][k])}`).join('; ')}`;
+  }
   if (kind === 'firewall') return `'${a}' firewall: ${moved}`;
   if (kind === 'contains') return `'${b}' inside '${a}' ${was === undefined ? 'is new' : 'is approved but gone'}`;
   if (kind === 'design') return `the design's ${a}: ${moved}`;
@@ -83,7 +125,7 @@ function shown(path, value, other) {
   if (value === undefined) return 'none';
   if (kind === 'control') {
     if (other === undefined) return 'required';
-    const settings = list => Object.assign({}, ...list.map(r => r.config));
+    const settings = list => Object.assign({}, ...list.map(r => (r.requirement ?? r).config));
     const [mine, theirs] = [settings(value), settings(other)];
     const keys = Object.keys({...mine, ...theirs}).filter(key => JSON.stringify(mine[key]) !== JSON.stringify(theirs[key]));
     return short(keys.map(key => `${key}: ${JSON.stringify(mine[key])}`).join('; ') || 'required');
@@ -96,7 +138,7 @@ function shown(path, value, other) {
 const short = text => text.length > 160 ? `${text.slice(0, 159)}…` : text;
 
 /** The control a change is about, if it is about one. */
-const controlOf = ([kind, a, b]) => kind === 'control' || kind === 'accepted' ? b : kind === 'waiver' ? a : null;
+const controlOf = ([kind, a, b, c]) => kind === 'control' ? c : kind === 'accepted' ? b : kind === 'waiver' ? a : null;
 
 /** Whole things that are new or gone, each said once: what belongs to them is not listed field by field. */
 function wholes(before, after) {
@@ -118,8 +160,9 @@ function wholes(before, after) {
       }
     }
   const covered = ([kind, a, b]) =>
-    ['node', 'runtime', 'firewall'].includes(kind) && parts.has(a)
-    || (kind === 'control' && (parts.has(a) || [...pairs].some(p => JSON.parse(p).join(' -> ') === a)))
+    (['node', 'runtime', 'firewall'].includes(kind) && parts.has(a))
+    || (kind === 'control' && ((a === 'node' && parts.has(b)) || (a === 'relationship' && parts.has(b)) || (a === 'connection' && pairs.has(b))))
+    || (kind === 'relationship' && parts.has(a))
     || (['connection', 'walls'].includes(kind) && pairs.has(JSON.stringify([a, b])))
     || (kind === 'contains' && (parts.has(a) || parts.has(b)))
     || (kind === 'rule' && [before, after].some(map => !map.has(JSON.stringify(['set', a]))))
@@ -134,6 +177,12 @@ export function changes(approved, asBuilt) {
     const [old, now] = [before.get(key), after.get(key)];
     const {path, element} = now ?? old;
     if (covered(path) || JSON.stringify(old?.value) === JSON.stringify(now?.value)) continue;
+    // A new protocol is said once, not again for the connection that carries it.
+    if (path[0] === 'connection' && path[3] === 'records' && old && now) {
+      const pair = JSON.stringify(path.slice(0, 3));
+      const bare = fact => JSON.stringify(fact.value.map(({protocol, ...rest}) => JSON.stringify(rest)).sort());
+      if (JSON.stringify(before.get(pair).value) !== JSON.stringify(after.get(pair).value) && bare(old) === bare(now)) continue;
+    }
     list.push({group: groupOf(path, old?.value, now?.value), element, message: messageOf(path, old?.value, now?.value),
       control: controlOf(path), was: shown(path, old?.value, now?.value), now: shown(path, now?.value, old?.value)});
   }

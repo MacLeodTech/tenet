@@ -47,7 +47,7 @@ test('a control whose check settings changed is a security change', async () => 
 
 test('deployment settings: an address is noted, external and a removal are security changes', async () => {
   const address = waf('runtime: {terraform-address: a.one}');
-  has(await between(address), 'noted', 'waf', /terraform-address/);
+  has(await between(address), 'board', 'waf', /terraform-address/);
   const before = await readSide(design(address));
   const after = async settings => changes(before, await readSide(design(settings)));
   has(await after(waf('runtime: {terraform-address: a.two}')), 'noted', 'waf', /a\.one -> a\.two/);
