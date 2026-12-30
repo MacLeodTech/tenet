@@ -632,6 +632,7 @@ Limits you should know:
 cd your-project
 tenet discover                          # writes draft.tenet.yaml, draft.svg and discover.json
 tenet discover --tfshow plan.json       # better for Terraform: what is really planned
+tenet discover --manifests rendered.yaml   # Helm and Kustomize: what is really deployed
 ```
 
 It reads Compose files (`compose.yaml` and `name.compose.yaml` alike), Caddyfiles, Dockerfiles, Kubernetes
@@ -654,6 +655,24 @@ holds the same.
 - **Settings often hold passwords.** Only the scheme, host and port are taken from a value.
 - It reads only files Git tracks, never ones named like secrets or flagged by gitleaks, and lists what it left out.
 - It never writes over a design. A draft is a starting point, not an approval.
+
+**Helm and Kustomize.** A chart's templates are not read, and `tenet` runs neither tool. Render them yourself, with
+the values you deploy with, and give the output:
+
+```bash
+helm template shop ./chart -f values-prod.yaml --namespace shop > rendered.yaml
+kubectl kustomize overlays/prod > rendered.yaml
+tenet discover --manifests rendered.yaml
+```
+
+For several releases, append each to the one file, putting a line holding `---` between them.
+
+- The file takes the place of the repository's Kubernetes manifests, which are listed as not read. Add any that are
+  applied by themselves to the file.
+- Workloads are parts, Services and NetworkPolicies are read, and an address in a workload's `env` value is a
+  connection. ConfigMaps and Secrets are not read.
+- A part from a chart names its template, from the `# Source:` line.
+- Rendered output can hold passwords. Keep it out of Git, and delete it when you are done.
 
 **With the `tenet-discover` skill**, Claude Code runs the command, reads the files it listed, and claims what it
 missed. Each claim quotes a line, and `tenet discover --add` drops any whose quote is not there.
