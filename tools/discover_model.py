@@ -27,6 +27,7 @@ class Part:
     build: str | None = None                  # the Dockerfile it is built with
     off: bool = False                         # declared, but left out of what is deployed
     ids: set = field(default_factory=set)     # where it is declared: (compose, folder, name), (kubernetes, namespace, name, kind)
+    module: str = ""                          # the Terraform module or folder that declares it
 
     def __post_init__(self):
         self.name = self.name or self.key
@@ -203,6 +204,7 @@ def merge(founds, agent=None):
         mine.root = mine.root or part.root
         mine.build = mine.build or part.build
         mine.family = mine.family or part.family
+        mine.module = mine.module or part.module
 
     def new(part):
         part = replace(part, key=identifier(part.key, taken), runtime=dict(part.runtime), hosts=set(part.hosts), ids=set(part.ids))
