@@ -1,0 +1,15 @@
+{
+  "requirement-url": "https://controls.example.invalid/security/sec-zone-04.requirement.json",
+  "config": {
+    "control-id": "SEC-ZONE-04",
+    "name": "Encrypted borders",
+    "description": "A border crossing is encrypted",
+    "enforcement": [
+      {
+        "check": "zone-rule",
+        "rule": "crossing-encrypted",
+        "message": "A border crossing is encrypted"
+      }
+    ]
+  }
+}

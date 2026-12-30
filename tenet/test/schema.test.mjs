@@ -7,6 +7,7 @@ import {parse} from 'yaml';
 import {KINDS} from '../src/kinds.mjs';
 import {loadLibrary} from '../src/library.mjs';
 import {convert} from '../src/yaml-to-calm.mjs';
+import {DESIGN} from './zones-fixture.mjs';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
 const schema = JSON.parse(readFileSync(path('../schema/tenet-design.schema.json'), 'utf8'));
@@ -39,6 +40,11 @@ test('nothing tenet accepts is rejected', () => {
     assert.doesNotThrow(() => convert(text, library), name);
     assert.deepEqual(errorsOf(text), [], name);
   }
+});
+
+test('a zoned design passes, and a mistyped setting of it is flagged', () => {
+  assert.deepEqual(errorsOf(DESIGN), []);
+  assert.notDeepEqual(errorsOf(DESIGN.replace('production: true', 'prodution: true')), []);
 });
 
 test('unknown top-level keys and wrongly shaped entries are flagged', () => {

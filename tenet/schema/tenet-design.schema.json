@@ -54,6 +54,32 @@
         }
       }
     },
+    "environments": {
+      "description": "Where the system runs, as columns of the grid: name to settings.",
+      "type": "object",
+      "additionalProperties": {
+        "type": ["object", "null"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {},
+          "production": {"description": "Non-production may not reach it.", "type": "boolean"},
+          "shared": {"description": "A hub that serves every environment.", "type": "boolean"}
+        }
+      }
+    },
+    "zones": {
+      "description": "Network zones, as rows of the grid, outermost first: name to settings.",
+      "type": "object",
+      "additionalProperties": {
+        "type": ["object", "null"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {},
+          "cloud": {"description": "The cloud or site that holds it."},
+          "dmz": {"description": "The internet may enter it.", "type": "boolean"}
+        }
+      }
+    },
     "nodes": {
       "description": "The parts of the system, by id.",
       "type": "object",
@@ -284,6 +310,9 @@
             }
           }
         },
+        "zone": {"description": "The network zone the part is in, or internet, or external."},
+        "environment": {"description": "The environment the part runs in."},
+        "guards": {"description": "A firewall: the two zones, clouds or environments it stands between.", "type": "array", "minItems": 2, "maxItems": 2},
         "use": {
           "description": "The block this node stands for: a file in \"blocks\", without .yaml.",
           "type": "string"
@@ -365,7 +394,11 @@
             "SEC-PIN-01",
             "SEC-PORT-01",
             "SEC-SECRET-01",
-            "SEC-TLS-01"
+            "SEC-TLS-01",
+            "SEC-ZONE-01",
+            "SEC-ZONE-02",
+            "SEC-ZONE-03",
+            "SEC-ZONE-04"
           ]
         },
         {

@@ -9,5 +9,9 @@
   "https://controls.example.invalid/security/sec-pin-01.requirement.json": "schemas/sec-pin-01.requirement.json",
   "https://controls.example.invalid/security/sec-expose-01.requirement.json": "schemas/sec-expose-01.requirement.json",
   "https://controls.example.invalid/security/sec-port-01.requirement.json": "schemas/sec-port-01.requirement.json",
+  "https://controls.example.invalid/security/sec-zone-01.requirement.json": "schemas/sec-zone-01.requirement.json",
+  "https://controls.example.invalid/security/sec-zone-02.requirement.json": "schemas/sec-zone-02.requirement.json",
+  "https://controls.example.invalid/security/sec-zone-03.requirement.json": "schemas/sec-zone-03.requirement.json",
+  "https://controls.example.invalid/security/sec-zone-04.requirement.json": "schemas/sec-zone-04.requirement.json",
   "https://controls.example.invalid/security/enforcement.defs.json": "schemas/enforcement.defs.json"
 }
