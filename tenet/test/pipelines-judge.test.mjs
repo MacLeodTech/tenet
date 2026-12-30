@@ -118,10 +118,20 @@ test('when nothing can be judged, it says so', () => {
   const rules = [rule('tests'), rule('sbom', 'warn')];
   assert.deepEqual(judge([], rules).findings.map(f => [f.control, f.severity, f.unverified]), [['PIPE-tests', 'warning', true]]);
   const none = judged('t: {steps: [{run: npm test}]}', rules).findings;
-  assert.deepEqual(none.map(f => [f.severity, f.unverified]), [['warning', undefined]]);
+  // An error rule that was never applied is not verified; a warning rule has nothing to add to that.
+  assert.deepEqual(none.map(f => [f.control, f.element, f.severity, f.unverified]), [['PIPE-tests', null, 'warning', true]]);
   assert.match(none[0].message, /no deploy/);
+  const warned = judged('t: {steps: [{run: npm test}]}', [rule('tests', 'warn'), rule('sbom', 'warn')]).findings;
+  assert.deepEqual(warned.map(f => [f.severity, f.unverified]), [['warning', undefined]]);
+  assert.deepEqual(judged('t: {steps: [{run: npm test}]}', [rule('tests', 'show')]).findings, []);
   const broken = judged(`t: {steps: [{run: npm test}]}\n${DEPLOY}`, rules, {[`${WF}/bad.yml`]: 'jobs: [x'}).findings;
   assert.deepEqual(broken.filter(f => f.unverified).map(f => [f.element, f.control]), [[`${WF}/bad.yml`, 'PIPE-tests']]);
+});
+
+test('a rule whose environments match no deploy is not verified, though another rule found one', () => {
+  const found = judged('ship: {environment: prod, steps: [{run: npm test}, {run: kubectl apply -f k}]}',
+    [rule('tests'), rule('sbom', 'error', {environments: ['live-eu']})]);
+  assert.deepEqual(found.findings.map(f => [f.control, f.element, f.unverified]), [['PIPE-sbom', null, true]]);
 });
 
 test('with no rules: tests and dependency scans, as warnings', () => {

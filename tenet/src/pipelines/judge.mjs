@@ -148,7 +148,7 @@ export function judge(pipelines, rules, unread = []) {
 
   const rows = [];
   const findings = [];
-  let deploys = 0;
+  const applied = new Set();
   for (const pipeline of pipelines) {
     const byId = new Map(pipeline.jobs.map(j => [j.id, j]));
     for (const job of pipeline.jobs) {
@@ -156,7 +156,7 @@ export function judge(pipelines, rules, unread = []) {
       for (const rule of wanted) {
         const production = held(job, rule);
         if (!production) continue;
-        deploys++;
+        applied.add(rule.kind);
         const result = answer(job, rule, {pipeline, byId, occurrences, elsewhere});
         const why = production.note ? `${result.why}; ${production.note}` : result.why;
         rows.push({file: pipeline.file, job: job.id, environment: job.environment, kind: rule.kind, level: rule.level,
@@ -180,8 +180,11 @@ export function judge(pipelines, rules, unread = []) {
     for (const rule of errors) findings.push(finding('warning', file.file, rule.kind,
       `${rule.kind} before production is not verified: this file could not be read (${file.why})${said(rule)}`,
       {file: file.file, line: file.line}, true));
-  const shown = wanted.filter(r => r.level !== 'show');
-  if (!deploys && shown.length) findings.push(finding('warning', null, shown[0].kind,
+  // A required step that no deploy was held to is not a pass: its deploy may be one that is not recognised.
+  for (const rule of errors.filter(r => !applied.has(r.kind))) findings.push(finding('warning', null, rule.kind,
+    `${rule.kind} before production is not verified: no deploy to production was found${said(rule)}`, null, true));
+  const warned = wanted.filter(r => r.level === 'warn');
+  if (!applied.size && !errors.length && warned.length) findings.push(finding('warning', null, warned[0].kind,
     `no deploy to production was found, so the pipeline rules were not applied`, null, false));
   return {rows, findings};
 }

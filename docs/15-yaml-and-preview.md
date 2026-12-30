@@ -843,6 +843,8 @@ sets:
 - A project with such standards also gets these rules in `tenet check`.
 - With no pipeline rules, `tenet pipeline` warns about missing tests and dependency scans.
 - A waiver names `PIPE-<kind>` as its control and `<pipeline file>#<job>` as its element.
+- When no deploy to production is found, each `error` rule is not verified, so `--strict` fails. A project that does
+  not deploy waives it with `scope: design` in place of `element`.
 - **Upgrade tenet everywhere before adding the first rule: an older version refuses a standards folder that has one.**
 
 A step is known by its action, task, template or command, never by its name.
@@ -853,7 +855,7 @@ A step is known by its action, task, template or command, never by its name.
 |---|---|
 | met | the step is before the deploy, always runs, and stops the pipeline when it fails |
 | not met | there is no such step; it may fail without stopping the pipeline; or the deploy runs even when it fails |
-| not verified | it is conditional or started by hand; it is in a pipeline the deploy does not wait for; it could be in a file not read; or approval may be set on the platform |
+| not verified | it is conditional or started by hand; it is in a pipeline the deploy does not wait for; it could be in a file not read; approval may be set on the platform; or, for an `error` rule, no deploy to production was found |
 
 These count as "may fail": `|| true`, `set +e`, `continue-on-error`, `allow_failure`, a pipe without `pipefail`,
 any command but the last in an Azure or PowerShell script, and a test or scan told, or left by default, to pass whatever
