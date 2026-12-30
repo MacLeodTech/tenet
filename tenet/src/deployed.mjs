@@ -6,7 +6,7 @@ import {spanOf} from './deployed-compare.mjs';
 
 const COLUMNS = ['firewall', 'source', 'destination', 'protocol', 'port', 'action'];
 /** The columns that are read; any other is named in the report. */
-const KNOWN = [...COLUMNS, 'name', 'enabled', 'disabled', 'status', 'state'];
+const KNOWN = [...COLUMNS, 'order', 'name', 'enabled', 'disabled', 'status', 'state'];
 const ANY = ['any', '*', 'internet'];
 const PROTOCOLS = {tcp: 'tcp', udp: 'udp', icmp: 'icmp', any: 'any', all: 'any', '*': 'any', '-1': 'any'};
 // A host name has a dot. A single word is as likely an object group or a service tag, which is not read.
@@ -109,7 +109,7 @@ const sidesOf = column => /^(source|src)/.test(column) ? ['source'] : /^(destina
 /** `hosts` are the single-word host names the design uses; any other single word is not read. */
 export function readDeployed(paths, firewalls, hosts = []) {
   const known = new Set(hosts.map(host => host.toLowerCase()));
-  const rules = [], files = [];
+  const rules = [], files = [], ordered = new Map();
   for (const path of paths) {
     const name = basename(path);
     const fail = message => { throw Object.assign(new Error(message), {file: path}); };
@@ -147,8 +147,14 @@ export function readDeployed(paths, firewalls, hosts = []) {
         /negat/.test(column) && !['', ...NO].includes(String(fields[i] ?? '').trim().toLowerCase()) ? sidesOf(column) : []));
       const [source, destination] = ['source', 'destination'].map(side => addresses(cell(side), negated.has(side), known));
       const service = negated.has('ports') ? {spans: [], unknown: true} : ports(cell('protocol'), cell('port'));
+      const written = columns.includes('order') ? cell('order') : '';
+      if (written && !/^\d{1,9}$/.test(written)) fail(`line ${line}: "order" is a whole number, the lowest matched first, not '${written}'`);
+      const order = written ? Number(written) : null;
+      // Which rule comes first is known for all of a firewall's rules or for none.
+      if ((ordered.get(firewall) ?? order !== null) !== (order !== null)) fail(`line ${line}: "order" is given on every rule of '${firewall}' or on none`);
+      ordered.set(firewall, order !== null);
       const where = `${name} line ${line}`;
-      rules.push({firewall, action, source, destination, ports: service, where,
+      rules.push({firewall, action, order, source, destination, ports: service, where,
         name: columns.includes('name') ? cell('name') : '',
         text: {source: source.text, destination: destination.text, protocol: cell('protocol'), port: cell('port')}});
     }

@@ -7,7 +7,7 @@ Read from:
 
 - deployed.csv: 12 rules
 
-What these files hold is all this check knows. Rule order, object groups, NAT and routing are not worked out.
+What these files hold is all this check knows. Object groups, NAT and routing are not worked out, and rule order only where the files give it.
 
 ## Listed rules
 

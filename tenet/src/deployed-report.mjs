@@ -19,7 +19,7 @@ export function checkMarkdown(list) {
     list.draft ? '**Compared with the draft design: it names no approval.**' : `Compared with the approved design: ${cell(against(list.approval))}.`, '',
     'Read from:', '', ...check.files.map(f => `- ${cell(f.name)}: ${f.count} rules` +
       `${f.disabled ? `, ${f.disabled} disabled and left out` : ''}${f.unread.length ? `. Columns not read: ${cell(f.unread.join(', '))}` : ''}`), '',
-    'What these files hold is all this check knows. Rule order, object groups, NAT and routing are not worked out.', '',
+    'What these files hold is all this check knows. Object groups, NAT and routing are not worked out, and rule order only where the files give it.', '',
     '## Listed rules', '',
     ...check.rows.length ? table(['Rule', 'From', 'To', 'Port', 'Result', 'Real rules', 'Not fully covered'], check.rows.map(r =>
       [r.key, said(r.source), said(r.destination), said(r.port), r.status === 'to close' || r.status === 'not approved' ? `${r.result} (${r.status})` : r.result,

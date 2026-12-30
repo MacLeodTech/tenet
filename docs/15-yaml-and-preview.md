@@ -419,14 +419,17 @@ edge,web-in,any,10.30.1.4,tcp,443,allow
 | `protocol` | `tcp`, `udp`, `icmp` or `any` |
 | `port` | A number, a range `8000-8010`, a list, or `any` |
 | `action` | `allow` or `deny` |
+| `order` | Optional. A whole number, the lowest matched first. Give it on every rule of a firewall or on none |
 
 Put the rules in force in it, with object groups resolved to addresses. A row that `enabled`, `disabled`, `status` or `state` says is off
 is left out, and a word there that says neither on nor off is refused, as is a column of masks. A host name has a dot, or is one the design's address file
 uses; any other single word is taken for a group. A value that is
 not read, such as a group name or a service tag, makes what depends on it "cannot tell". Rule order, NAT, routing and
 DNS are not worked out. A cell that negates (`not`, `!`, `except`) or holds a netmask is not read, and a set `negate` column leaves its side
-unread. Since order is not worked out, a closing `any any deny` row makes every listed rule "cannot tell": leave it
-out of the export. A part with no IP
+unread. 
+With `order`, a deny counts only against the allows after it, and at the same number the deny wins. Where the firewall
+numbers its rules the other way round, or by groups, turn that into one rising number. Without `order`, any deny that
+touches a listed rule makes it "cannot tell", a closing `any any deny` included. A part with no IP
 address cannot be recognised in an export; the report names such parts.
 
 | A listed rule reads | Means |

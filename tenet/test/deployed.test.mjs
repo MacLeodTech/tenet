@@ -274,3 +274,67 @@ test('a range written first-last is read, and one that is backwards or mixed is 
   for (const source of ['10.0.1.9-10.0.1.0', '10.0.1.0-2001:db8::1', '10.0.1.0-255'])
     assert.equal(result([`fw,x,${source},10.0.2.4,tcp,5432,allow`]), 'cannot tell', source);
 });
+
+const ordered = (rows, more) => checkRules({rows: [rule(more)], own: ['10.0.1.0/24', '10.0.2.4'],
+  rules: readDeployed([file([`${HEAD},order`, ...rows, ''].join('\n'))], walls).rules});
+const orderedResult = (rows, more) => ordered(rows, more).rows[0].result;
+const DENY_ALL = 'fw,end,any,any,any,any,deny';
+
+test('with an order, a deny counts only against what comes after it', () => {
+  assert.equal(orderedResult([`${OK},10`, `${DENY_ALL},999`]), 'in place');
+  assert.equal(orderedResult([`${OK},10`, `${DENY_ALL},1`]), 'missing');
+  assert.equal(orderedResult(['fw,d,10.0.1.0/25,any,any,any,deny,1', `${OK},10`]), 'partly');
+  assert.equal(orderedResult([`${OK},10`, `${DENY_ALL},10`]), 'missing');   // at the same number the deny wins
+  assert.equal(orderedResult(['fw,g,GROUP,any,any,any,deny,1', `${OK},10`]), 'cannot tell');
+  assert.equal(orderedResult(['fw,g,GROUP,any,any,any,deny,20', `${OK},10`]), 'in place');
+  assert.equal(orderedResult([`${OK},10`, `${DENY_ALL},1`], {status: 'to close'}), 'closed');
+});
+
+test('an allow that earlier denies shut off opens nothing', () => {
+  for (const source of ['10.9.9.9', 'GROUP'])
+    assert.deepEqual(ordered([`${DENY_ALL},1`, `fw,late,${source},10.0.2.4,tcp,22,allow,5`]).beyond, [], source);
+  assert.deepEqual(ordered(['fw,d,10.9.0.0/16,any,any,any,deny,1', 'fw,x,10.9.9.9 10.8.8.8,10.0.2.4,tcp,22,allow,5']).beyond.map(b => b.result), ['not on the list']);
+});
+
+test('an order is a whole number, on every rule of a firewall or on none', () => {
+  const bad = (text, why) => assert.throws(() => readDeployed([file(text)], walls), why);
+  bad(`${HEAD},order\n${OK},first\n`, /line 2.*"order"/);
+  bad(`${HEAD},order\n${OK},1\n${DENY_ALL},\n`, /every rule of 'fw'/);
+  const [a, b] = [file(`${HEAD},order\n${OK},1\n`), file(`${HEAD}\n${DENY_ALL}\n`)];
+  assert.throws(() => readDeployed([a, b], walls), /every rule of 'fw'/);
+});
+
+test('rules with thousands of scattered addresses on both sides are quick', () => {
+  const scattered = net => Array.from({length: 3000}, (_, i) => `10.${net}.${(i * 2) >> 8}.${(i * 2) & 255}`).join(' ');
+  const wide = {source: ['10.1.0.0/16'], destination: ['10.2.0.0/16']};
+  const started = Date.now();
+  assert.equal(result([`fw,a,${scattered(1)},${scattered(2)},tcp,5432,allow`, `fw,b,${scattered(1)},${scattered(2)},tcp,22,allow`,
+    `fw,c,${scattered(1)},10.2.0.0/16,tcp,5432,deny`], wide), 'cannot tell');
+  assert.ok(Date.now() - started < 3000, `${Date.now() - started}ms`);
+});
+
+test('the comparison agrees with trying every address and port, over random rules', () => {
+  let seed = 7;
+  const random = n => (seed = (seed * 48271) % 2147483647) % n;
+  const hosts = [0, 1, 2, 3, 4, 5], ports = [1, 2, 3];
+  const some = list => { const got = list.filter(() => random(3) === 0); return got.length ? got : [list[random(list.length)]]; };
+  const address = (net, list) => list.map(h => `10.0.${net}.${h}`);
+  for (let round = 0; round < 1500; round++) {
+    const listed = {s: some(hosts), d: some(hosts), p: ports[random(3)]};
+    const withOrder = random(2) === 0;
+    const real = Array.from({length: 1 + random(5)}, () => ({s: some(hosts), d: some(hosts), p: some(ports), deny: random(3) === 0, order: random(4)}));
+    const rows = real.map((r, i) => `fw,r${i},${address(1, r.s).join(' ')},${address(2, r.d).join(' ')},tcp,"${r.p}",${r.deny ? 'deny' : 'allow'}${withOrder ? `,${r.order}` : ''}`);
+    const holds = (r, s, d, p) => r.s.includes(s) && r.d.includes(d) && r.p.includes(p);
+    const passes = (s, d, p) => real.some(r => !r.deny && holds(r, s, d, p)
+      && !(withOrder && real.some(x => x.deny && x.order <= r.order && holds(x, s, d, p))));
+    const all = listed.s.flatMap(s => listed.d.map(d => passes(s, d, listed.p)));
+    const denied = !withOrder && real.some(x => x.deny && listed.s.some(s => listed.d.some(d => holds(x, s, d, listed.p))));
+    const expected = denied ? 'cannot tell' : all.every(Boolean) ? 'in place' : all.some(Boolean) ? 'partly' : 'missing';
+    const got = checkRules({rows: [rule({source: address(1, listed.s), destination: address(2, listed.d), port: `${listed.p}/tcp`})], own: [...address(1, hosts), ...address(2, hosts)],
+      rules: readDeployed([file([`${HEAD}${withOrder ? ',order' : ''}`, ...rows, ''].join('\n'))], walls).rules});
+    assert.equal(got.rows[0].result, expected, `round ${round}\n${rows.join('\n')}\n${JSON.stringify(listed)}`);
+    const extra = real.map((r, i) => !r.deny && r.s.some(s => r.d.some(d => r.p.some(p => !(listed.s.includes(s) && listed.d.includes(d) && listed.p === p)
+      && !(withOrder && real.some(x => x.deny && x.order <= r.order && holds(x, s, d, p)))))) ? `r${i}` : null).filter(Boolean);
+    assert.deepEqual(got.beyond.map(b => b.rule.name), extra, `round ${round} beyond\n${rows.join('\n')}\n${JSON.stringify(listed)}`);
+  }
+});
