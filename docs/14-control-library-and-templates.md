@@ -14,7 +14,7 @@ weaken it. `calm validate` checks the design; `tools/enforce.py` checks the code
 An organisation's own copy of this library, with rules for which parts need which control, is a
 standards repository: see [page 15](15-yaml-and-preview.md#organisation-standards).
 
-## The ten controls
+## The controls
 
 | ID | Says | Enforced by | Pinned by the schema (cannot be removed or weakened) |
 |---|---|---|---|
@@ -28,10 +28,15 @@ standards repository: see [page 15](15-yaml-and-preview.md#organisation-standard
 | SEC-EXPOSE-01 | Only parts that actors connect to are reachable from the internet | `tf-exposure` on the Terraform plan | every listed Azure and Google Cloud app type and AWS public switch |
 | SEC-PIN-01 | Images are pinned (tag, or digest) | `compose-images-pinned` | the check itself |
 | SEC-PORT-01 | No firewall rule opens a database or admin port to the internet | `tf-ports` on the Terraform plan | the check itself |
+| SEC-ZONE-01 | Non-production never reaches production | `zone-rule` on the design's environments and zones | the rule itself |
+| SEC-ZONE-02 | The internet enters only a DMZ | `zone-rule` | the rule itself |
+| SEC-ZONE-03 | A border crossing passes a firewall | `zone-rule` | the rule itself |
+| SEC-ZONE-04 | A border crossing is encrypted | `zone-rule` | the rule itself |
 
 Each control has a tested example config in `controls/examples/`. Eight are used in the sample system at
 `controls/tests/fixture/repo/architecture/sample.architecture.json`; SEC-EXPOSE-01 and SEC-PORT-01 are used by the
-[cloud examples](../examples/azure-web-app/README.md).
+[cloud examples](../examples/azure-web-app/README.md). The four SEC-ZONE controls judge a zoned design and are used in
+the [landing zones example](../examples/landing-zones/README.md).
 
 ## The check types
 

@@ -1,0 +1,43 @@
+title: Order system landing zones
+blocks: {source: ./blocks}
+
+environments:        # columns
+  staging: {name: Staging}
+  preprod: {name: Pre-production}
+  prod:    {name: Production, production: true}
+
+zones:               # rows, outermost first
+  dmz:   {name: DMZ, cloud: azure}
+  app:   {name: Application, cloud: azure}
+  data:  {name: Data, cloud: azure}
+  fraud: {name: Fraud, cloud: aws}
+
+controls: [SEC-ZONE-01, SEC-ZONE-02, SEC-ZONE-03, SEC-ZONE-04]
+
+nodes:
+  customer: {type: actor, name: Customer, zone: internet}
+  payments: {type: service, name: Payment provider, zone: external, runtime: {external: true}}
+
+  edge:      {type: network, name: Edge firewall, guards: [internet, dmz]}
+  inner:     {type: network, name: DMZ firewall, guards: [dmz, app]}
+  datafw:    {type: network, name: Data firewall, guards: [app, data]}
+  cloudlink: {type: network, name: Cloud link firewall, guards: [azure, aws]}
+  egress:    {type: network, name: Egress firewall, guards: [app, external]}
+
+  shop-staging:  {use: shop, environment: staging}
+  shop-preprod:  {use: shop, environment: preprod}
+  shop-prod:     {use: shop, environment: prod}
+  fraud-staging: {use: fraud, environment: staging}
+  fraud-preprod: {use: fraud, environment: preprod}
+  fraud-prod:    {use: fraud, environment: prod}
+
+connects:
+  - customer -> shop-staging: HTTPS
+  - customer -> shop-preprod: HTTPS
+  - customer -> shop-prod: HTTPS
+  - shop-staging.api -> fraud-staging: HTTPS
+  - shop-preprod.api -> fraud-preprod: HTTPS
+  - shop-prod.api -> fraud-prod: HTTPS
+  - shop-prod.api -> payments: HTTPS
+  # Wrong on purpose: staging writes to the production database.
+  - shop-staging.api -> shop-prod.db: TLS

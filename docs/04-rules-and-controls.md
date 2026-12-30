@@ -15,7 +15,7 @@ do different jobs. Choose with this table.
 | "Every node must say who owns it and its cost centre." | **Standard** | That elements have certain properties in the right format | `costCenter` matches `^CC-[0-9]{4}$` |
 | "Record deployment status or a threat model against elements, outside the architecture file." | **Decorator** | Extra data about elements, kept separately | A deployment record: status, start time, link to logs |
 
-Ten controls are ready to use ([page 14](14-control-library-and-templates.md)). To say *which parts must carry which
+Fourteen controls are ready to use ([page 14](14-control-library-and-templates.md)). To say *which parts must carry which
 controls* across projects, and to grant dated exceptions, `tenet` has organisation standards and waivers
 ([page 15](15-yaml-and-preview.md#organisation-standards)). Those are not the same thing as a CALM *standard*, below.
 

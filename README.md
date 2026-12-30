@@ -13,6 +13,7 @@ This is an independent guide. It is not part of, or endorsed by, FINOS.
 |---|---|
 | Draft a design from existing Terraform | [`docs/15-yaml-and-preview.md`](docs/15-yaml-and-preview.md#draft-a-design-from-terraform) |
 | Write a design in YAML and check a deployment against it | [`docs/15-yaml-and-preview.md`](docs/15-yaml-and-preview.md) |
+| Show environments, zones and firewalls for a review | [Landing zones](examples/landing-zones/README.md): a made-up system in three environments and two clouds |
 | Try it on a cloud stack | [Azure](examples/azure-web-app/README.md), [Google Cloud](examples/gcp-web-app/README.md), [AWS](examples/aws-web-app/README.md) |
 | See it on a large system | [An insurance claims platform](examples/azure-claims-platform/README.md): 23 parts, planted mistakes, and what is missed |
 | Understand the idea, at any technical level | [`docs/README.md`](docs/README.md) (17 pages, with reading paths by role) |
@@ -26,7 +27,7 @@ This is an independent guide. It is not part of, or endorsed by, FINOS.
 | Path | Contents |
 |---|---|
 | `docs/` | The explanatory documentation, glossary and images |
-| `controls/` | Ten reusable security controls (schema, example, enforcement) and a 19-test suite |
+| `controls/` | Fourteen reusable security controls (schema, example, enforcement) and a 19-test suite |
 | `templates/` | `init.sh` scaffolds a project with a model, governance files, `check.sh` and a CI workflow |
 | `tools/` | `enforce.py` (control checks), `drift.py` (differences from Compose or a Terraform plan), `draft.py` (first design from a plan), `paths.py` (network path policy) |
 | `examples/` | Designs, including the same application in Terraform on three clouds |

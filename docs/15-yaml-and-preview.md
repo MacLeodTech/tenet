@@ -180,6 +180,73 @@ like standards. A finding on a part from a block points at the line that uses it
 Not supported: a block inside a block, values filled into a block's text, more than one source, and completion of the
 ids inside a block.
 
+## Environments and zones
+
+A design can say where each part is: which environment (staging, production) and which zone (DMZ, application, data),
+and which firewall guards each border. `tenet` then draws the design as a grid, checks the border rules and lists
+every crossing for review. Nothing is placed by hand ([example](../examples/landing-zones/)).
+
+```yaml
+environments:                       # the columns, in this order
+  staging: {name: Staging}
+  prod: {name: Production, production: true}
+zones:                              # the rows, outermost first
+  dmz: {cloud: azure}
+  app: {cloud: azure}
+  fraud: {cloud: aws}
+nodes:
+  customer: {type: actor, zone: internet}
+  waf: {type: network, zone: dmz, environment: prod}
+  api: {type: service, zone: app, environment: prod}
+  edge: {type: network, name: Edge firewall, guards: [internet, dmz]}
+connects:
+  - customer -> waf: HTTPS
+  - waf -> api: HTTPS
+```
+
+- A design with `zones` has `environments` too. A design with neither is checked and drawn as before.
+- Every part has a `zone`. `internet` and `external` are built in, stand outside every environment and need no
+  `environment`; every other part needs one. A container has neither: its parts say where they are.
+- An environment may be `production: true`, or `shared: true` for a hub that serves the others.
+- A zone called `dmz`, or with `dmz: true`, is where the internet may come in. `cloud` names the cloud it is in.
+- `guards` makes a part a firewall on the border between two zones, two clouds or two environments. It has no zone and
+  takes no connections: a connection goes from part to part, and the borders it crosses follow from where they are.
+  With `environment`, it guards that environment only.
+- A block is used in an environment with `{use: shop, environment: prod}`; its parts name their own zones.
+
+### The border rules
+
+Four controls, required like any other, under `controls:` for the whole design or by a standard
+([page 16](16-standards-repository.md)). Nothing is judged unless one asks for it.
+
+| Control | A connection breaks it when |
+|---|---|
+| SEC-ZONE-01 | it goes from a non-production environment, other than a shared one, to a production one |
+| SEC-ZONE-02 | it comes from the internet to a part outside a DMZ |
+| SEC-ZONE-03 | it crosses a border and no firewall guards it. Between two environments, only a firewall on that pair counts |
+| SEC-ZONE-04 | it crosses a border in clear text (HTTP, FTP, AMQP and the like). A protocol that does not say, such as JDBC, or none, is not verified |
+
+### What it writes
+
+Beside the design, `render`, `check` and `watch` write:
+
+- `<name>.zones.svg`, the grid: environments across, zones down, firewalls as bars. A dot marks where a connection
+  passes a firewall. Red with `✖` breaks a rule; amber, dashed, with `?` is for a person to validate.
+  With two or more blocks, it is a summary with one box for each block in each place, and each block also gets
+  `<name>.zones-<block>.svg`, showing its parts and what they connect to directly.
+- `<name>.crossings.md`: each connection that crosses a border with its protocol, firewall and result, then what each
+  firewall is designed to let through, then everything left to validate, by control. Give this to the security team.
+
+In `<name>.svg` a firewall stands alone, because nothing connects to it.
+
+`compare --environment prod` compares only that environment's parts with a deployment, for when each environment has
+its own Terraform plan. The design is still checked whole.
+
+### What this does not prove
+
+The rules judge the design. No firewall's own rules are read, so the crossing list marks every real firewall "to
+validate", also where the design rules are met. Route tables, network peering and service mesh policy are not read.
+
 ## Organisation standards
 
 **Standards** say which parts must carry which controls: a `standards.yaml` and a control library laid
