@@ -142,3 +142,8 @@ test('rules are taken from the named sets', () => {
   const standards = {sets: new Map([['a', [rule('tests'), {control: 'x', on: {}}]], ['b', [rule('sbom')]], ['c', [rule('signing')]]])};
   assert.deepEqual(pipelineRules(standards, ['a', 'b']).map(r => [r.pipeline, r.set]), [['tests', 'a'], ['sbom', 'b']]);
 });
+
+test('publishing to GitHub Pages is a deploy to production', () => {
+  const row = answer('ship:\n  environment: github-pages\n  steps:\n    - uses: actions/deploy-pages@v5');
+  assert.deepEqual([row.answer, row.environment], ['not met', 'github-pages']);
+});

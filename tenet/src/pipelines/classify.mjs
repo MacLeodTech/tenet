@@ -18,7 +18,7 @@ const ACTIONS = [
   [/^anchore\/sbom-action$/, 'sbom'],
   [/^actions\/attest-build-provenance$/, 'signing'],
   [/^trstringer\/manual-approval$/, 'approval'],
-  [/^(azure\/webapps-deploy|azure\/k8s-deploy|(.*\/)?amazon-ecs-deploy-task-definition|(.*\/)?deploy-cloudrun)$/, 'deploy'],
+  [/^(azure\/webapps-deploy|azure\/k8s-deploy|(.*\/)?amazon-ecs-deploy-task-definition|(.*\/)?deploy-cloudrun|actions\/deploy-pages)$/, 'deploy'],
 ];
 /** Actions of the same families that only set a tool up. */
 const INSTALLS = /^snyk\/actions\/setup$|^sonarsource\/.*install/;
@@ -183,6 +183,29 @@ function subcommands(args) {
   return found;
 }
 
+// Tools that only check: run from an image, one of these can never count as tests or a deploy.
+const SCANNERS = new Set(['checkov', 'gitleaks', 'govulncheck', 'grype', 'osv-scanner', 'semgrep', 'syft', 'trivy', 'trufflehog']);
+// Options of `docker run` that take no value; any other takes the next word unless it holds "=".
+const DOCKER_FLAGS = /^(--(rm|interactive|tty|detach|init|privileged|read-only|quiet|no-healthcheck)|-[itdPq]+)$/;
+const basename = reference => reference.split('@')[0].split('/').at(-1).split(':')[0];
+
+/** The tool a command runs for you: `go run tool@version`, or a scanner's image with `docker run`. Else itself. */
+function tool(command) {
+  const {name, args} = command;
+  if (name === 'go' && args[0] === 'run') {
+    const i = args.findIndex((a, at) => at > 0 && !a.startsWith('-'));
+    const found = i > 0 && args[i].includes('@') ? basename(args[i]) : null;
+    return found && SCANNERS.has(found) ? {name: found, args: args.slice(i + 1)} : command;
+  }
+  if (name !== 'docker' || args[0] !== 'run') return command;
+  let i = 1;
+  while (i < args.length && args[i].startsWith('-')) i += DOCKER_FLAGS.test(args[i]) || args[i].includes('=') ? 1 : 2;
+  const found = i < args.length ? basename(args[i]) : null;
+  if (!SCANNERS.has(found)) return command;
+  const rest = args.slice(i + 1);
+  return {name: found, args: rest[0] === found ? rest.slice(1) : rest};
+}
+
 function ofCommand({name, args}) {
   if (args.some(a => /^--(dry-run|help|version)(=|$)/.test(a))) return [];
   const sub = subcommands(args);
@@ -243,6 +266,8 @@ function ofCommand({name, args}) {
     case 'aws': add('deploy', (a === 'ecs' && b === 'update-service') || (a === 'lambda' && b === 'update-function-code')); break;
     case 'gcloud': add('deploy', (a === 'run' || a === 'app') && (b === 'deploy' || c === 'deploy')); break;
     case 'serverless': add('deploy', a === 'deploy'); break;
+    case 'dnscontrol': add('deploy', a === 'push'); break;
+    case 'mkdocs': add('deploy', a === 'gh-deploy'); break;
     default: add('sbom', /^(@cyclonedx\/)?cyclonedx/.test(name));
   }
   return kinds;
@@ -402,7 +427,8 @@ function fromScript(script, {pipefail = false, lastOnly = false}, also) {
       off;
     const condition = inBlock || exited || orBefore || (andBefore && !final);
     const add = (kind, failing) => found.push({kind, mayFail: failing, condition, line: part.line});
-    for (const kind of ofCommand(parsed)) add(kind, mayFail || quiet(parsed, kind));
+    const runs = tool(parsed);
+    for (const kind of ofCommand(runs)) add(kind, mayFail || quiet(runs, kind));
     for (const [kind, matches] of Object.entries(also))
       if (named(parsed, matches)) add(kind, mayFail);
   });

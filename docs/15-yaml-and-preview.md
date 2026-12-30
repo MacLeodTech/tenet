@@ -903,8 +903,8 @@ sets:
 - `level`: `error` fails, `warn` reports, `show` only records.
 - `also` lists your own commands, actions or tasks that count as that step.
 - `environments` lists the names that are production, in place of `production`, `prod`, `prd` and `live` (alone or in a
-  name such as `prod-eu`) and GitLab's `deployment_tier: production`. A deploy that names no environment, or names one
-  with a variable, is held to the rules.
+  name such as `prod-eu`), `github-pages`, and GitLab's `deployment_tier: production`. A deploy that names no
+  environment, or names one with a variable, is held to the rules.
 - A project with such standards also gets these rules in `tenet check`.
 - With no pipeline rules, `tenet pipeline` warns about missing tests and dependency scans.
 - A waiver names `PIPE-<kind>` as its control and `<pipeline file>#<job>` as its element.
