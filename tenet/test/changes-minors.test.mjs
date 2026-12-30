@@ -123,3 +123,17 @@ test('--update-standards reaches the design being compared', () => {
   const r = tenet(plain, file, '--update-standards');
   assert.notEqual(r.status, 2, r.stdout + r.stderr);
 });
+
+test('a weaker protocol is a security change; any other protocol change needs the board', async () => {
+  const using = protocols => text => text.replace('  - customer -> waf: HTTPS\n', protocols.map((p, i) =>
+    `  - customer -> waf: {${p ? `protocol: ${p}, ` : ''}unique-id: c${i}}\n`).join(''));
+  const group = async (was, now) => (await between(using(was), using(now))).find(c => / protocol: /.test(c.message))?.group;
+  for (const [was, now] of [['HTTPS', 'HTTP'], ['TLS', 'TCP'], ['mTLS', 'HTTPS'], ['SFTP', 'FTP'], ['HTTPS', 'gopher'], ['HTTPS', null]])
+    assert.equal(await group([was], [now]), 'security', `${was} -> ${now}`);
+  for (const [was, now] of [['HTTP', 'HTTPS'], ['HTTPS', 'mTLS'], ['HTTPS', 'TLS'], ['HTTP', 'TCP'], [null, 'HTTP'], ['HTTP', null]])
+    assert.equal(await group([was], [now]), 'board', `${was} -> ${now}`);
+  assert.equal(await group(['HTTPS', 'HTTPS'], ['HTTPS', 'HTTP']), 'security', 'one of two copies');
+  assert.equal(await group(['HTTPS', 'HTTP'], ['HTTP', 'HTTP']), 'security', 'the encrypted copy');
+  assert.equal(await group(['HTTPS'], ['HTTPS', 'HTTP']), 'security', 'a weaker copy added');
+  assert.equal(await group(['HTTPS'], ['https']), 'board', 'only the spelling');
+});

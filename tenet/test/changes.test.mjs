@@ -82,7 +82,7 @@ test('a moved firewall is a security change, a new one needs the board', async (
 
 test('parts and connections added, moved or retyped need the board', async () => {
   has(await between(['  waf:', '  cache: {type: database, zone: data, environment: prod}\n  waf:']), 'board', 'cache', /new/);
-  has(await between(['  - customer -> waf: HTTPS', '  - customer -> waf: HTTP']), 'board', 'r-customer-waf', /HTTPS -> HTTP/);
+  has(await between(['  - customer -> waf: HTTPS', '  - customer -> waf: HTTP']), 'security', 'r-customer-waf', /HTTPS -> HTTP/);
   has(await between([WAF, WAF.replace('zone: dmz', 'zone: app')]), 'board', 'waf', /zone: dmz -> app/);
   has(await between([WAF, WAF.replace('type: network', 'type: service')]), 'board', 'waf', /network -> service/);
 });
@@ -101,12 +101,12 @@ test('a key no row names needs the board', async () => {
 
 test('a change inside a block is listed', async () => {
   const list = await between(n => n, {block: ['api -> db: TLS', 'api -> db: TCP']});
-  has(list, 'board', 'r-shop-prod.api-shop-prod.db', /TLS -> TCP/);
+  has(list, 'security', 'r-shop-prod.api-shop-prod.db', /TLS -> TCP/);
 });
 
 test('a connection written twice and one actor with several targets are compared pair by pair', async () => {
   const twice = await between(['  - customer -> waf: HTTPS\n', '  - customer -> waf: HTTPS\n  - customer -> waf: {protocol: HTTP, unique-id: two}\n']);
-  has(twice, 'board', 'r-customer-waf', /HTTPS -> HTTP, HTTPS/);
+  has(twice, 'security', 'r-customer-waf', /HTTPS -> HTTP, HTTPS/);
   const uses = nodes => ['connects:', `relationships:\n  - unique-id: uses\n    relationship-type: {interacts: {actor: customer, nodes: [${nodes}]}}\nconnects:`];
   const one = await readSide(design(uses('waf')));
   has(changes(one, await readSide(design(uses('waf, shop-prod.web')))), 'board', 'uses', /customer -> shop-prod\.web.*new/);

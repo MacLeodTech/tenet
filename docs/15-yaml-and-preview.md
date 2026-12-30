@@ -279,8 +279,8 @@ Every difference goes in one of three groups:
 
 | Group | What is in it |
 |---|---|
-| **Security controls removed or weakened** | A firewall removed or moved, and each connection that no longer passes one; a control removed or its settings changed; a waiver or accepted finding added, extended or widened; an environment no longer production or newly shared; a zone newly a DMZ or in another cloud; standards or a pattern changed or removed; `runtime.external` or `allowed-sources`; a deployment setting removed, or an address emptied or given fewer resources |
-| **Other changes that need the board** | Parts, connections, environments, zones and firewalls added or removed; a type, zone, environment or protocol changed; a deployment address added, or given more resources; **and anything not in the other two groups** |
+| **Security controls removed or weakened** | A firewall removed or moved, and each connection that no longer passes one; a control removed or its settings changed; a waiver or accepted finding added, extended or widened; an environment no longer production or newly shared; a zone newly a DMZ or in another cloud; standards or a pattern changed or removed; `runtime.external` or `allowed-sources`; a deployment setting removed, or an address emptied or given fewer resources; a connection given a weaker protocol (mTLS is stronger than HTTPS, TLS and SFTP, which are stronger than any other or none) |
+| **Other changes that need the board** | Parts, connections, environments, zones and firewalls added or removed; a type, zone or environment changed, or a protocol changed for one no weaker; a deployment address added, or given more resources; **and anything not in the other two groups** |
 | **Noted only** | Names, descriptions, titles, icons, decision records; a control, set or `production` mark added; a waiver removed or shortened; a deployment address renamed; a connection or relationship id changed |
 
 What `tenet` reads is compared, after blocks and standards, not the text: a change inside a block is found, and

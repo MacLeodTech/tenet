@@ -49,7 +49,7 @@ test('what weakens a control fails the job as a security change', () => {
 test('a move, a new connection and a change inside a block fail the job', () => {
   fails(project([['payments: {type: service, name: Payment provider, zone: external', 'payments: {type: service, name: Payment provider, zone: internet']]), 'board', /zone: external -> internet/);
   fails(project([['  - shop-prod.api -> payments: HTTPS\n', '  - shop-prod.api -> payments: HTTPS\n  - shop-preprod.api -> payments: HTTPS\n']]), 'board', /is new/);
-  fails(project([], {block: [['api -> db: TLS', 'api -> db: TCP']]}), 'board', /TLS -> TCP/);
+  fails(project([], {block: [['api -> db: TLS', 'api -> db: TCP']]}), 'security', /TLS -> TCP/);
 });
 
 test('wording alone passes and is noted', () => {

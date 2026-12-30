@@ -57,9 +57,20 @@ const addresses = value => [value].flat().filter(a => typeof a === 'string' && a
 /** A new id for something otherwise the same: nothing has to change for it, but it is pointed out. */
 const isId = ([kind, , b, c]) => (kind === 'connection' && c === 'id') || (kind === 'relationship' && b === 'id');
 
+/** How much a protocol protects what it carries: 2 proves both ends, 1 encrypts, 0 is not known to. */
+const strength = protocol => ({mtls: 2, https: 1, tls: 1, sftp: 1})[String(protocol).toLowerCase()] ?? 0;
+
+/** The protocols between two parts protect less: one that protected is gone with nothing as strong in its place, or a weaker one is there now. */
+function weakened(was = [], now = []) {
+  const added = now.filter(p => !was.includes(p)).map(strength);
+  return lost(was, now).some(p => strength(p) > 0 && !added.some(s => s >= strength(p)))
+    || (was.length > 0 && Math.min(...now.map(strength)) < Math.min(...was.map(strength)));
+}
+
 function groupOf(path, was, now) {
   const [kind] = path;
   if (isId(path) || kind === 'wording') return 'noted';
+  if (kind === 'connection' && path.length === 3 && weakened(was, now)) return 'security';
   if (kind === 'waiver' || kind === 'accepted') return exemption(kind, was, now);
   if (['standards', 'set', 'rule', 'pattern'].includes(kind)) return was === undefined ? 'noted' : 'security';
   const field = kind === 'connection' ? path[3] : ['node', 'design', 'environment', 'zone', 'flow', 'relationship'].includes(kind) ? path.at(-1) : undefined;
