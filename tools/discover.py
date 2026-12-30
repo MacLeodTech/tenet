@@ -8,6 +8,7 @@ from pathlib import Path
 from discover_code import code
 from discover_config import config, routes
 from discover_deploy import compose, dockerfiles, kubernetes, terraform
+from discover_groups import grouped
 from discover_model import Found, Link, Part, merge
 from drift import InputError
 
@@ -56,14 +57,19 @@ def written(found):
              "title: Discovered from the repository",
              "nodes:"]
 
-    def line(mark, body, item):
-        return f"{mark}{body}".ljust(52) + comment(f" # {where(item)}")
+    def line(mark, body, item, source=None):
+        return f"{mark}{body}".ljust(52) + comment(f" # {source or where(item)}")
 
     for p in found.parts:
         runtime = {k: v for k, v in sorted(p.runtime.items())}
         extra = f", runtime: {json.dumps(runtime)}" if runtime else ""
         lines.append(line("  " if p.key in facts else "  # ", f"{p.key}: {{type: {p.type}{extra}}}", p))
         evidence.append({"id": p.key, "kind": "part", "certainty": p.certainty, "file": p.file, "line": p.line, "rule": p.rule})
+    for g in grouped(found.parts):
+        called = "" if g.key == g.name else f"name: {json.dumps(g.name)}, "
+        mark = "  " if g.certainty == "fact" else "  # "
+        lines.append(line(mark, f"{g.key}: {{type: system, {called}contains: [{', '.join(g.parts)}]}}", g, f"{g.rule} {g.file}"))
+        evidence.append({"id": g.key, "kind": "group", "certainty": g.certainty, "file": g.file, "line": g.line, "rule": g.rule})
     drawn = []
     for l in found.links:
         sure = l.certainty == "fact" and l.source in facts and l.target in facts

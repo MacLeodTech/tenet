@@ -1,6 +1,7 @@
 import {isNestedContainment} from '../vendor/calm-diagram.mjs';
 import {KINDS, kindOf} from './kinds.mjs';
 import {layout} from './layout.mjs';
+import {rows as inRows} from './rows.mjs';
 import {box, escapeXml, group, headingOf, sample, sizeOf, textWidth} from './shapes.mjs';
 
 const RED = '#C0392B', GREEN = '#1E7B34', LINE = '#6B7280';
@@ -95,12 +96,13 @@ function keyEntries(nodes, outlined, marked) {
 
 /** The architecture as SVG, with controls labelled, failures marked and results listed underneath. */
 export async function draw(arch, findings, {checked, passed = 'All design checks pass', marks = new Map(),
-  failed: outlined = new Set(), labels = arch, counted = arch, note, subtitle}) {
+  failed: outlined = new Set(), labels = arch, counted = arch, note, subtitle, bands}) {
   const nodes = new Map((arch.nodes ?? []).map(n => [n['unique-id'], n]));
   const errors = findings.filter(f => f.severity === 'error');
   const failing = new Set([...outlined, ...errors.map(f => f.element)]);
-  const placed = await layout(arch,
-    (node, isGroup) => isGroup ? headingOf(node, controlIds(node)) : sizeOf(node, controlIds(node)),
+  const size = (node, isGroup) => isGroup ? headingOf(node, controlIds(node)) : sizeOf(node, controlIds(node));
+  // With `bands`, the picture is placed in rows that wrap: an overview, which has no groups and no marks.
+  const placed = bands ? inRows(arch, size, bands) : await layout(arch, size,
     r => [MARKS[marks.get(r['unique-id'])]?.word, typeof r.protocol === 'string' ? r.protocol : ''].filter(Boolean).join(' · '));
 
   const frames = [], titles = [], parts = [], outlines = [], marked = new Set();
@@ -130,6 +132,9 @@ export async function draw(arch, findings, {checked, passed = 'All design checks
     if (MARKS[mark]) marked.add(mark);
     return line(l, mark);
   });
+
+  const captions = (placed.captions ?? []).map(c => text(c.x, c.y, c.text,
+    'class="tenet-caption" font-weight="bold" fill="#555555" stroke="#fff" stroke-width="3" paint-order="stroke"', 12));
 
   // What is gone is not a connection that lacks anything.
   const rows = controlLines({relationships: (counted.relationships ?? []).filter(r => marks.get(r['unique-id']) !== 'removed')})
@@ -169,7 +174,7 @@ export async function draw(arch, findings, {checked, passed = 'All design checks
   // Frames under the lines, titles over them, so no line crosses a title.
   return [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
     arrows, '<rect width="100%" height="100%" fill="#fff"/>', ...heading,
-    `<g transform="translate(${MARGIN} ${top})">`, ...frames, ...lines, ...parts, ...titles, ...outlines, '</g>',
+    `<g transform="translate(${MARGIN} ${top})">`, ...frames, ...lines, ...parts, ...titles, ...outlines, ...captions, '</g>',
     ...key ? [key.svg] : [],
     ...wrapped.map(([part, colour, name], i) =>
       text(MARGIN, bottom + 12 + i * 16, part, `fill="${colour}"${name ? ` class="${name}"` : ''}`)),
