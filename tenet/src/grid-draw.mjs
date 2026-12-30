@@ -44,7 +44,8 @@ function connectionsOf(arch, findings, ran) {
   }));
 }
 
-const arrows = `<defs>${Object.entries(STYLE).map(([name, {colour}]) =>
+/** Arrowheads. Those that mark a change are defined only in a picture of changes. */
+const arrows = changes => `<defs>${Object.entries(STYLE).filter(([name]) => changes || !(name in MARKS)).map(([name, {colour}]) =>
   `<marker id="grid-${name.replace(' ', '-')}" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">` +
   `<path d="M0 0L9 4.5L0 9z" fill="${colour}"/></marker>`).join('')}</defs>`;
 
@@ -179,7 +180,7 @@ function picture({model, parts, connections, names, title, subtitle, findings, r
   const bottom = top + placed.height + 20;
   const height = bottom + wrapped.length * 16 + 12;
   return [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-    arrows, '<style>.tenet-line:hover .tenet-run{stroke-width:4}.tenet-line:hover text{font-weight:bold}</style>', '<rect width="100%" height="100%" fill="#fff"/>',
+    arrows(marks !== undefined), '<style>.tenet-line:hover .tenet-run{stroke-width:4}.tenet-line:hover text{font-weight:bold}</style>', '<rect width="100%" height="100%" fill="#fff"/>',
     svgText(MARGIN, 30, title, `class="tenet-title" font-weight="bold" fill="${INK}"`, 19),
     svgText(MARGIN, 48, subtitle, `class="tenet-subtitle" fill="${GREY}"`, 12),
     `<g transform="translate(${MARGIN} ${top})">`, ...frames, ...placed.bars.map(reach), ...bars, ...drawLines(placed.lines, connections, placed.bars, names), ...boxes, '</g>',
