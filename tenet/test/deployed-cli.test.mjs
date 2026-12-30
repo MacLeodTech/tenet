@@ -101,3 +101,33 @@ test('a report tenet did not write is left alone, and text from an export is esc
   assert.equal(against(file).status, 2);
   assert.equal(report(file), 'mine\n');
 });
+
+test('--format json works with --against', () => {
+  const file = project();
+  const r = against(file, '--format', 'json');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(JSON.parse(r.stdout).check.rows[0].result, 'in place');
+});
+
+test('one waiver does not cover two different rules of one name', () => {
+  const rows = [...EXACT, 'datafw,jump,10.9.9.9,10.4.1.4,tcp,22,allow', 'datafw,jump,any,10.4.1.4,any,any,allow'];
+  const r = against(project(rows, text => text + waiver(', rule: jump')));
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /2 different rules on 'datafw' are named 'jump'/);
+});
+
+test('parts whose rules cannot be recognised are named', () => {
+  const file = project();
+  writeFileSync(beside(file, 'design.addresses.yaml'), ADDRESSES.replace('address: 10.4.9.4, ', ''));
+  against(file);
+  assert.match(report(file), /no IP address[^\n]*shop-staging/i);
+  assert.doesNotMatch(report(file), /Nothing was found in the rules given\./);
+});
+
+test('--against is refused by other commands', () => {
+  for (const command of ['check', 'diff', 'compare', 'draft', 'discover', 'pipeline', 'render']) {
+    const r = spawnSync(process.execPath, [bin, command, 'design.tenet.yaml', '--against', 'x.csv'], {cwd: dirname(project()), encoding: 'utf8'});
+    assert.equal(r.status, 2, command);
+    assert.match(r.stderr, /^Usage:/, command);
+  }
+});

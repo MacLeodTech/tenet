@@ -11,7 +11,7 @@ What these files hold is all this check knows. Rule order, object groups, NAT an
 
 ## Listed rules
 
-| Rule | From | To | Port | Result | Real rules | Not covered |
+| Rule | From | To | Port | Result | Real rules | Not fully covered |
 |---|---|---|---|---|---|---|
 | edge:customer:shop-staging.waf:HTTPS | any (internet) | 10.10.1.0/27 | 443/tcp | in place | web-staging |  |
 | edge:customer:shop-preprod.waf:HTTPS | any (internet) | 10.20.1.0/27 | 443/tcp | in place | web-preprod |  |
@@ -35,6 +35,8 @@ What these files hold is all this check knows. Rule order, object groups, NAT an
 | Data firewall | prod-db | 10.30.0.0/16 | 10.30.3.0/24 | tcp | 5432 | wider than asked |
 | Data firewall | old-ssh | 10.99.0.10 | 10.10.3.4 | tcp | 22 | not on the list |
 
+These parts have no IP address in the address files, so a rule for one of them cannot be recognised: Payment provider, Orders database (Pre-production), Model store (Staging), Model store (Pre-production), Model store (Production).
+
 No rules were given for: Egress firewall. Nothing is known of them.
 
-Allow rules that touch no address of this design, so not listed: 1.
+Allow rules not recognised as this design's, so not listed: 1.

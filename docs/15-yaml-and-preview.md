@@ -420,9 +420,11 @@ edge,web-in,any,10.30.1.4,tcp,443,allow
 | `port` | A number, a range `8000-8010`, a list, or `any` |
 | `action` | `allow` or `deny` |
 
-Put the rules in force in it, with object groups resolved to addresses, and leave disabled rules out. A value that is
+Put the rules in force in it, with object groups resolved to addresses. A row with `enabled` false or `disabled` true is
+left out. A value that is
 not read, such as a group name or a service tag, makes what depends on it "cannot tell". Rule order, NAT, routing and
-DNS are not worked out.
+DNS are not worked out. A cell that negates (`not`, `!`, `except`) or holds a netmask is not read. A part with no IP
+address cannot be recognised in an export; the report names such parts.
 
 | A listed rule reads | Means |
 |---|---|
@@ -431,6 +433,7 @@ DNS are not worked out.
 | missing | None of it is allowed |
 | cannot tell | A deny or an unread value overlaps it, it still needs a value, or a host name meets an address |
 | not checked | No rule was given for its firewall |
+| still needed | A rule to close whose access another approved rule needs |
 | still open, closed | A rule to close that is, or is not, still allowed |
 | open before approval, not open | A rule the board has not approved that is, or is not, already allowed |
 
@@ -440,7 +443,7 @@ are listed, and the rest are counted. `any` on one side does not by itself make 
 
 The job exits 1 when something is open that the approved design does not need. A missing rule opens nothing, so it
 fails only with `--strict`, as do partly, cannot tell and not checked. A known extra rule is waived by name, and only
-a waiver in the approved design counts:
+a waiver in the approved design counts, and none does when two different rules share the name:
 
 ```yaml
 waivers:

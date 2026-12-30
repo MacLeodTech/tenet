@@ -1,5 +1,5 @@
 /** The firewall rules to request: those of the approved design, and what has changed since. */
-import {readAddresses} from './addresses.mjs';
+import {prefixOf, readAddresses} from './addresses.mjs';
 import {approvedAddresses, readBoth} from './approved.mjs';
 import {checkRules} from './deployed-compare.mjs';
 import {ruleName} from './deployed-report.mjs';
@@ -56,13 +56,51 @@ function checkAgainst(paths, {side, asBuilt, listed, addresses}) {
   const {rules, files} = readDeployed(paths, walls);
   const own = addresses.flatMap(map => [...map?.values() ?? []].flatMap(e => [...e.address, ...e.sendsFrom ?? []]));
   const check = checkRules({rows: listed, rules, own});
+  const blind = unrecognised(asBuilt.arch, addresses);
   const open = check.beyond.filter(b => b.result !== 'cannot tell').map(b => ({beyond: b, finding: {severity: 'error', source: 'rules',
     element: b.rule.firewall, control: RULE_EXTRA, rule: b.rule.name, message: `'${ruleName(b.rule)}' is ${b.result}`, file: null, line: null}}));
+  // A name two different rules share would let one waiver cover a rule nobody has seen.
+  const byName = new Map();
+  for (const {beyond: {rule}, finding} of open) {
+    if (!rule.name) continue;
+    const key = JSON.stringify([rule.firewall, rule.name]);
+    const group = byName.get(key) ?? {rule, different: new Set(), findings: []};
+    group.different.add(JSON.stringify(rule.text));
+    group.findings.push(finding);
+    byName.set(key, group);
+  }
   const waivers = side.waivers.filter(w => w?.control === RULE_EXTRA);
+  const shared = [...byName.values()].filter(g => g.different.size > 1
+    && waivers.some(w => w.element === g.rule.firewall && w.rule === g.rule.name));
+  for (const finding of shared.flatMap(g => g.findings)) finding.rule = '';
   const judged = applyWaivers(open.map(o => o.finding), waivers, today());
   open.forEach(({beyond}, i) => {
     if (judged[i].severity !== 'error') beyond.waived = `${beyond.result}${judged[i].message.slice(open[i].finding.message.length)}`;
   });
   // The report shows each; the findings are for waivers that were ignored, unused or expired.
-  return {...check, files, findings: judged.filter((f, i) => i >= open.length || f.severity !== 'error')};
+  const approved = new Set(side.waivers.map(w => JSON.stringify(w)));
+  const notes = [
+    ...shared.map(g => ({severity: 'warning', source: 'rules', element: g.rule.firewall, control: RULE_EXTRA, file: null, line: null,
+      message: `waiver not used: ${g.different.size} different rules on '${g.rule.firewall}' are named '${g.rule.name}'`})),
+    ...asBuilt.waivers.filter(w => w?.control === RULE_EXTRA && !approved.has(JSON.stringify(w))).map(w => ({severity: 'info', source: 'rules',
+      element: w.element ?? null, control: RULE_EXTRA, file: null, line: null,
+      message: `waiver of ${RULE_EXTRA} on '${w.element}' is not in the approved design, so it is not used`}))];
+  // Plain values only: this is also printed as JSON.
+  const plain = ({firewall, name, where, text}) => ({firewall, name, where, ...text});
+  return {files, others: check.others, anySided: check.anySided, unchecked: check.unchecked, blind,
+    rows: check.rows.map(r => ({...r, by: r.by.map(ruleName)})),
+    beyond: check.beyond.map(({rule, ...rest}) => ({...rest, rule: plain(rule)})),
+    findings: [...judged.filter((f, i) => i >= open.length || f.severity !== 'error'), ...notes]};
+}
+
+/** The parts a real rule cannot be known by: they are somewhere, and no IP address says where. */
+function unrecognised(arch, addresses) {
+  const label = names(arch).label;
+  const known = id => addresses.some(map => {
+    const entry = map?.get(id);
+    return [...entry?.address ?? [], ...entry?.sendsFrom ?? []].some(a => prefixOf(a));
+  });
+  return Object.entries(zonesOf(arch)?.places ?? {})
+    .filter(([id, place]) => place.zone !== 'internet' && !zonesOf(arch).firewalls.some(f => f.id === id) && !known(id))
+    .map(([id]) => label(id));
 }

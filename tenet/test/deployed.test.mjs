@@ -97,3 +97,61 @@ test('IPv4 and IPv6 are not mixed, and many rows are quick', () => {
   assert.equal(result(many), 'in place');
   assert.ok(Date.now() - started < 10000);
 });
+
+// The final review's findings: never "in place", or nothing extra, when it cannot be told.
+const open = lines => check([rule()], lines);
+
+test('a netmask after an address is not read as a second host', () => {
+  for (const source of ['10.0.1.0 255.255.255.0', '10.0.1.0 0.0.0.255', '0.0.0.0 0.0.0.0'])
+    assert.equal(result([`fw,x,${source},10.0.2.4,tcp,5432,allow`]), 'cannot tell', source);
+  assert.equal(result([OK, 'fw,block,10.0.1.0 255.255.255.0,any,any,any,deny']), 'cannot tell');
+  assert.deepEqual(beyond(['fw,ssh,any,10.0.2.0 255.255.255.0,tcp,22,allow']), ['cannot tell']);
+});
+
+test('a negated cell covers nothing', () => {
+  for (const source of ['not 10.0.1.0/24', '! 10.0.1.0/24', 'any except 10.0.1.0/24', '10.0.1.0/24 !10.0.1.7'])
+    assert.equal(result([`fw,x,${source},10.0.2.4,tcp,5432,allow`]), 'cannot tell', source);
+  const path = file(`${HEAD},source-negate\nfw,x,10.0.1.0/24,10.0.2.4,tcp,5432,allow,true\n`);
+  assert.equal(checkRules({rows: [rule()], rules: readDeployed([path], walls).rules, own: []}).rows[0].result, 'cannot tell');
+});
+
+test('a file that would lose rows or values is refused', () => {
+  const refusedFile = (text, why) => assert.throws(() => readDeployed([file(text)], walls), why);
+  refusedFile(`${HEAD},note\n${OK},"note\nfw,x,any,any,any,any,allow\n`, /line 2.*quote is never closed/);
+  refusedFile(`${HEAD}\nfw,"x"y,any,any,any,any,allow\n`, /line 2.*after a closing quote/);
+  refusedFile('action,firewall,source,destination,protocol,port\nallow,fw,any,any,tcp,5432,22\n', /line 2.*more fields than the header/);
+  refusedFile(`${HEAD},source\n${OK},any\n`, /more than one column called source/);
+});
+
+test('a disabled rule is not in force, and columns not read are named', () => {
+  const path = file(`${HEAD},enabled,owner\n${OK},false,x\nfw,y,10.0.9.9,10.0.9.8,tcp,1,allow,true,x\n`);
+  const got = readDeployed([path], walls);
+  assert.equal(got.rules.length, 1);
+  assert.deepEqual([got.files[0].disabled, got.files[0].unread], [1, ['owner']]);
+  assert.equal(readDeployed([file(`${HEAD},disabled\n${OK},yes\n`)], walls).rules.length, 0);
+});
+
+test('what is certainly too much is said, whatever the unread value is', () => {
+  assert.deepEqual(beyond(['fw,a,any GROUP,10.0.2.4,any,any,allow']), ['wider than asked']);
+  assert.deepEqual(beyond(['fw,b,GROUP,10.0.2.4,tcp,22,allow']), ['not on the list']);
+  assert.deepEqual(beyond(['fw,c,10.0.1.0/24,evil.example.com,any,any,allow']), ['not on the list']);
+  assert.deepEqual(beyond(['fw,d,GROUP,10.0.2.4,tcp,5432,allow']), ['cannot tell']);
+});
+
+test('all of IPv4 written as a range is any, and any-sided rules of others are counted apart', () => {
+  const got = open(['fw,web,0.0.0.0/0,172.16.0.9,tcp,443,allow']);
+  assert.deepEqual([got.beyond, got.others, got.anySided], [[], 1, 1]);
+});
+
+test('access another approved rule needs is not "still open"', () => {
+  for (const status of ['to close', 'not approved']) {
+    const got = check([rule(), rule({key: 'fw:a:c:TLS', to: 'c', status})], [OK]);
+    assert.equal(got.rows[1].result, 'still needed', status);
+  }
+});
+
+test('an IPv4-mapped address is the IPv4 one, and a maybe is judged box by box', () => {
+  assert.equal(result([OK, 'fw,block,::ffff:10.0.1.7,any,any,any,deny']), 'cannot tell');
+  const two = {source: ['10.0.1.1', '10.0.1.2'], destination: ['10.0.2.4', '10.0.2.5']};
+  assert.equal(result(['fw,x,10.0.1.1 GROUP,10.0.2.4,tcp,5432,allow'], two), 'cannot tell');
+});

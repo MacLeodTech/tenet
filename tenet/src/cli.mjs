@@ -186,15 +186,18 @@ async function rules(file, values) {
 }
 
 /** How the real rules compare: what is open that nothing approved needs, and what is not shown to be so or otherwise. */
-function tally({rows, beyond}, print) {
+function tally({rows, beyond, blind, others}, print) {
   const count = result => rows.filter(r => r.result === result).length;
   const extra = beyond.filter(b => !b.waived && b.result !== 'cannot tell').length;
   const open = extra + count('still open') + count('open before approval');
   const unsure = ['missing', 'partly', 'cannot tell', 'not checked'].reduce((n, result) => n + count(result), 0)
-    + beyond.filter(b => b.result === 'cannot tell').length;
+    + beyond.filter(b => b.result === 'cannot tell').length
+    // A rule for a part with no address is among the others', unseen.
+    + (blind.length && others ? 1 : 0);
   if (print) console.log(`Firewalls: ${['in place', 'partly', 'missing', 'cannot tell', 'not checked', 'still open', 'open before approval']
     .filter(result => result === 'in place' || count(result)).map(result => `${count(result)} ${result}`).join(', ')}; ${extra} open beyond the list` +
-    `${beyond.some(b => b.result === 'cannot tell') ? `, ${beyond.filter(b => b.result === 'cannot tell').length} that cannot be told` : ''}.`);
+    `${beyond.some(b => b.result === 'cannot tell') ? `, ${beyond.filter(b => b.result === 'cannot tell').length} that cannot be told` : ''}` +
+    `${blind.length ? `; ${blind.length} parts have no IP address to know their rules by` : ''}.`);
   return {open, unsure};
 }
 
@@ -235,6 +238,11 @@ export async function main(argv) {
     console.error(`--tf-dir is not a directory: ${values['tf-dir']}`);
     return 2;
   }
+  // Ignored, it would read as a check that was made.
+  if (values.against && command !== 'rules') {
+    console.error(USAGE);
+    return 2;
+  }
   if (command === 'discover') {
     if (file || (values.out && !/\.ya?ml$/i.test(values.out))) {
       console.error(USAGE);
@@ -248,7 +256,7 @@ export async function main(argv) {
     }
   }
   if (command === 'pipeline') {
-    if (extra.length || !['text', 'json', 'markdown'].includes(values.format) || (values.against && command !== 'rules') || (values.locked && values['update-standards']) || values['update-approval']) {
+    if (extra.length || !['text', 'json', 'markdown'].includes(values.format) || (values.locked && values['update-standards']) || values['update-approval']) {
       console.error(USAGE);
       return 2;
     }

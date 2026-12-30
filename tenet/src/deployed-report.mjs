@@ -17,18 +17,22 @@ export function checkMarkdown(list) {
   const walls = new Map(list.rows.map(r => [r.firewall, r.labels.firewall]));
   return [`# ${cell(list.title)}: firewall check`, '',
     list.draft ? '**Compared with the draft design: it names no approval.**' : `Compared with the approved design: ${cell(against(list.approval))}.`, '',
-    'Read from:', '', ...check.files.map(f => `- ${cell(f.name)}: ${f.count} rules`), '',
+    'Read from:', '', ...check.files.map(f => `- ${cell(f.name)}: ${f.count} rules` +
+      `${f.disabled ? `, ${f.disabled} disabled and left out` : ''}${f.unread.length ? `. Columns not read: ${cell(f.unread.join(', '))}` : ''}`), '',
     'What these files hold is all this check knows. Rule order, object groups, NAT and routing are not worked out.', '',
     '## Listed rules', '',
-    ...check.rows.length ? table(['Rule', 'From', 'To', 'Port', 'Result', 'Real rules', 'Not covered'], check.rows.map(r =>
+    ...check.rows.length ? table(['Rule', 'From', 'To', 'Port', 'Result', 'Real rules', 'Not fully covered'], check.rows.map(r =>
       [r.key, said(r.source), said(r.destination), said(r.port), r.status === 'to close' || r.status === 'not approved' ? `${r.result} (${r.status})` : r.result,
-        r.by.map(ruleName).join(', '), r.open.join('; ')])) : ['None.'], '',
+        r.by.join(', '), r.open.join('; ')])) : ['None.'], '',
     '## Open beyond the list', '',
     ...check.beyond.length ? table(['Firewall', 'Real rule', 'Source', 'Destination', 'Protocol', 'Port', 'Result'], check.beyond.map(b =>
-      [walls.get(b.rule.firewall) ?? b.rule.firewall, ruleName(b.rule), b.rule.text.source, b.rule.text.destination, b.rule.text.protocol, b.rule.text.port,
-        b.waived ?? b.result])) : ['Nothing was found in the rules given.'], '',
+      [walls.get(b.rule.firewall) ?? b.rule.firewall, ruleName(b.rule), b.rule.source, b.rule.destination, b.rule.protocol, b.rule.port,
+        b.waived ?? b.result])) : [check.blind.length || check.anySided ? 'Nothing was found among the rules that could be recognised.'
+      : 'Nothing was found in the rules given.'], '',
+    ...check.blind.length ? [`These parts have no IP address in the address files, so a rule for one of them cannot be recognised: ${cell(check.blind.join(', '))}.`, ''] : [],
     ...check.unchecked.length ? [`No rules were given for: ${cell(check.unchecked.map(id => walls.get(id)).join(', '))}. Nothing is known of them.`, ''] : [],
-    `Allow rules that touch no address of this design, so not listed: ${check.others}.`, ''].join('\n');
+    `Allow rules not recognised as this design's, so not listed: ${check.others}.` + (check.anySided
+      ? ` ${check.anySided} of them have \`any\` on one side, which includes this design's own addresses.` : ''), ''].join('\n');
 }
 
 const markerFor = file => `<!--tenet-firewall-check ${basename(outputsFor(file).svg, '.svg').replace(/[<>]/g, '')}-->`;
