@@ -13,6 +13,8 @@ import {withBanner} from './diagram.mjs';
 import {lastSvg, run, writeArch, writeSvg} from './pipeline.mjs';
 import {bannerPipelines, runPipelines} from './pipelines/run.mjs';
 import {format} from './report.mjs';
+import {ruleList} from './rule-list.mjs';
+import {requestable, staleRules, writeRules} from './rules-write.mjs';
 import {collapse, scanContext, scanVerify} from './scan.mjs';
 import {bannerViews, tryViews} from './views.mjs';
 import {watch} from './watch.mjs';
@@ -31,6 +33,9 @@ const USAGE = `Usage:
                            exit 1 when the board must see a change, 2 when it could not compare
   tenet diff <approved.yaml> <as-built.yaml>
                            parts, connections and controls that differ, drawn in <as-built>.diff.svg
+  tenet rules <design.yaml>  the firewall rules to request, from the approved design and <name>.addresses.yaml,
+                           listed in <name>.firewall.md and <name>.firewall.csv; exit 1 when a rule is too wide or
+                           waits for approval, 2 when no list could be made
   tenet pipeline [<file.yaml>] [--repo <dir>]
                            the CI/CD pipelines of a repository against the steps required before production:
                            <name>.pipeline.md and a picture of each (without a design: pipeline.md in the repository)
@@ -48,9 +53,10 @@ const USAGE = `Usage:
 Options:
   --library <dir>     add a control library (repeatable; not with "standards" in the design)
   --update-standards  accept a moved standards tag and rewrite tenet.lock (not with watch)
-  --update-approval   diff: accept a moved approval tag and rewrite tenet.lock
+  --update-approval   diff, rules: accept a moved approval tag and rewrite tenet.lock
   --locked            for CI: fail instead of adding a pin to tenet.lock
   --strict            check, compare, pipeline: fail when a control's check is not verified
+                      rules: fail when an address or a port is still needed
   --format <style>    text (default), json or markdown
   --design <file>     scan-verify: apply the design's "accepted" list
   --repo <dir>        check, compare, pipeline, scan-*: repository (default: current directory)
@@ -140,6 +146,33 @@ async function pipeline(file, values) {
   }
 }
 
+async function rules(file, values) {
+  try {
+    const list = await ruleList(file, {library: values.library, locked: values.locked,
+      updateStandards: values['update-standards'], updateApproval: values['update-approval']});
+    writeRules(file, list);
+    const failed = list.findings.filter(f => f.severity === 'error').length;
+    const waiting = list.rows.filter(r => r.status === 'not approved').length;
+    if (values.format === 'json') console.log(JSON.stringify(list, null, 2));
+    else {
+      if (list.findings.length) console.log(format(list.findings, values.format));
+      console.log(list.draft ? `Draft, not approved: ${list.rows.length} rules, ${list.needed} needed values.`
+        : `${requestable(list).length} rules to request, ${list.needed} needed values, ${waiting} waiting for approval, ${list.rows.filter(r => r.status === 'to close').length} to close.`);
+    }
+    if (values.strict && list.needed) console.error(`--strict: ${list.needed} needed values`);
+    return failed || waiting || (values.strict && list.needed) ? 1 : 0;
+  } catch (error) {
+    const message = `${basename(error.file ?? file)}${error.name === 'DesignError' && error.line ? `:${error.line}` : ''}: ${explain(error)}`;
+    console.error(message);
+    try {
+      staleRules(file, message);
+    } catch (failed) {
+      console.error(explain(failed));
+    }
+    return 2;
+  }
+}
+
 export async function main(argv) {
   let args;
   try {
@@ -192,7 +225,7 @@ export async function main(argv) {
     }
     return draft(values);
   }
-  if (!['render', 'watch', 'check', 'compare', 'diff', 'scan-context', 'scan-verify'].includes(command) || !file
+  if (!['render', 'watch', 'check', 'compare', 'diff', 'rules', 'scan-context', 'scan-verify'].includes(command) || !file
       || extra.length > (command === 'diff' ? 1 : 0)
       || (command === 'compare' && [values.compose, values.tfshow, values.kubernetes].filter(Boolean).length !== 1)
       || (values.kubernetes && !['check', 'compare'].includes(command))
@@ -200,8 +233,8 @@ export async function main(argv) {
       || (values.views && !['render', 'watch'].includes(command))
       || (values['tf-dir'] && !(command === 'compare' && values.tfshow))
       || (values.environment !== undefined && command !== 'compare')
-      || (values.locked && values['update-standards']) || (values['update-approval'] && (values.locked || command !== 'diff'))
-      || (values.strict && !['check', 'compare'].includes(command))) {
+      || (values.locked && values['update-standards']) || (values['update-approval'] && (values.locked || !['diff', 'rules'].includes(command)))
+      || (values.strict && !['check', 'compare', 'rules'].includes(command))) {
     console.error(USAGE);
     return 2;
   }
@@ -228,6 +261,7 @@ export async function main(argv) {
     return 2;
   }
   if (command.startsWith('scan-')) return scan(command, file, values);
+  if (command === 'rules') return rules(file, values);
   if (command === 'watch') {
     console.log(`Watching ${file}. Ctrl+C to stop.`);
     watch(file, values, {onDone: ({findings, ran, error}) =>
