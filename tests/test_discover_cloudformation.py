@@ -10,6 +10,42 @@ from test_discover import repo
 
 SECRET = "hunter2-never-shown"
 
+class Routing(unittest.TestCase):
+    def links(self, template):
+        with repo(**{"app.yaml": "AWSTemplateFormatVersion: 2010-09-09\nResources:\n" + template}) as d:
+            found, _ = cloudformation(Path(d), ["app.yaml"])
+        return sorted((l.source, l.target, l.certainty) for l in found.links)
+
+    def test_a_load_balancer_reaches_what_its_target_groups_hold(self):
+        self.assertEqual(self.links("""  Front: {Type: AWS::ElasticLoadBalancingV2::LoadBalancer}
+  Web: {Type: AWS::ElasticLoadBalancingV2::TargetGroup}
+  Api: {Type: AWS::ElasticLoadBalancingV2::TargetGroup}
+  Hook: {Type: AWS::ElasticLoadBalancingV2::TargetGroup, Properties: {Targets: [{Id: !GetAtt [Handler, Arn]}]}}
+  Http:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties: {LoadBalancerArn: !Ref Front, DefaultActions: [{TargetGroupArn: !Ref Web}]}
+  Rule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties: {ListenerArn: !Ref Http, Actions: [{ForwardConfig: {TargetGroups: [{TargetGroupArn: !Ref Api}, {TargetGroupArn: !Ref Hook}]}}]}
+  Shop: {Type: AWS::ECS::Service, Properties: {LoadBalancers: [{TargetGroupArn: !Ref Web}]}}
+  Orders: {Type: AWS::AutoScaling::AutoScalingGroup, Properties: {TargetGroupARNs: [!Ref Api]}}
+  Handler: {Type: AWS::Lambda::Function}
+"""), [("front", "handler", "guess"), ("front", "orders", "guess"), ("front", "shop", "guess")])
+
+    def test_event_rules_and_pipes_join_what_they_name(self):
+        self.assertEqual(self.links("""  Bus: {Type: AWS::Events::EventBus}
+  Jobs: {Type: AWS::SQS::Queue}
+  Done: {Type: AWS::SNS::Topic}
+  Handler: {Type: AWS::Lambda::Function}
+  Rule:
+    Type: AWS::Events::Rule
+    Properties: {EventBusName: !Ref Bus, Targets: [{Arn: !GetAtt [Handler, Arn], Id: h}]}
+  Pipe:
+    Type: AWS::Pipes::Pipe
+    Properties: {Source: !GetAtt [Jobs, Arn], Target: !Ref Done}
+"""), [("bus", "handler", "guess"), ("jobs", "done", "guess")])
+
+
 ORDERS = f"""AWSTemplateFormatVersion: 2010-09-09
 Parameters:
   Password: {{Type: String, NoEcho: true, Default: {SECRET}}}

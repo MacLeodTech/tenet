@@ -154,6 +154,18 @@ class Arm(unittest.TestCase):
                          ([], [("broken.json", "could not be read"), ("tests/main.json", "test folder")]))
 
 
+class Loose(unittest.TestCase):
+    def test_trailing_commas_are_read_as_azure_reads_them(self):
+        text = """{"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "resources": [
+    {"type": "Microsoft.Web/sites", "name": "shop,]", "dependsOn": [],},
+  ],
+}"""
+        with folder(**{"main.json": text}) as d:
+            found = arm(Path(d), ["main.json"], None)
+        self.assertEqual([(p.name, p.line) for p in found.parts], [("shop,]", 3)])
+
+
 class Secrets(unittest.TestCase):
     def test_no_parameter_variable_or_property_is_ever_kept(self):
         secret = "postgres://admin:hunter2@hidden.example.com/db"
