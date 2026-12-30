@@ -100,14 +100,18 @@ export function install({from, root, binDir, node, platform, rename = renameSync
     remove(fresh);
     throw error;
   }
+  if (again) remove(old);
   writeFileSync(join(root, 'launch.mjs'), LAUNCH);
   writeFileSync(join(root, 'current.new'), `${version}\n`);
   renameSync(join(root, 'current.new'), join(root, 'current'));
   mkdirSync(binDir, {recursive: true});
   writeFileSync(shim, shimText({root, binDir, node, platform}));
   chmodSync(shim, 0o755);
-  for (const name of readdirSync(versions)) {
-    if (name !== version && name !== previous && owned(join(versions, name))) remove(join(versions, name));
+  // Installing the current version again is not an upgrade: the one kept from before stays.
+  if (previous !== version) {
+    for (const name of readdirSync(versions)) {
+      if (name !== version && name !== previous && owned(join(versions, name))) remove(join(versions, name));
+    }
   }
   return {version, shim, editor: [node, join(root, 'launch.mjs'), 'lsp']};
 }
