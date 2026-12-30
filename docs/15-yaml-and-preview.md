@@ -391,7 +391,8 @@ A typed value wins, value by value. Where the code says otherwise the command an
 …"), without failing. A typed `address` also says where the part sends from, so for an app that sends from a subnet,
 write `sends-from` too or leave both to be read. A found `address` is never used as a source.
 
-In the list a found value reads "(subnet)" or "(code)", and the CSV names the source of each address. A subnet allows
+In the list a found value reads "(subnet)" or "(code)", and the CSV says of each address and port whether it was
+typed, or read from code (`subnet` for a range from a subnet). A subnet allows
 more hosts than the part, and a subnet wider than the limit is marked like any other rule.
 
 The board's folder holds the found file beside the typed one. It only changes when the command is run:

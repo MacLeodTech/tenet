@@ -7,7 +7,7 @@ import {missing} from './rule-list.mjs';
 import {markdown, printable} from './text.mjs';
 import {isLink, writeOwn} from './write.mjs';
 
-const HEADER = 'rule,firewall,from,from address,from address source,to,to address,to address source,protocol,port,status';
+const HEADER = 'rule,firewall,from,from address,from address source,to,to address,to address source,protocol,port,port source,status';
 /** The header of an earlier tenet: a file with it is still ours. */
 const BEFORE = 'rule,firewall,from,from address,to,to address,protocol,port,status';
 const cell = value => markdown(String(value).replace(/\s+/g, ' '));
@@ -19,7 +19,7 @@ const said = (value, needed) => value === null ? needed : value === 'any' ? 'any
 
 /** How a value was come by: a found one is marked, since it may allow more than a typed one. */
 // Any of its sources being a subnet is enough: a range must not read as exact.
-const kind = (value, origin) => !Array.isArray(value) ? '' : !origin ? 'typed' : /(^|, )subnet /.test(origin) ? 'subnet' : 'code';
+const kind = (value, origin) => value === null || value === 'any' ? '' : !origin ? 'typed' : /(^|, )subnet /.test(origin) ? 'subnet' : 'code';
 
 /** The values of one rule as they are read. `history` shows what a changed one is now too. */
 function values(rule, history) {
@@ -29,7 +29,7 @@ function values(rule, history) {
     return was === is ? was : `${was} (now ${is})`;
   };
   return {source: one(rule, 'source', 'sourceFrom', 'address needed'), destination: one(rule, 'destination', 'destinationFrom', 'address needed'),
-    port: one(rule, 'port', null, 'port needed')};
+    port: one(rule, 'port', 'portFrom', 'port needed')};
 }
 
 function table(rows) {
@@ -66,7 +66,7 @@ const field = value => {
 function columns(rule) {
   const {source, destination, port} = values(rule, false);
   return [rule.key, rule.labels.firewall, rule.labels.from, source, kind(rule.source, rule.sourceFrom), rule.labels.to, destination,
-    kind(rule.destination, rule.destinationFrom), rule.protocol || 'none stated', port, rule.status];
+    kind(rule.destination, rule.destinationFrom), rule.protocol || 'none stated', port, kind(rule.port, rule.portFrom), rule.status];
 }
 export const rulesCsv = list => [HEADER, ...requestable(list).map(rule => columns(rule).map(field).join(',')), ''].join('\n');
 

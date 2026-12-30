@@ -134,3 +134,20 @@ test('a comparison with the design that cannot run is said', () => {
   const r = tenet(file, '--tfshow', plan(file, {more: [broken]}), '--environment', 'prod');
   assert.match(r.stdout + r.stderr, /connections the code has and the design does not were not looked for/);
 });
+
+test('a mistake in the typed file is reported before the found file is written', () => {
+  const file = project();
+  writeFileSync(beside(file, 'design.addresses.yaml'), 'parts:\n  nope: {address: 10.0.0.1}\n');
+  const r = tenet(file, '--tfshow', plan(file), '--environment', 'prod');
+  assert.equal(r.status, 2);
+  assert.equal(existsSync(beside(file, 'design.addresses.found.yaml')), false);
+});
+
+test('--check calls a bad hand edit out of date', () => {
+  const file = project();
+  for (const bad of ['  shop-prod.db: {address: any}\n', '  shop-prod.db: {address: [\n']) {
+    writeFileSync(beside(file, 'design.addresses.found.yaml'), `# Written by tenet from Terraform.\nparts:\n${bad}`);
+    const r = tenet(file, '--tfshow', plan(file), '--environment', 'prod', '--check');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+  }
+});

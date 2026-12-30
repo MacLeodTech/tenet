@@ -246,6 +246,8 @@ def found(arch, plan, inventory):
     def missing(part, value, why):
         unfilled.append({"part": part, "value": value, "why": why})
 
+    sources = {(r.get("relationship-type") or {}).get("connects", {}).get("source", {}).get("node")
+               for r in arch.get("relationships", [])}
     for part, named in parts(arch):
         if not named:
             missing(part, "address", "it has no runtime.terraform-address")
@@ -268,8 +270,13 @@ def found(arch, plan, inventory):
         elif all(mine for mine, _ in senders):
             values, source = together(reader.sends, deployed)
             filled.setdefault(part, {}).update({"sends-from": values, "sends-from-source": source})
+        elif part in sources:
+            missing(part, "sends-from", "the plan states no subnet or static address it sends from")
         values, source = together(reader.ports, deployed)
         if values: filled.setdefault(part, {}).update({"port": values, "port-source": source})
+        # Only of the types a port is read from: of any other, none was looked for.
+        elif any(inventory[i]["type"] in (*DATABASES, GATEWAY, BALANCER) for i in deployed):
+            missing(part, "port", "the plan states no port for it")
     return {"parts": filled, "unfilled": unfilled, "resources": resolved}
 
 

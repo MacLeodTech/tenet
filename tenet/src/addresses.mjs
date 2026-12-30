@@ -154,7 +154,8 @@ function merged(typed = {address: [], ports: new Map()}, found) {
   if (!found) return typed;
   const from = {}, says = [];
   const within = (mine, theirs) => mine.every(one => theirs.some(other => covers(other, one)));
-  const source = key => String(found.sources[key] ?? 'code');
+  // Empty as well as absent: a found value must never read as typed.
+  const source = key => String(found.sources[key] || 'code');
 
   const address = typed.address.length ? typed.address : found.address;
   if (!typed.address.length && found.address.length) from.address = source('address');
@@ -184,13 +185,18 @@ function merged(typed = {address: [], ports: new Map()}, found) {
  */
 export const sourceOf = entry => entry?.sendsFrom ?? (entry?.from?.address ? [] : entry?.address ?? []);
 
-/** What the typed file and the generated one say of each part. A design with neither has an empty map. */
-export function readAddresses(designFile, arch) {
-  const {addresses: file, found: generated} = outputsFor(designFile);
+/** What the file a person writes says of each part. */
+export function readTyped(designFile, arch) {
+  const file = outputsFor(designFile).addresses;
   // A design may end .yml, so this is an easy mistake, and every value would quietly read as needed.
   const other = file.replace(/yaml$/, 'yml');
   if (!existsSync(file) && existsSync(other)) throw Object.assign(new DesignError(`name the address file ${basename(file)}`), {file: other});
-  const [typed, found] = [readFile(file, arch, false), readFile(generated, arch, true)];
+  return readFile(file, arch, false);
+}
+
+/** What the typed file and the generated one say of each part. A design with neither has an empty map. */
+export function readAddresses(designFile, arch) {
+  const [typed, found] = [readTyped(designFile, arch), readFile(outputsFor(designFile).found, arch, true)];
   return new Map([...new Set([...typed.keys(), ...found.keys()])].map(id => [id, merged(typed.get(id), found.get(id))]));
 }
 

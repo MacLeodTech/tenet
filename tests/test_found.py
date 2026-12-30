@@ -295,5 +295,27 @@ class Entry(unittest.TestCase):
             self.assertEqual(got["parts"].get("api", {}).get("port"), expected)
 
 
+class SaysWhy(unittest.TestCase):
+    def calls(self, nodes, *resources):
+        plan = {"planned_values": {"root_module": {"resources": list(resources)}}, "configuration": {"root_module": {"resources": []}}}
+        inventory = {r["address"]: {"type": r["type"], "mode": r["mode"], "values": r["values"],
+                                    "sensitive": r["sensitive_values"]} for r in resources}
+        link = {"relationship-type": {"connects": {"source": {"node": "api"}, "destination": {"node": "db"}}}}
+        return found.found({"nodes": nodes, "relationships": [link]}, plan, inventory)
+
+    def test_a_part_that_connects_and_sends_from_nowhere_known(self):
+        got = self.calls([part("api", APP)], res(APP, default_hostname="api.example.invalid"))
+        self.assertEqual(why(got, "sends-from"), ["the plan states no subnet or static address it sends from"])
+
+    def test_a_part_that_connects_to_nothing_is_not_asked_where_it_sends_from(self):
+        got = self.calls([part("other", APP)], res(APP, default_hostname="api.example.invalid"))
+        self.assertEqual(why(got, "sends-from"), [])
+
+    def test_a_database_with_no_known_port(self):
+        aws = "aws_db_instance.db"
+        got = self.calls([part("db", aws)], res(aws))
+        self.assertEqual(why(got, "port"), ["the plan states no port for it"])
+
+
 if __name__ == "__main__":
     unittest.main()

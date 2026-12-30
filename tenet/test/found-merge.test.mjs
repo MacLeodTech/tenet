@@ -73,7 +73,7 @@ test('the rule list reads a found subnet as one, and names each source in the CS
   assert.match(md, /10\.30\.3\.0\/24 \(subnet\)/);
   assert.match(md, /10\.30\.3\.0\/24 \(code\)/);
   const csv = readFileSync(beside(file, 'design.firewall.csv'), 'utf8');
-  assert.match(csv, /^rule,firewall,from,from address,from address source,to,to address,to address source,protocol,port,status\n/);
+  assert.match(csv, /^rule,firewall,from,from address,from address source,to,to address,to address source,protocol,port,port source,status\n/);
   assert.match(csv, /"any \(internet\)","",/);
 });
 
@@ -120,4 +120,19 @@ test('a range from a subnet is marked as one, whatever else the value came from'
   const {file} = project(found);
   assert.equal(tenet(file, 'rules', 'design.tenet.yaml').status, 0);
   assert.match(readFileSync(beside(file, 'design.firewall.md'), 'utf8'), /10\.30\.4\.0\/24 \(subnet\)/);
+});
+
+test('an empty source typed into the found file does not make a found value read as typed', async () => {
+  const got = (await read(null, '  shop-prod.api: {address: 10.30.3.9, address-source: ""}\n')).get('shop-prod.api');
+  assert.equal(got.from.address, 'code');
+  assert.deepEqual(sourceOf(got), []);
+});
+
+test('a found port is marked in the list and in the CSV', () => {
+  const found = '  shop-prod.db: {address: 10.30.3.4, ports: {TLS: 5432}, port-source: aws_db_instance.db}\n';
+  const {file} = project(found);
+  assert.equal(tenet(file, 'rules', 'design.tenet.yaml').status, 0);
+  assert.match(readFileSync(beside(file, 'design.firewall.md'), 'utf8'), /5432\/tcp \(code\)/);
+  const csv = readFileSync(beside(file, 'design.firewall.csv'), 'utf8');
+  assert.match(csv, /,protocol,port,port source,status\n/);
 });

@@ -4,7 +4,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import {basename, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parse, stringify} from 'yaml';
-import {readAddresses, refused} from './addresses.mjs';
+import {readAddresses, readTyped, refused} from './addresses.mjs';
 import {readSide} from './approved.mjs';
 import {checkDeployment, withArch} from './check.mjs';
 import {outputsFor} from './pipeline.mjs';
@@ -92,7 +92,15 @@ export async function findAddresses(file, {tfshow, environment, check = false, l
   const missing = (part, value, why) => unfilled.push({part, value, why});
   // Only what is still a part: an entry for one now removed, or now a group of parts, goes.
   const ids = new Set(arch.nodes.map(node => node['unique-id']).filter(id => !places || places[id]));
-  const before = existsSync(path) ? parse(readFileSync(path, 'utf8'))?.parts ?? {} : {};
+  // A mistake in the typed file is said before anything is written.
+  readTyped(file, arch);
+  let before = {};
+  try {
+    if (existsSync(path)) before = parse(readFileSync(path, 'utf8'))?.parts ?? {};
+  } catch (error) {
+    // --check only has to say the file is not what the plan gives; a run that writes would lose the other environments.
+    if (!check) throw error;
+  }
   const next = new Map(Object.entries(before).filter(([id]) => ids.has(id) && !replaced(id)));
   for (const id of shared) missing(id, 'address', 'parts of more than one environment name its resource; run with --environment');
   for (const [id, values] of Object.entries(parts)) {
@@ -104,7 +112,13 @@ export async function findAddresses(file, {tfshow, environment, check = false, l
   const text = `${HEADER} Put corrections in ${basename(outputsFor(file).addresses)}.\n${stringify({parts: sorted}, {lineWidth: 0})}`;
   const stale = !existsSync(path) || readFileSync(path, 'utf8').replaceAll('\r\n', '\n') !== text;
   if (!check) writeOwn(path, text);
-  const says = [...readAddresses(file, arch)].flatMap(([id, e]) => (e.says ?? []).map(said => `${id}: ${said}`));
+  let says = [];
+  try {
+    says = [...readAddresses(file, arch)].flatMap(([id, e]) => (e.says ?? []).map(said => `${id}: ${said}`));
+  } catch (error) {
+    // A file that is out of date anyway may also be unreadable after a hand edit.
+    if (!check || !stale) throw error;
+  }
   return {path, stale, filled: next.size, undesigned, says,
     unfilled: unfilled.filter(u => replaced(u.part) && (u.value !== 'address' || !shared.has(u.part) || u.why.includes('--environment')))};
 }
