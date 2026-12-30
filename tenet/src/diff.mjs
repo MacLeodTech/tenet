@@ -1,7 +1,9 @@
 import {basename} from 'node:path';
-import {readBoth} from './approved.mjs';
-import {changes} from './changes.mjs';
+import {addressChanges, readAddresses} from './addresses.mjs';
+import {approvedAddresses, readBoth} from './approved.mjs';
+import {changes, ordered} from './changes.mjs';
 import {draw} from './diagram.mjs';
+import {zonesOf} from './zones.mjs';
 
 /** The relationships of a design by what they join. */
 function links(arch) {
@@ -50,7 +52,12 @@ export function compareDesigns(approved, asBuilt) {
 export async function diff(approvedFile, asBuiltFile, {library = [], locked = false, updateStandards, updateApproval} = {}) {
   const {approval, approved, asBuilt} = await readBoth(asBuiltFile, {approvedFile, library, locked, updateStandards, updateApproval});
   if (!approval) throw new Error(`${basename(asBuiltFile)} names no approved design; add "approved:" to it, or give both files`);
-  const list = changes(approved, asBuilt);
+  const known = new Set(approved.arch.nodes.map(node => node['unique-id']));
+  const places = zonesOf(asBuilt.arch)?.places;
+  const parts = asBuilt.arch.nodes.map(node => node['unique-id']).filter(id => known.has(id))
+    .map(id => ({id, internet: places?.[id]?.zone === 'internet'}));
+  const list = ordered([...changes(approved, asBuilt),
+    ...addressChanges(approvedAddresses(approval, approved.arch), readAddresses(asBuiltFile, asBuilt.arch), parts)]);
   const findings = list.map(c => ({severity: c.warn ? 'warning' : c.group === 'noted' ? 'info' : 'error', source: 'diff', element: c.element,
     control: c.control, group: c.group, message: c.group === 'security' ? `[security] ${c.message}` : c.message, file: null, line: null}));
   // An approval that is not pinned can change with the project: the job's output says so, not only the list.

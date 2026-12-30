@@ -136,3 +136,44 @@ export function readAddresses(designFile, arch) {
   }
   return found;
 }
+
+/** How many bits of an address are free: a single host, or a host name, has none. */
+const room = address => {
+  const ip = ipOf(address);
+  return ip ? BITS[ip.family] - ip.prefix : 0;
+};
+
+/** True when the new list can allow more than the old: not only narrower entries, or one taken for another its size. */
+function allowsMore(was, now) {
+  const added = now.filter(entry => !was.some(old => covers(old, entry))).map(room).sort((a, b) => b - a);
+  const given = was.filter(old => !now.includes(old)).map(room).sort((a, b) => b - a);
+  return added.some((size, i) => i >= given.length || size > given[i]);
+}
+
+const ports = port => {
+  const {from, to} = portOf(port);
+  return to - from + 1;
+};
+
+/**
+ * Changes of address and port between two address files, for the parts both designs have; a part that is new or
+ * gone is said by the change list already.
+ */
+export function addressChanges(approved, current, parts) {
+  const list = [];
+  const say = (id, what, was, now, security) => list.push({group: security ? 'security' : 'noted', element: id,
+    message: `'${id}' ${what}: ${was} -> ${now}`, control: null, ...security ? {} : {warn: true}, was, now});
+  const said = values => values.join(', ') || 'none';
+  for (const {id, internet} of parts) {
+    const [was, now] = [approved.get(id), current.get(id)];
+    const [old, built] = [was?.address ?? [], now?.address ?? []];
+    if (JSON.stringify([...old].sort()) !== JSON.stringify([...built].sort()))
+      // With no address an internet source reads "any" again. Elsewhere a value that was needed is only filled.
+      say(id, 'address', said(old), said(built), old.length > 0 && (built.length ? allowsMore(old, built) : internet));
+    for (const protocol of new Set([...was?.ports.keys() ?? [], ...now?.ports.keys() ?? []])) {
+      const [a, b] = [was?.ports.get(protocol), now?.ports.get(protocol)];
+      if (a !== b) say(id, `${protocol} port`, a ?? 'none', b ?? 'none', !!a && !!b && ports(b) > ports(a));
+    }
+  }
+  return list;
+}
