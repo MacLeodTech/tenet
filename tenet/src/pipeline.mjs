@@ -113,7 +113,7 @@ export async function run(file, {repoChecks = false, repo = '.', compose, tfshow
   const all = [...applyWaivers(found, waivers, today()).map(named),
     ...acceptedProblems(meta.accepted)];
   const ran = checks.every(c => c.ran);
-  return {arch, svg: await draw(arch, all, {checked: ran, passed, subtitle}), findings: all, ran, where, passed, blocks: meta.blocks};
+  return {arch, svg: await draw(arch, all, {checked: ran, passed, subtitle}), findings: all, ran, where, passed, blocks: meta.blocks, repoChecks};
 }
 
 /** Written in place, not by rename, so an open editor preview sees the change. */

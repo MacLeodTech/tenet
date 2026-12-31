@@ -31,7 +31,7 @@ const said = inside => inside.map(([status, n]) => `${n} ${LOOKS[status].word.to
 function contents(box) {
   const rows = [
     ...lines(box.name, 13.5, BOX - 56).map(t => ({t, size: 12.5, x: 46, attrs: `font-weight="bold" fill="${INK}"`})),
-    ...lines(kindOf({'node-type': box.type}).word, 10.5, BOX - 56).map(t => ({t, size: 10.5, x: 46, attrs: `fill="${GREY}"`})),
+    ...lines(kindOf({'node-type': box.type, ...box.external && box.type !== 'actor' && {metadata: [{runtime: {external: true}}]}}).word, 10.5, BOX - 56).map(t => ({t, size: 10.5, x: 46, attrs: `fill="${GREY}"`})),
     ...box.status ? [{t: LOOKS[box.status].word.toUpperCase(), size: 10.5, x: 46, attrs: `font-weight="bold" fill="${INK}"`}] : [],
     ...box.notes.flatMap(note => lines(note, 10.5, BOX - 28).map((t, i) => ({t: `${i ? '  ' : '• '}${t}`, size: 10.5, x: 12, attrs: `fill="${INK}"`}))),
     ...box.inside ? lines(`inside: ${said(box.inside)}`, 10.5, BOX - 28).map(t => ({t, size: 10.5, x: 12, attrs: `font-style="italic" fill="${GREY}"`})) : [],
@@ -182,12 +182,15 @@ const marker = (name, colour) => `<marker id="context-arrow-${name}" markerWidth
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 
 /** What the page must not hide, one sentence each. */
-function warnings(model, {checked, zones}) {
+function warnings(model, {checked, repo, zones}) {
   return [
     ...model.errors ? [[`✖ ${plural(model.errors, 'error')} in the design${zones ? `; see ${zones}` : ''}`, RED]] : [],
     ...model.unverified ? [[`? ${model.unverified} to validate${zones && !model.errors ? `; see ${zones}` : ''}`, '#8A6D00']] : [],
     ...(model.walls ?? []).map(([status, n]) => [`${plural(n, 'firewall')} ${LOOKS[status].word.toLowerCase()}, not drawn here`, INK]),
+    ...(model.inner ?? []).map(([status, n]) =>
+      [`${plural(n, 'connection')} ${LOOKS[status].word.toLowerCase()} inside a box, not drawn here`, INK]),
     ...checked ? [] : [['Design not checked', '#8A6D00']],
+    ...repo === false ? [['The repository was not checked', GREY]] : [],
   ];
 }
 
@@ -242,7 +245,7 @@ export function drawContext(model, options) {
   }
 
   const shown = new Set([...model.boxes.flatMap(b => [b.status, ...(b.inside ?? []).map(([status]) => status)]),
-    ...model.lines.flatMap(l => [l.status, ...l.entries.map(e => e.status)])]);
+    ...model.lines.flatMap(l => [l.status, ...l.entries.map(e => e.status)]), ...(model.inner ?? []).map(([status]) => status)]);
   let x = MARGIN;
   const legend = [];
   y += 14;

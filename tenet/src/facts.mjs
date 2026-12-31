@@ -92,10 +92,12 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
   // A pattern speaks of relationships by their ids.
   const idsMatter = pattern !== undefined || [...sets.values()].some(rules => rules.some(rule => rule.pattern !== undefined));
 
+  const paired = new Map();
   for (const {relationship, type, kind, holder, pairs} of relationships) {
     const {'unique-id': id, 'relationship-type': ignored, controls: given, metadata, description, name, ...rest} = relationship;
-    const {says} = drawn ? rest : {};
-    if (drawn) delete rest.says;
+    // Only a connection has a key to say it in; elsewhere it is compared like any other word of the record.
+    const {says} = drawn && pairs.length ? rest : {};
+    if (drawn && pairs.length) delete rest.says;
     const wording = Object.entries({description, name}).filter(([, value]) => value !== undefined);
     const extra = keyed(written(relationship, 'tenet-crossing'));
     const own = {kind, ...rest, ...extra.length ? {metadata: extra} : {}, ...idsMatter ? {id} : {}};
@@ -114,7 +116,12 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
       controls('connection', JSON.stringify([from, to]), named, given,
         copies.get(JSON.stringify([from, to])) > 1 ? requirement => ({protocol: rest.protocol ?? null, requirement}) : undefined);
       for (const [field, value] of wording) collect([...key, field], value, named);
-      if (says !== undefined) {
+      // With several copies, which of them says what counts.
+      if (drawn && copies.get(JSON.stringify([from, to])) > 1) {
+        const pair = JSON.stringify([...key, 'says']);
+        paired.set(pair, {path: [...key, 'says'], element: named,
+          entries: [...paired.get(pair)?.entries ?? [], canon({says: says ?? null, own, controls: given ?? null})]});
+      } else if (says !== undefined) {
         collect([...key, 'says'], says, named);
         quiet([...key, 'says']);
       }
@@ -130,6 +137,9 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
     for (const [field, value] of wording) collect(['relationship', where, field], value, where);
     for (const member of holder ? [holder.nodes].flat() : []) add(['contains', holder.container, member], true, member);
   }
+
+  for (const [key, {path, element, entries}] of paired)
+    if (entries.some(entry => entry.says !== null)) all.set(key, {path, element, value: entries.sort(byText), paired: true});
 
   const {nodes, relationships: listed, controls: given, flows, metadata, ...design} = arch;
   controls('design', '', null, given);

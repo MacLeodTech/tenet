@@ -337,10 +337,10 @@ export function writeReview(file, result) {
 }
 
 /** Draw the context view of a design that asks for one, and remove one no longer asked for. */
-export function writeContext(file, {arch, findings, blocks, ran = true}) {
+export function writeContext(file, {arch, findings, blocks, ran = true, repoChecks = false}) {
   const zones = zonesOf(arch) ? basename(outputsFor(file).zonesSvg) : null;
   return writeSet(file, CONTEXT, arch.context
-    ? [['', {model: contextModel(arch, findings, blocks), options: {checked: ran, zones}}]] : []);
+    ? [['', {model: contextModel(arch, findings, blocks), options: {checked: ran, repo: repoChecks, zones}}]] : []);
 }
 
 /** Draw the grids beside the design, and remove those no longer wanted. */

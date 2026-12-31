@@ -9,9 +9,11 @@ import {DesignError} from './design-error.mjs';
 
 const NAME = /^[\w-]+(\/[\w-]+)*$/;
 const BLOCK_KEYS = ['title', 'description', 'expose', 'nodes', 'connects'];
-const USE_KEYS = ['use', 'name', 'description', 'controls', 'parts', 'environment', 'status', 'area', 'notes'];
+const USE_KEYS = ['use', 'name', 'description', 'controls', 'parts', 'environment'];
+/** What the context view reads. A design that asks for that view may give these, where the block gave none. */
+const DRAWN = ['status', 'area', 'notes'];
 /** What a use may say of a part: its wording, more controls, and where it is deployed. Nothing that relaxes a check. */
-const PART_KEYS = ['name', 'description', 'controls', 'runtime', 'status', 'area', 'notes'];
+const PART_KEYS = ['name', 'description', 'controls', 'runtime'];
 const DEPLOYED = ['compose-service', 'terraform-address', 'kubernetes-workload'];
 const ARROW = /^\s*(.+?)\s*->\s*(.+?)\s*$/;
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -61,14 +63,15 @@ function load(name, blocks, controls, fail) {
 }
 
 /** A block's part with what one use adds to it. Nothing the block says can be changed. */
-function added(part, extra, id, name, fail) {
+function added(part, extra, id, name, fail, drawn) {
   if (!isObject(extra)) fail(`the settings of '${id}' must be a map`);
   const out = {...part};
   const taken = key => fail(`'${key}' of '${id}' is set by block '${name}', and a design cannot change it`);
   const refused = key => fail(`'${key}' of '${id}' cannot be set by a design: a use may give a part ${PART_KEYS.join(', ')}, ` +
     `and under runtime ${DEPLOYED.join(', ')}`);
   for (const [key, value] of Object.entries(extra)) {
-    if (!PART_KEYS.includes(key)) {
+    if (drawn && DRAWN.includes(key) && Object.hasOwn(part, key)) taken(key);
+    if (!PART_KEYS.includes(key) && !(drawn && DRAWN.includes(key))) {
       if (Object.hasOwn(part, key) || (key === 'type' || key === 'node-type')) taken(key);
       refused(key);
     }
@@ -116,6 +119,7 @@ export function expand(parsed, {blocks, controls}) {
   if (data.connects !== undefined && data.connects !== null && !Array.isArray(data.connects))
     throw new DesignError('"connects" must be a list', line('connects'));
 
+  const drawn = Object.hasOwn(data, 'context');
   const nodes = new Map(), exposed = new Map(), origins = new Map(), inner = [];
   for (const [id, spec] of Object.entries(data.nodes)) {
     if (!isObject(spec) || spec.use === undefined) {
@@ -125,7 +129,7 @@ export function expand(parsed, {blocks, controls}) {
     }
     const failAt = (...path) => message => { throw new DesignError(message, keyLine('nodes', id, ...path)); };
     const fail = failAt('use');
-    const unknown = Object.keys(spec).find(key => !USE_KEYS.includes(key));
+    const unknown = Object.keys(spec).find(key => !USE_KEYS.includes(key) && !(drawn && DRAWN.includes(key)));
     if (unknown) failAt(unknown)(`'${id}' uses a block, so it takes no '${unknown}'; put a part's settings under "parts"`);
     const block = load(spec.use, blocks, controls, fail);
     const parts = spec.parts ?? {};
@@ -137,13 +141,13 @@ export function expand(parsed, {blocks, controls}) {
     nodes.set(id, {type: 'system', name: spec.name ?? block.title ?? id,
       ...(spec.description ?? block.description ? {description: spec.description ?? block.description} : {}),
       ...(spec.controls ? {controls: spec.controls} : {}),
-      ...Object.fromEntries(['status', 'area', 'notes'].flatMap(key => spec[key] === undefined ? [] : [[key, spec[key]]])), contains: Object.keys(block.nodes).map(inside)});
+      ...Object.fromEntries(DRAWN.flatMap(key => spec[key] === undefined ? [] : [[key, spec[key]]])), contains: Object.keys(block.nodes).map(inside)});
     for (const [part, written] of Object.entries(block.nodes)) {
       const full = inside(part);
       if (Object.hasOwn(data.nodes, full) || nodes.has(full))
         fail(`'${full}' is already a node, and block '${spec.use}' has a part of that name`);
       const theirs = written.controls ? {...written, controls: scoped(written.controls, block, inside)} : {...written};
-      const own = Object.hasOwn(parts, part) ? added(theirs, parts[part], part, spec.use, failAt('parts', part)) : theirs;
+      const own = Object.hasOwn(parts, part) ? added(theirs, parts[part], part, spec.use, failAt('parts', part), drawn) : theirs;
       if (own.contains) own.contains = [own.contains].flat().map(inside);
       // Where this use runs: each of its parts is there.
       if (spec.environment !== undefined) {
