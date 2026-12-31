@@ -29,7 +29,7 @@ function numberOf(address, family) {
   return groups.reduce((n, group) => n * 65536n + BigInt(`0x${group}`), 0n);
 }
 
-function written(number, family) {
+export function written(number, family) {
   if (family === 4) return [24n, 16n, 8n, 0n].map(shift => (number >> shift) & 255n).join('.');
   const groups = Array.from({length: 8}, (_, i) => ((number >> BigInt(112 - 16 * i)) & 0xffffn).toString(16));
   return new URL(`http://[${groups.join(':')}]`).hostname.slice(1, -1);

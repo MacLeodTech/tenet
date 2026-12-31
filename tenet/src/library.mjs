@@ -10,6 +10,8 @@ const domainOf = id => {
 };
 
 export const RULE_WIDTH = 'SEC-FW-01';
+/** The control whose findings are about one real firewall rule, which its waiver names. */
+export const RULE_EXTRA = 'SEC-FW-02';
 
 /** Each dir holds url-map.json, schemas/ and examples/, as controls/ does. Later dirs win. */
 export function loadLibrary(dirs) {
@@ -28,6 +30,7 @@ export function loadLibrary(dirs) {
       const id = config['control-id'];
       // Settings for every firewall rule, not a control a part can carry.
       if (id === RULE_WIDTH) { limits = config; continue; }
+      if (id === RULE_EXTRA) continue;
       controls.set(id, {requirementUrl: rest['requirement-url'], config, domain: domainOf(id)});
     }
   }

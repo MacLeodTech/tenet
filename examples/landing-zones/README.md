@@ -30,6 +30,13 @@ The production web app, API and database have their addresses read from a made-u
 node ../../tenet/bin/tenet.mjs addresses design.tenet.yaml --tfshow plan.prod.json --environment prod
 ```
 
+`deployed.csv` is a made-up export of what the firewalls allow. Checked against the list, it gives
+`design.firewall-check.md`, with each result once. It exits 1, because two rules are open beyond the design:
+
+```sh
+node ../../tenet/bin/tenet.mjs rules design.tenet.yaml --against deployed.csv
+```
+
 To see what a change to an approved design looks like, copy this folder, edit the copy (remove the data firewall, say)
 and compare:
 
