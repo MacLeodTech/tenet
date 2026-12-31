@@ -136,3 +136,13 @@ test('with no new enough Node it fetches its own, which runs tenet and is remove
   assert.equal(gone.status, 0, said(gone));
   assert.ok(!existsSync(m.root), said(gone));
 });
+
+test('uninstall finds the Node tenet was installed with when the one on PATH is now too old', () => {
+  const m = machine();
+  assert.equal(m.boot().status, 0);
+  const key = Object.keys(m.env).find(k => k.toUpperCase() === 'PATH');
+  m.env[key] = [oldNode(), m.env[key]].join(delimiter);
+  const gone = m.boot(uninstallFlag);
+  assert.equal(gone.status, 0, said(gone));
+  assert.ok(!existsSync(m.shim) && !existsSync(m.root), said(gone));
+});
