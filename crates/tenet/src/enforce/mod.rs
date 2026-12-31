@@ -9,6 +9,7 @@ mod exposure;
 pub mod findings;
 mod fronts;
 mod model;
+mod ports;
 pub mod repo;
 mod servers;
 mod settings;
@@ -16,7 +17,7 @@ mod terraform;
 
 use crate::compose::InputError;
 use crate::py::{self, truthy};
-use crate::terraform::Plan;
+use crate::terraform::{Plan, addresses as terraform_addresses, instances};
 use findings::{Element, Findings, NO_PLAN, Subject};
 use serde_json::Value;
 use std::cell::OnceCell;
@@ -234,6 +235,113 @@ struct Run<'a> {
 /// A control, the address of a settings resource, and the rules it was judged by.
 type Setting = (String, String, String);
 
+impl<'a> Run<'a> {
+    /// `SEC-PORT-01`, each finding named to the parts that are the resource.
+    fn ports(&mut self, about: Subject, check: &Value) -> Result<(), String> {
+        let plan = match loaded(&self.plan, self.options) {
+            None => {
+                if self.options.only != Some(Input::Kubernetes) {
+                    self.out.skipped(about, NO_PLAN);
+                }
+                return Ok(());
+            }
+            Some(Err(why)) => {
+                self.out.add(about, why);
+                return Ok(());
+            }
+            Some(Ok(plan)) => plan,
+        };
+        let held = plan.json.get("planned_values").or(plan.json.get("values"));
+        if !held.is_some_and(Value::is_object) {
+            self.out.add(about, NOT_A_PLAN);
+            return Ok(());
+        }
+        let managed: Vec<&Value> = plan
+            .resources()?
+            .into_iter()
+            .filter(|r| r["mode"] != "data")
+            .collect();
+        let types = list(check, "resources")?
+            .iter()
+            .map(|rule| text(rule, "resource-type"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let unknown = plan.unknown()?;
+        let (faults, mut notes) = ports::check(&managed, &unknown, plan, &types)?;
+        if !managed
+            .iter()
+            .any(|r| r["type"].as_str().is_some_and(|t| types.contains(&t)))
+        {
+            notes.push((
+                None,
+                "no firewall or security group rules in the plan".into(),
+            ));
+        }
+        let all: Vec<&str> = managed
+            .iter()
+            .filter_map(|r| r["address"].as_str())
+            .collect();
+        let parts = naming(self.nodes, &all);
+        // The parts that name the resource, else where the control is.
+        let named = |address: &Option<String>| -> Vec<&Element> {
+            let found: Vec<&Element> = address
+                .as_deref()
+                .into_iter()
+                .flat_map(|a| parts.iter().filter(move |(_, held)| held.contains(a)))
+                .map(|(element, _)| element)
+                .collect();
+            if found.is_empty() {
+                vec![about.element]
+            } else {
+                found
+            }
+        };
+        for (address, why) in &faults {
+            let why = format!("{}: {why}", address.as_deref().unwrap_or("None"));
+            for element in named(address) {
+                self.out.add(Subject { element, ..about }, &why);
+            }
+        }
+        for (address, why) in &notes {
+            let why = match address {
+                Some(address) => format!("{address}: {why}"),
+                None => why.clone(),
+            };
+            for element in named(address) {
+                self.out.skipped(Subject { element, ..about }, &why);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Each part that names resources of a plan, and which.
+fn naming<'p>(nodes: &[Value], all: &[&'p str]) -> Vec<(Element, HashSet<&'p str>)> {
+    // The last node of an id stands for it.
+    let mut by_id: Vec<(&Value, &Value)> = Vec::new();
+    for node in nodes {
+        let id = &node["unique-id"];
+        match by_id.iter_mut().find(|(held, _)| py::equal(held, id)) {
+            Some(entry) => entry.1 = node,
+            None => by_id.push((id, node)),
+        }
+    }
+    by_id
+        .into_iter()
+        .filter_map(|(id, node)| {
+            let given = compose::runtime(node)?.get("terraform-address")?;
+            let held: HashSet<&str> = terraform_addresses(given)
+                .iter()
+                .flat_map(|a| instances(all, a))
+                .collect();
+            let element = Element {
+                kind: "node",
+                id: id.clone(),
+            };
+            truthy(given).then_some((element, held))
+        })
+        .collect()
+}
+
 /// The plan, or nothing when there is none to name; what is wrong with the file otherwise.
 fn loaded<'p>(
     cell: &'p OnceCell<Result<Plan, InputError>>,
@@ -276,11 +384,7 @@ impl<'a> Run<'a> {
                 about,
                 "SEC-PORT-01 reads every rule in the plan: put it on the design",
             ),
-            "tf-ports" => {
-                if self.options.only != Some(Input::Kubernetes) {
-                    self.out.skipped(about, NO_PLAN);
-                }
-            }
+            "tf-ports" => self.ports(about, check)?,
             "tf-exposure" => {
                 let plan = match loaded(&self.plan, self.options) {
                     None => {
