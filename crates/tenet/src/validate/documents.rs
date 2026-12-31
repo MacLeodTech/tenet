@@ -39,8 +39,16 @@ pub struct Documents {
 }
 
 fn read(path: &Path) -> Result<Value, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("Failed to load {}: {e}", path.display()))?;
+    let text = std::fs::read_to_string(path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => {
+            let full = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+            format!(
+                "ENOENT: no such file or directory, open '{}'",
+                full.display()
+            )
+        }
+        _ => format!("Failed to load {}: {e}", path.display()),
+    })?;
     serde_json::from_str(&text).map_err(|e| format!("{} is not valid JSON: {e}", path.display()))
 }
 

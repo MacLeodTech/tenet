@@ -1,0 +1,97 @@
+{
+  "properties": {
+    "nodes": {
+      "prefixItems": [
+        {
+          "properties": {
+            "unique-id": {
+              "const": "a"
+            },
+            "interfaces": {
+              "prefixItems": [
+                {
+                  "properties": {
+                    "unique-id": {
+                      "const": "i"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "unique-id": {
+                      "const": "i"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "oneOf": [
+            {
+              "properties": {
+                "unique-id": {
+                  "const": "b"
+                },
+                "interfaces": {
+                  "prefixItems": [
+                    {
+                      "properties": {
+                        "unique-id": {
+                          "const": "s"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "unique-id": {
+                  "const": "b"
+                },
+                "interfaces": {
+                  "prefixItems": [
+                    {
+                      "properties": {
+                        "unique-id": {
+                          "const": "s"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "relationships": {
+      "prefixItems": [
+        {
+          "properties": {
+            "relationship-type": {
+              "const": {
+                "connects": {
+                  "source": {
+                    "node": "a",
+                    "interfaces": [
+                      "i",
+                      "zz"
+                    ]
+                  },
+                  "destination": {
+                    "node": "b"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

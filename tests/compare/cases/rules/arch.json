@@ -1,0 +1,60 @@
+{
+  "nodes": [
+    {
+      "unique-id": "a",
+      "node-type": "actor",
+      "name": "a",
+      "description": "d"
+    },
+    {
+      "unique-id": "a",
+      "node-type": "service",
+      "name": "a",
+      "description": "d"
+    },
+    {
+      "unique-id": "lonely",
+      "node-type": "service",
+      "name": "lonely",
+      "description": "d"
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "r",
+      "relationship-type": {
+        "deployed-in": {
+          "container": "a",
+          "nodes": [
+            "gone"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "s",
+      "relationship-type": {
+        "interacts": {
+          "actor": "who",
+          "nodes": [
+            "a"
+          ]
+        }
+      }
+    }
+  ],
+  "flows": [
+    {
+      "unique-id": "f",
+      "name": "f",
+      "description": "d",
+      "transitions": [
+        {
+          "relationship-unique-id": "gone",
+          "sequence-number": 1,
+          "description": "d"
+        }
+      ]
+    }
+  ]
+}

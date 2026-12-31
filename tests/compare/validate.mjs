@@ -173,7 +173,12 @@ await Promise.all(Array.from({length: availableParallelism()}, async () => {
   for (let i = at++; i < list.length; i = at++) results[i] = await compare(list[i], i);
 }));
 
-const differing = results.map(r => ({...r, kind: difference(r)})).filter(r => r.kind);
+/** Differences that are meant. */
+const MEANT = {
+  // A quote mark in an ID breaks a query inside calm, which then gives no report. tenet gives one.
+  'case quote-in-id': 'only one gave a report',
+};
+const differing = results.map(r => ({...r, kind: difference(r)})).filter(r => r.kind && MEANT[r.name] !== r.kind);
 const count = kind => differing.filter(r => r.kind === kind).length;
 for (const r of differing.slice(0, Number(values.show))) {
   const only = (from, other) => (from.outputs ?? []).filter(o => !(other.outputs ?? []).includes(o));

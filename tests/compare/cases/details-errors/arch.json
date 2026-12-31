@@ -1,0 +1,59 @@
+{
+  "nodes": [
+    {
+      "unique-id": "a",
+      "node-type": "service",
+      "name": "a",
+      "description": "d",
+      "details": {
+        "detailed-architecture": "sub.json"
+      }
+    },
+    {
+      "unique-id": "b",
+      "node-type": "service",
+      "name": "b",
+      "description": "d",
+      "details": {
+        "detailed-architecture": "missing.json"
+      }
+    },
+    {
+      "unique-id": "c",
+      "node-type": "service",
+      "name": "c",
+      "description": "d",
+      "details": {
+        "detailed-architecture": "sub.json"
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "r0",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "a"
+          },
+          "destination": {
+            "node": "b"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "r1",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "b"
+          },
+          "destination": {
+            "node": "c"
+          }
+        }
+      }
+    }
+  ]
+}

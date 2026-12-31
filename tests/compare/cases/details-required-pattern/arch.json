@@ -1,0 +1,35 @@
+{
+  "nodes": [
+    {
+      "unique-id": "a",
+      "node-type": "service",
+      "name": "a",
+      "description": "d",
+      "details": {
+        "detailed-architecture": "sub.json",
+        "required-pattern": "need.json"
+      }
+    },
+    {
+      "unique-id": "b",
+      "node-type": "service",
+      "name": "b",
+      "description": "d"
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "r0",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "a"
+          },
+          "destination": {
+            "node": "b"
+          }
+        }
+      }
+    }
+  ]
+}

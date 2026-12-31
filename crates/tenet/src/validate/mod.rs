@@ -2,7 +2,9 @@
 
 mod choices;
 mod controls;
+mod details;
 pub mod documents;
+mod interfaces;
 mod model;
 mod paths;
 mod pattern;
@@ -107,6 +109,18 @@ pub fn own_pattern(arch: &Value, folder: &Path, docs: &Documents) -> Result<Opti
 /// Every check CALM makes of an architecture.
 /// `Err` is a document CALM stops on, without a report.
 pub fn validate(arch: &Value, pattern: Option<&Value>, docs: &Documents) -> Result<Report, String> {
+    let mut report = every_check(arch, pattern, docs, &mut details::Links::default())?;
+    paths::rewrite(&mut report, arch, pattern);
+    Ok(report)
+}
+
+/// The checks of one architecture, with paths still by position.
+fn every_check(
+    arch: &Value,
+    pattern: Option<&Value>,
+    docs: &Documents,
+    links: &mut details::Links,
+) -> Result<Report, String> {
     let mut report = Report::default();
     if let Some(pattern) = pattern {
         pattern::rules(pattern, &mut report.rules);
@@ -123,7 +137,6 @@ pub fn validate(arch: &Value, pattern: Option<&Value>, docs: &Documents) -> Resu
                     let mut output = Output::error("json-schema", message, "/");
                     output.source = "pattern";
                     report.json_schema.push(output);
-                    paths::rewrite(&mut report, arch, Some(pattern));
                     return Ok(report);
                 }
             }
@@ -152,8 +165,9 @@ pub fn validate(arch: &Value, pattern: Option<&Value>, docs: &Documents) -> Resu
     }
     if model::parses(arch) {
         controls::check(arch, pattern, docs, &mut report)?;
+        interfaces::check(arch, docs, &mut report);
+        details::check(arch, docs, links, &mut report)?;
     }
-    paths::rewrite(&mut report, arch, pattern);
     Ok(report)
 }
 

@@ -1,0 +1,76 @@
+{
+  "nodes": [
+    {
+      "unique-id": "app",
+      "node-type": "service",
+      "name": "app",
+      "description": "d"
+    },
+    {
+      "unique-id": "pg",
+      "node-type": "service",
+      "name": "pg",
+      "description": "d"
+    },
+    {
+      "unique-id": "mongo",
+      "node-type": "service",
+      "name": "mongo",
+      "description": "d"
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "pick",
+      "description": "which store",
+      "relationship-type": {
+        "options": [
+          {
+            "description": "Postgres",
+            "nodes": [
+              "pg"
+            ],
+            "relationships": [
+              "app-pg"
+            ]
+          },
+          {
+            "description": "Mongo",
+            "nodes": [
+              "mongo"
+            ],
+            "relationships": [
+              "app-mongo"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "unique-id": "app-pg",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "app"
+          },
+          "destination": {
+            "node": "pg"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "app-mongo",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "app"
+          },
+          "destination": {
+            "node": "mongo"
+          }
+        }
+      }
+    }
+  ]
+}

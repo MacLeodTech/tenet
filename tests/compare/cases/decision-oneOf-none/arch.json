@@ -1,0 +1,19 @@
+{
+  "nodes": [
+    {
+      "unique-id": "app",
+      "node-type": "service",
+      "name": "app",
+      "description": "d"
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "pick",
+      "description": "which store",
+      "relationship-type": {
+        "options": []
+      }
+    }
+  ]
+}
