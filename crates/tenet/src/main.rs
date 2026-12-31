@@ -1,5 +1,4 @@
-mod cli;
-mod validate;
+use tenet::cli;
 
 use std::process::ExitCode;
 
