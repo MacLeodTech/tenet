@@ -3,7 +3,7 @@
 //! and names the control, so nothing is judged by a guess.
 
 mod code;
-mod compose;
+pub(crate) mod compose;
 pub mod findings;
 mod model;
 pub mod repo;

@@ -1,6 +1,9 @@
+use crate::add_control;
 use crate::args::Args;
 use crate::design;
+use crate::drift;
 use crate::enforce;
+use crate::paths;
 use crate::py;
 use crate::validate::{self, documents, documents::Documents};
 use serde_json::Value;
@@ -10,7 +13,10 @@ use std::path::{Path, PathBuf};
 const USAGE: &str = "usage:
   tenet validate --arch <file> [--pattern <file>] [--url-map <file>] [--strict] [--format text|json]
   tenet enforce --arch <file> --repo <dir> [--compose <file>] [--only compose|terraform|kubernetes] [--strict] [--json]
-  tenet enforce --arch <file> --model-only [--strict] [--json]";
+  tenet enforce --arch <file> --model-only [--strict] [--json]
+  tenet drift --arch <file> --compose <file> [--json]
+  tenet paths --arch <file> --from <id> --to <id> [--must-pass-type <type>]... [--must-pass-id <id>]...
+  tenet add-control --arch <file> --element <id> --control <id> [--domain <name>] [--examples <dir>]";
 
 /// Runs one command and gives the exit code.
 pub fn run(args: &[String]) -> u8 {
@@ -18,6 +24,9 @@ pub fn run(args: &[String]) -> u8 {
         Some("validate") => validate_command(&args[1..]),
         Some("design") => design_command(&args[1..]),
         Some("enforce") => enforce_command(&args[1..]),
+        Some("drift") => drift_command(&args[1..]),
+        Some("paths") => paths_command(&args[1..]),
+        Some("add-control") => add_control_command(&args[1..]),
         _ => usage(),
     }
 }
@@ -240,4 +249,141 @@ fn print_report(out: &mut impl Write, report: &enforce::Report, json: bool) -> s
         writeln!(out, "{}", py::shown(&finding.text))?;
     }
     Ok(())
+}
+
+fn drift_command(args: &[String]) -> u8 {
+    let valued = [
+        "--arch",
+        "--compose",
+        "--terraform",
+        "--kubernetes",
+        "--tf-types",
+        "--tf-dir",
+    ];
+    let args = match Args::parse(args, &valued, &["--json"]) {
+        Ok(args) => args,
+        Err(why) => return refused(&why),
+    };
+    if let Some(option) = ["--terraform", "--kubernetes"].iter().find(|o| args.has(o)) {
+        return refused(&format!("{option} is not ported yet"));
+    }
+    let (Some(arch), Some(given)) = (args.get("--arch"), args.get("--compose")) else {
+        return refused("--arch and --compose are required");
+    };
+    let arch = match read(Path::new(arch)) {
+        Ok(arch) => arch,
+        Err(why) => {
+            eprintln!("tenet: {why}");
+            return 1;
+        }
+    };
+    let found = match drift::compose(&arch, Path::new(given)) {
+        Ok(found) => found,
+        Err(drift::Failed::Input(error)) => {
+            eprintln!("{}", py::shown(&error.0));
+            return 2;
+        }
+        Err(drift::Failed::Design(why)) => {
+            eprintln!("tenet: {why}");
+            return 1;
+        }
+    };
+    let drifted = found.iter().any(|f| f.json["severity"] != "info");
+    let json = args.has("--json");
+    let failed = if json {
+        found.iter().any(|f| f.json["severity"] == "error")
+    } else {
+        drifted
+    };
+    let mut out = std::io::stdout().lock();
+    if json {
+        let all = Value::Array(found.into_iter().map(|f| f.json).collect());
+        let _ = writeln!(out, "{}", py::dumps(&all, None));
+    } else {
+        if !drifted {
+            let _ = writeln!(out, "No drift: deployment matches the architecture");
+        }
+        for finding in found {
+            let _ = writeln!(out, "{}", py::shown(&finding.line));
+        }
+    }
+    u8::from(failed)
+}
+
+fn paths_command(args: &[String]) -> u8 {
+    let valued = [
+        "--arch",
+        "--from",
+        "--to",
+        "--must-pass-type",
+        "--must-pass-id",
+    ];
+    let args = match Args::parse(args, &valued, &[]) {
+        Ok(args) => args,
+        Err(why) => return refused(&why),
+    };
+    let (Some(arch), Some(from), Some(to)) =
+        (args.get("--arch"), args.get("--from"), args.get("--to"))
+    else {
+        return refused("--arch, --from and --to are required");
+    };
+    let asked = paths::Asked {
+        from,
+        to,
+        types: args.all("--must-pass-type"),
+        ids: args.all("--must-pass-id"),
+    };
+    let found = read(Path::new(arch))
+        .map_err(paths::Failed::Design)
+        .and_then(|design| paths::find(&design, &asked));
+    let found = match found {
+        Ok(found) => found,
+        Err(paths::Failed::NoPart(part)) => return refused(&format!("no part '{part}' in {arch}")),
+        Err(paths::Failed::Design(why)) => {
+            eprintln!("tenet: {why}");
+            return 1;
+        }
+    };
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{} path(s) from {from} to {to}", found.total);
+    for path in &found.missing {
+        let _ = writeln!(
+            out,
+            "VIOLATION path skips required hop: {}",
+            path.join(" -> ")
+        );
+    }
+    u8::from(!found.missing.is_empty())
+}
+
+fn add_control_command(args: &[String]) -> u8 {
+    let valued = ["--arch", "--element", "--control", "--domain", "--examples"];
+    let args = match Args::parse(args, &valued, &[]) {
+        Ok(args) => args,
+        Err(why) => return refused(&why),
+    };
+    let (Some(arch), Some(element), Some(control)) = (
+        args.get("--arch"),
+        args.get("--element"),
+        args.get("--control"),
+    ) else {
+        return refused("--arch, --element and --control are required");
+    };
+    let asked = add_control::Asked {
+        arch,
+        element,
+        control,
+        domain: args.get("--domain").filter(|d| !d.is_empty()),
+        examples: args.get("--examples").map(Path::new),
+    };
+    match add_control::add(&asked) {
+        Ok(said) => {
+            let _ = writeln!(std::io::stdout(), "{said}");
+            0
+        }
+        Err(why) => {
+            eprintln!("{why}");
+            1
+        }
+    }
 }

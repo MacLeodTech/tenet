@@ -249,3 +249,25 @@ pub fn listed(value: Option<&Value>) -> Vec<Value> {
         Some(other) => vec![other.clone()],
     }
 }
+
+/// `left == right`: a boolean is the number it stands for, and one number is another whatever
+/// its kind.
+pub fn equal(left: &Value, right: &Value) -> bool {
+    let number = |v: &Value| match v {
+        Value::Bool(b) => Some(f64::from(u8::from(*b))),
+        Value::Number(n) => n.as_f64(),
+        _ => None,
+    };
+    match (left, right) {
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| equal(a, b))
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len() && a.iter().all(|(k, v)| b.get(k).is_some_and(|w| equal(v, w)))
+        }
+        _ => match (number(left), number(right)) {
+            (Some(a), Some(b)) => a == b,
+            _ => left == right,
+        },
+    }
+}
