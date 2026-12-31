@@ -41,13 +41,18 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
   };
 
   const model = zonesOf(arch);
+  // What only the context view reads is never more than noted. Without that view these are keys like any other.
+  const drawn = arch.context !== undefined;
+  const quiet = path => { all.get(JSON.stringify(path)).quiet = true; };
   const walls = new Set(model?.firewalls.map(f => f.id));
   for (const node of arch.nodes) {
     const {'unique-id': id, 'node-type': type, controls: given, metadata, guards, ...rest} = node;
     add(['node', id], type, id);
     controls('node', id, id, given);
-    for (const [key, value] of Object.entries(rest))
-      if (!(walls.has(id) && key === 'environment')) add(['node', id, key], value, id);
+    for (const [key, value] of Object.entries(rest)) if (!(walls.has(id) && key === 'environment')) {
+      add(['node', id, key], value, id);
+      if (drawn && (key === 'notes' || key === 'area')) quiet(['node', id, key]);
+    }
     // In a design without zones "guards" is only a key like any other.
     if (guards !== undefined && !walls.has(id)) add(['node', id, 'guards'], guards, id);
     // The checks read the first "runtime" there is, so that one is the part's; anything else is kept as written.
@@ -89,6 +94,8 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
 
   for (const {relationship, type, kind, holder, pairs} of relationships) {
     const {'unique-id': id, 'relationship-type': ignored, controls: given, metadata, description, name, ...rest} = relationship;
+    const {says} = drawn ? rest : {};
+    if (drawn) delete rest.says;
     const wording = Object.entries({description, name}).filter(([, value]) => value !== undefined);
     const extra = keyed(written(relationship, 'tenet-crossing'));
     const own = {kind, ...rest, ...extra.length ? {metadata: extra} : {}, ...idsMatter ? {id} : {}};
@@ -107,6 +114,10 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
       controls('connection', JSON.stringify([from, to]), named, given,
         copies.get(JSON.stringify([from, to])) > 1 ? requirement => ({protocol: rest.protocol ?? null, requirement}) : undefined);
       for (const [field, value] of wording) collect([...key, field], value, named);
+      if (says !== undefined) {
+        collect([...key, 'says'], says, named);
+        quiet([...key, 'says']);
+      }
       for (const hop of hopsOf(relationship).filter(h => h.from.id === from && h.to.id === to))
         if (hop.borders.length) add(['walls', from, to], hop.firewalls, named);
     }
@@ -123,6 +134,7 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
   const {nodes, relationships: listed, controls: given, flows, metadata, ...design} = arch;
   controls('design', '', null, given);
   for (const [key, value] of Object.entries(design)) add(['design', key], value, null);
+  if (drawn) quiet(['design', 'context']);
   const about = keyed(written(arch, 'tenet-zones'));
   if (about.length) put(['design', 'metadata'], about, null);
   if (flows !== undefined && !Array.isArray(flows)) put(['design', 'flows'], keyed(flows), null);

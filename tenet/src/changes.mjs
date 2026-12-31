@@ -225,7 +225,7 @@ export function changes(approved, asBuilt) {
       const bare = fact => JSON.stringify(fact.value.map(({protocol, ...rest}) => JSON.stringify(rest)).sort());
       if (JSON.stringify(before.get(pair).value) !== JSON.stringify(after.get(pair).value) && bare(old) === bare(now)) continue;
     }
-    const group = groupOf(path, old?.value, now?.value);
+    const group = (now ?? old).quiet ? 'noted' : groupOf(path, old?.value, now?.value);
     // Nothing to approve, yet it can point somewhere else: an id, or an address renamed.
     const warn = isId(path) || (group === 'noted' && path[0] === 'runtime' && ADDRESSES.includes(path[2]));
     list.push({group, element, message: messageOf(path, old?.value, now?.value),
