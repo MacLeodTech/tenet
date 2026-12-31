@@ -286,5 +286,6 @@ for (const d of differences.slice(0, Number(values.show))) {
 const names = [...new Set(differences.map(d => d.name))];
 console.log(`${counts.compared} compared (${counts.crashed} where the Python tools crashed), ${differences.length} differ in ${names.length} cases; ${counts.lines} differ only in the line of broken YAML; ${counts.refused} refused for a character, as meant; ${counts.names} differ in how a name that is not text is printed; skipped, not ported: ${JSON.stringify(counts.skipped)}`);
 if (names.length) console.log(names.slice(0, 80).join(' '));
-if (differences.length) writeFileSync(join(tmpdir(), 'tenet-enforce-differences.json'), JSON.stringify(differences.map(d => ({name: d.name, json: d.json}))));
+// What differed is left in this run's own folder, to be run again.
+if (differences.length) console.log(`the cases are in ${work}`);
 else rmSync(work, {recursive: true, force: true});

@@ -34,6 +34,12 @@ fn what_was_recorded_from_the_python_tools_is_printed() {
     assert!(cases.len() > 100);
     let mut wrong = Vec::new();
     for case in &cases {
+        // Windows takes a name in any case for the pattern, there as Python does, and these
+        // were recorded where it is not so.
+        let mut names = case["files"].as_object().unwrap().keys();
+        if cfg!(windows) && names.any(|n| n.chars().any(char::is_uppercase)) {
+            continue;
+        }
         let repo = common::scratch();
         for (name, held) in case["files"].as_object().unwrap() {
             let path = repo.join(name);
