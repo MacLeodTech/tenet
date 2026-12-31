@@ -265,6 +265,13 @@ pub fn equal(left: &Value, right: &Value) -> bool {
         (Value::Object(a), Value::Object(b)) => {
             a.len() == b.len() && a.iter().all(|(k, v)| b.get(k).is_some_and(|w| equal(v, w)))
         }
+        // Whole numbers are compared exactly: a float cannot tell the largest apart.
+        _ if left.is_i64() || left.is_u64() => {
+            match (right.is_i64() || right.is_u64(), number(right)) {
+                (true, _) => left == right,
+                (false, b) => number(left) == b && b.is_some(),
+            }
+        }
         _ => match (number(left), number(right)) {
             (Some(a), Some(b)) => a == b,
             _ => left == right,

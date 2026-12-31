@@ -8,7 +8,7 @@
 import {execFile} from 'node:child_process';
 import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {availableParallelism, tmpdir} from 'node:os';
-import {basename, dirname, join, relative} from 'node:path';
+import {basename, dirname, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {random} from './random.mjs';
@@ -37,6 +37,9 @@ function argumentsFor(found, arch, repo, json) {
     args.push('--repo', repo);
     if (o.compose) args.push('--compose', o.compose);
     if (o.only) args.push('--only', o.only);
+    // A plan and a folder of `.tf` files are named from where the command runs.
+    if (o.tfshow) args.push('--tfshow', resolve(repo, o.tfshow));
+    if (o.tf_dir !== undefined && o.tf_dir !== null) args.push('--tf-dir', resolve(repo, o.tf_dir));
   }
   if (json) args.push('--json');
   return args;
@@ -48,7 +51,7 @@ const kept = [];
 
 async function compare(found) {
   const {name, tool, options, env = {}, arch, repo} = found;
-  const unported = ['tfshow', 'kubernetes', 'tf_dir'].find(o => options[o] !== undefined);
+  const unported = ['kubernetes'].find(o => options[o] !== undefined);
   if (unported) { counts.skipped[unported] = (counts.skipped[unported] ?? 0) + 1; return; }
   const file = join(work, `${name}.json`);
   writeFileSync(file, JSON.stringify(arch));

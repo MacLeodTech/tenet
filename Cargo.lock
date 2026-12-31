@@ -476,6 +476,7 @@ dependencies = [
  "regress",
  "ryu-js",
  "saphyr-parser",
+ "serde",
  "serde_json",
  "sha2",
 ]

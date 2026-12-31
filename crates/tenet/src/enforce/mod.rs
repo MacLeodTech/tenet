@@ -7,10 +7,14 @@ pub(crate) mod compose;
 pub mod findings;
 mod model;
 pub mod repo;
+mod terraform;
 
+use crate::compose::InputError;
 use crate::py::{self, truthy};
+use crate::terraform::Plan;
 use findings::{Element, Findings, NO_PLAN, Subject};
 use serde_json::Value;
+use std::cell::OnceCell;
 use std::path::PathBuf;
 
 /// The deployment input that `--only` compares.
@@ -71,6 +75,10 @@ pub struct Options {
     pub compose: Option<String>,
     pub model_only: bool,
     pub only: Option<Input>,
+    /// The plan, as `tofu show -json` writes it.
+    pub tfshow: Option<PathBuf>,
+    /// The folder of the root `.tf` files.
+    pub tf_dir: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -206,6 +214,18 @@ struct Run<'a> {
     nodes: &'a [Value],
     out: Findings,
     searched: repo::Searched,
+    /// The plan, read once.
+    plan: OnceCell<Result<Plan, InputError>>,
+}
+
+/// The plan, or nothing when there is none to name; what is wrong with the file otherwise.
+fn loaded<'p>(
+    cell: &'p OnceCell<Result<Plan, InputError>>,
+    options: &Options,
+) -> Option<Result<&'p Plan, &'p str>> {
+    let path = options.tfshow.as_ref()?;
+    let read = cell.get_or_init(|| Plan::load(path));
+    Some(read.as_ref().map_err(|e| e.0.as_str()))
 }
 
 /// What a control's sources could not judge: the message of the check, and why.
@@ -231,7 +251,11 @@ impl<'a> Run<'a> {
             message: &message,
         };
         match kind {
-            "tf-attribute" => self.out.add(about, NO_PLAN),
+            "tf-attribute" => match loaded(&self.plan, self.options) {
+                None => self.out.add(about, NO_PLAN),
+                Some(Err(why)) => self.out.add(about, why),
+                Some(Ok(plan)) => terraform::attribute(&mut self.out, plan, about, check)?,
+            },
             "tf-ports" if control.element.kind != "design" => self.out.add(
                 about,
                 "SEC-PORT-01 reads every rule in the plan: put it on the design",
@@ -365,6 +389,7 @@ pub fn run(arch: &Value, options: &Options) -> Result<Report, String> {
             ..Findings::default()
         },
         searched: Default::default(),
+        plan: OnceCell::new(),
     };
     let mut report = Report::default();
     for control in controls(arch)? {

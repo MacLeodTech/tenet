@@ -9,5 +9,6 @@ pub mod enforce;
 pub mod git;
 pub mod paths;
 pub mod py;
+pub mod terraform;
 pub mod validate;
 pub mod yaml11;
