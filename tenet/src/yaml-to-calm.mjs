@@ -1,4 +1,5 @@
 import {isDeepStrictEqual} from 'node:util';
+import {checkStyle, convertFlows} from './flows.mjs';
 import {checkContext, groupBoxes, misspellings} from './context.mjs';
 import {isSeq, LineCounter, parseDocument} from 'yaml';
 import {expand} from './blocks.mjs';
@@ -11,7 +12,7 @@ const SCHEMA = 'https://calm.finos.org/release/1.2/meta/calm.json';
 /** Keys of the short form; everything else at the top level is CALM and passes through. */
 const OWN_KEYS = ['approved', 'nodes', 'connects', 'relationships', 'standards', 'blocks', 'waivers', 'accepted', 'pattern',
   'environments', 'zones'];
-const CALM_KEYS = ['$schema', '$id', 'title', 'description', 'name', 'unique-id', 'metadata', 'flows', 'controls', 'adrs', 'timelines', 'context'];
+const CALM_KEYS = ['$schema', '$id', 'title', 'description', 'name', 'unique-id', 'metadata', 'flows', 'controls', 'adrs', 'timelines', 'context', 'flow-style'];
 
 export {DesignError};
 
@@ -162,6 +163,10 @@ function locator({data, line, keyLine}, arch) {
       parts.set(id, line(list, i));
       note(id, [list, i, 'controls'], item.controls);
     });
+  }
+  if (isObject(data.flows)) for (const [id, journey] of Object.entries(data.flows)) {
+    parts.set(id, keyLine('flows', id));
+    note(id, ['flows', id, 'controls'], journey?.controls);
   }
   note(null, ['controls'], data.controls);
   const top = Object.hasOwn(data, 'title') ? keyLine('title') : line() ?? 1;
@@ -344,11 +349,19 @@ export function convert(text, library) {
     throw new DesignError('"accepted" must be a list', line('accepted'));
 
   checkContext(data, (message, ...path) => { throw new DesignError(message, line(...path)); });
+  // Journeys written by the names of parts become CALM's list; one written as CALM's list passes through.
+  const journeys = isObject(data.flows) ? convertFlows(data.flows, {nodes: ids, relationships, controls: expandControls,
+    fail: (message, ...path) => { throw new DesignError(message, path.length === 2 ? keyLine(...path) : line(...path)); }}) : null;
 
   const passThrough = Object.fromEntries(Object.entries(data).filter(([key]) => !OWN_KEYS.includes(key)));
   // The design as a whole takes the same short list as a part does.
   if (Array.isArray(data.controls)) passThrough.controls = expandControls(data.controls, ['controls']);
   if (Object.hasOwn(data, 'context')) passThrough.context = data.context ?? {};
+  if (journeys) {
+    passThrough.flows = journeys;
+    // Written by name, journeys are drawn without being asked to be.
+    passThrough['flow-style'] ??= 'context';
+  }
   const arch = {$schema: SCHEMA, ...passThrough, nodes, relationships};
   refuseOwnKeys(arch, message => { throw new DesignError(message, line('relationships')); });
   if (data.environments !== undefined || data.zones !== undefined)
@@ -358,6 +371,8 @@ export function convert(text, library) {
       throw new DesignError(message, path[0] === 'nodes' ? keyLine(...path) : line(...path));
     });
 
+  checkStyle(arch, (message, ...path) => { throw new DesignError(message, keyLine(...path)); });
+
   // Node and connection controls were checked above, with their lines; these are the other places.
   const where = locator(parsed, arch);
   const lineOf = holder => {
@@ -365,6 +380,7 @@ export function convert(text, library) {
     for (const list of ['flows', 'relationships']) {
       const i = Array.isArray(data[list]) ? data[list].indexOf(holder) : -1;
       if (i >= 0) return line(list, i, 'controls');
+      if (list === 'flows' && journeys?.includes(holder)) return line('flows', holder['unique-id'], 'controls');
     }
     return where(holder['unique-id'], null);
   };
