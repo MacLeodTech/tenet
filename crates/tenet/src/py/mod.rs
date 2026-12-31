@@ -1,5 +1,6 @@
 //! Where Python and Rust differ in a way a user would see: values as text, lines of a file.
 
+pub mod files;
 pub mod re;
 
 use fancy_regex::Regex;

@@ -228,3 +228,124 @@ fn every_pattern_of_the_control_library_is_read() {
     }
     assert!(read >= 5, "only {read}");
 }
+
+fn tree() -> std::path::PathBuf {
+    let dir = common::scratch();
+    for file in [
+        ".env",
+        "x.py",
+        "a/b/.env",
+        "a/b/c.py",
+        "a/d.txt",
+        "src/s.py",
+        "src/deep/t.py",
+        ".hid/h.py",
+        "o/real.py",
+        "[z].py",
+    ] {
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+    }
+    dir
+}
+
+fn found(dir: &std::path::Path, pattern: &str) -> Vec<String> {
+    py::files::glob(dir, pattern)
+        .unwrap()
+        .iter()
+        .map(|p| {
+            p.strip_prefix(dir)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect()
+}
+
+#[test]
+fn files_are_found_as_pathlib_finds_them() {
+    let dir = tree();
+    for (pattern, expected) in [
+        ("*.py", "[z].py x.py"),
+        ("src/**", "src src/deep src/deep/t.py src/s.py"),
+        ("src/**/*.py", "src/deep/t.py src/s.py"),
+        ("**/.env", ".env a/b/.env"),
+        ("?.py", "x.py"),
+        ("[!a]*", ".env .hid [z].py o src x.py"),
+        ("**/real.py", "o/real.py"),
+        ("src/", "src"),
+        ("a/../x.py", "a/../x.py"),
+        ("nope", ""),
+        ("[[]z].py", "[z].py"),
+        ("**/b/**", "a/b a/b/.env a/b/c.py"),
+        ("./src/*.py", "src/s.py"),
+    ] {
+        assert_eq!(found(&dir, pattern).join(" "), expected, "{pattern}");
+    }
+    for refused in ["/etc/*", "", "."] {
+        assert!(py::files::glob(&dir, refused).is_err(), "{refused}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn links_are_listed_and_a_loop_ends() {
+    use std::os::unix::fs::symlink;
+    let dir = tree();
+    symlink("o", dir.join("linked")).unwrap();
+    symlink("..", dir.join("a/loop")).unwrap();
+    symlink("x.py", dir.join("lf.py")).unwrap();
+    for (pattern, expected) in [
+        ("*.py", "[z].py lf.py x.py"),
+        (
+            "**/*",
+            ".env .hid .hid/h.py [z].py a a/b a/b/.env a/b/c.py a/d.txt a/loop lf.py linked o o/real.py src src/deep src/deep/t.py src/s.py x.py",
+        ),
+        ("linked/*.py", "linked/real.py"),
+        ("*/real.py", "linked/real.py o/real.py"),
+        ("**/real.py", "o/real.py"),
+        ("a/loop/x.py", "a/loop/x.py"),
+    ] {
+        assert_eq!(found(&dir, pattern).join(" "), expected, "{pattern}");
+    }
+    let mut seen = Vec::new();
+    py::files::walk(
+        &dir,
+        &mut |top, dirs, names| {
+            let top = top.strip_prefix(&dir).unwrap().display().to_string();
+            seen.push(format!("{top}: {dirs:?} {}", names.len()));
+        },
+        &mut |_| {},
+    );
+    // A linked folder is named but not gone into.
+    assert_eq!(seen[0], r#": [".hid", "a", "linked", "o", "src"] 4"#);
+    assert_eq!(seen.iter().filter(|s| s.starts_with("linked")).count(), 0);
+}
+
+#[test]
+fn names_are_matched_as_purepath_match_and_fnmatch_do() {
+    use py::files::{fnmatch, matches};
+    for (rel, pattern, expected) in [
+        ("a/b/c.py", "b/*.py", true),
+        ("a/b/c.py", "a/*.py", false),
+        ("a/b/c.py", "*.py", true),
+        ("a/b/c.py", "**/*.py", true),
+        ("c.py", "**/c.py", false),
+        ("a/b/c.py", "a/**/c.py", true),
+        ("a/x/b/c.py", "a/**/c.py", false),
+        ("a/b/c.py", "/a/b/c.py", false),
+        ("a/b/c.py", "b/", false),
+        ("a/.env", ".env*", true),
+        ("a/b.py", "[!x].py", true),
+        ("a/b.py", "[z-a].py", false),
+        ("a/-", "[a-]", true),
+    ] {
+        assert_eq!(matches(rel, pattern), Ok(expected), "{rel} {pattern}");
+    }
+    assert!(matches("a", "").is_err());
+    assert!(fnmatch("test_x.py", "test_*.py"));
+    assert!(!fnmatch("Test_x.py", "test_*.py"));
+    assert!(fnmatch("a[b", "a[b"));
+    assert!(fnmatch("-", "[a-c-]"));
+}
