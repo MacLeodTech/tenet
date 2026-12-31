@@ -4,6 +4,7 @@
 use super::buckets::Buckets;
 use super::compose::runtime;
 use super::findings::{NO_PLAN, Subject};
+use super::fronts::{Fronts, hangs_off};
 use super::servers::configured_server;
 use super::terraform::as_asked;
 use super::{Judged, Run, key, list, loaded, text};
@@ -448,6 +449,20 @@ pub fn check(
                 .is_some_and(|servers| servers.iter().any(|s| kinds.contains(s)));
         !another
     });
+    // A part that names a load balancer or endpoint is also its listeners, routes and proxies.
+    let fronting = |r: &&Value| r.get("front-door").is_some_and(truthy);
+    let facing = if rules.iter().any(|(_, of)| of.iter().any(fronting)) {
+        Some(Fronts::new(&managed, plan, &unknown, &written_all)?)
+    } else {
+        None
+    };
+    if let Some(facing) = &facing {
+        for r in facing.under(&mine)? {
+            if !mine.contains(&r) && !apart.contains(&r) {
+                apart.push(r);
+            }
+        }
+    }
     let mut found: Vec<(&Value, Applies)> = Vec::new();
     let own = mine.iter().filter(|r| !apart.contains(r));
     for &r in own.chain(&apart) {
@@ -470,7 +485,8 @@ pub fn check(
         );
     }
     // A settings resource alone judges no data store.
-    if missing.is_empty() && found.iter().all(|(r, _)| apart.contains(r)) {
+    let alone = |r: &Value| apart.contains(&r) && r["type"].as_str().and_then(hangs_off).is_none();
+    if missing.is_empty() && found.iter().all(|(r, _)| alone(r)) {
         let scope = if untied {
             "plan"
         } else {
@@ -515,6 +531,14 @@ pub fn check(
                 faults.extend(more_faults);
                 notes.extend(more_notes);
             }
+        }
+        // What a client connects to: judged by what it does, not by one attribute.
+        if rules.iter().any(fronting)
+            && let Some(facing) = &facing
+        {
+            let (more_faults, more_notes) = facing.judge(r)?;
+            faults.extend(more_faults);
+            notes.extend(more_notes);
         }
         for fault in faults {
             run.out.add(about, &format!("{address}: {fault}"));

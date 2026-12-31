@@ -6,6 +6,7 @@ mod buckets;
 mod code;
 pub(crate) mod compose;
 pub mod findings;
+mod fronts;
 mod model;
 pub mod repo;
 mod servers;
