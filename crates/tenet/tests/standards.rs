@@ -199,3 +199,54 @@ fn pipeline_rules_are_checked_as_they_are_loaded() {
         );
     }
 }
+
+// From the review: wrong types must not pass as names.
+#[test]
+fn names_that_are_not_text_are_refused() {
+    let rule = |r: &str| format!("library: controls\nsets:\n  s:\n    - {r}\n");
+    for manifest in [
+        rule("{control: [SEC-TLS-01], on: {node-type: system}}"),
+        rule("{control: SEC-TLS-01, on: {relationship: [connects]}}"),
+    ] {
+        assert!(
+            standards::load(&folder(&manifest), false).is_err(),
+            "{manifest}"
+        );
+    }
+    let good = "library: controls\nsets: {s: [{control: SEC-TLS-01, on: {node-type: system}}]}";
+    for config in [r#"{"control_id": "X-1"}"#, r#"{"control-id": 7}"#] {
+        let dir = folder(good);
+        let example = format!(r#"{{"requirement-url": "u", "config": {config}}}"#);
+        fs::write(dir.join("controls/examples/x.control.json"), example).unwrap();
+        assert!(
+            standards::load(&dir, false)
+                .err()
+                .unwrap()
+                .contains("control-id"),
+            "{config}"
+        );
+    }
+    let dir = folder(good);
+    fs::write(
+        dir.join("controls/url-map.json"),
+        r#"{"u": ["schemas/enforcement.defs.json"]}"#,
+    )
+    .unwrap();
+    assert!(
+        standards::load(&dir, false)
+            .err()
+            .unwrap()
+            .contains("url-map.json")
+    );
+}
+
+#[test]
+fn a_manifest_that_is_not_yaml_names_its_line() {
+    let error = standards::load(&folder("library: controls\nsets:\n  s: 1\n t: 2\n"), false)
+        .err()
+        .unwrap();
+    assert!(
+        error.starts_with("standards.yaml: ") && error.ends_with("(line 4)"),
+        "{error}"
+    );
+}

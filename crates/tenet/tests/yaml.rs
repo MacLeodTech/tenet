@@ -16,9 +16,9 @@ fn refused(text: &str) -> (String, Option<usize>) {
 fn values_are_typed_as_yaml_1_2() {
     assert_eq!(
         data(
-            "a: yes\nb: 0o17\nc: 012\nd: .inf\ne: 2026-01-01\nf: True\ng: ~\nh: 0x1A\ni: 1.50\nj: '1'\nk: !!str 2\n"
+            "a: yes\nb: 0o17\nc: 012\ne: 2026-01-01\nf: True\ng: ~\nh: 0x1A\ni: 1.50\nj: '1'\nk: !!str 2\n"
         ),
-        json!({"a": "yes", "b": 15, "c": 12, "d": null, "e": "2026-01-01", "f": true, "g": null,
+        json!({"a": "yes", "b": 15, "c": 12, "e": "2026-01-01", "f": true, "g": null,
                "h": 26, "i": 1.5, "j": "1", "k": "2"})
     );
     assert_eq!(data("<<: {b: 1}"), json!({"<<": {"b": 1}}));
@@ -139,4 +139,21 @@ fn lines_of_values_and_keys() {
     assert_eq!(doc.line(&[Key("nodes"), Key("db"), Key("type")]), Some(8));
     // Something missing is placed at what holds it.
     assert_eq!(doc.line(&[Key("nodes"), Key("none")]), Some(3));
+}
+
+#[test]
+fn infinite_numbers_and_maps_as_keys_are_refused() {
+    for text in ["a: .inf\n", "a: -.Inf\n", "a: .nan\n"] {
+        assert_eq!(
+            refused(text),
+            ("a number must be finite".into(), Some(1)),
+            "{text}"
+        );
+    }
+    assert_eq!(
+        refused("a: &m {b: 1}\n*m : 2\n"),
+        ("a key must be plain text".into(), Some(2))
+    );
+    let deep = format!("a: {}{}", "[".repeat(400), "]".repeat(400));
+    assert_eq!(refused(&deep).0, "the file is nested too deeply");
 }

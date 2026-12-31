@@ -3,7 +3,6 @@
 
 use super::js;
 use serde_json::Value;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub const RULE_WIDTH: &str = "SEC-FW-01";
@@ -28,7 +27,8 @@ pub enum Schema {
 pub struct Library {
     /// In the order first added; a later directory replaces a control where it stands.
     pub controls: Vec<(String, Control)>,
-    pub url_map: HashMap<String, Schema>,
+    /// In the order written, so that the same entry is reported each time.
+    pub url_map: Vec<(String, Schema)>,
     pub limits: Option<Value>,
     /// Where the design's blocks are, when it names them.
     pub blocks: Option<super::blocks::Blocks>,
@@ -100,6 +100,18 @@ impl Library {
             .map(|(_, control)| control)
     }
 
+    pub fn schema(&self, url: &str) -> Option<&Schema> {
+        let found = self.url_map.iter().find(|(own, _)| own == url);
+        found.map(|(_, schema)| schema)
+    }
+
+    fn map_url(&mut self, url: &str, schema: Schema) {
+        match self.url_map.iter_mut().find(|(own, _)| own == url) {
+            Some(found) => found.1 = schema,
+            None => self.url_map.push((url.to_string(), schema)),
+        }
+    }
+
     pub fn ids(&self) -> Vec<&str> {
         self.controls.iter().map(|(id, _)| id.as_str()).collect()
     }
@@ -109,7 +121,11 @@ impl Library {
         let Some(config @ Value::Object(_)) = config else {
             return Err(format!("{name}: a control needs \"config\""));
         };
-        let id = js::text(&config["control-id"]);
+        let Some(id) = config["control-id"].as_str().map(String::from) else {
+            return Err(format!(
+                "{name}: a control needs a \"control-id\" in its config, as text"
+            ));
+        };
         if id == RULE_WIDTH {
             // Settings for every firewall rule, not a control a part can carry.
             self.limits = Some(config);
@@ -140,7 +156,7 @@ impl Library {
                 .unwrap_or_default()
                 .trim_start_matches("schemas/");
             if let Some((_, text)) = SCHEMAS.iter().find(|(own, _)| *own == name) {
-                library.url_map.insert(url.clone(), Schema::BuiltIn(text));
+                library.map_url(url, Schema::BuiltIn(text));
             }
         }
         for (name, text) in EXAMPLES {
@@ -159,9 +175,12 @@ impl Library {
         let map = folder.join("url-map.json");
         if map.exists() {
             for (url, path) in read(&map)?.as_object().into_iter().flatten() {
-                let file = folder.join(js::text(path));
+                let Some(path) = path.as_str() else {
+                    return Err(format!("url-map.json: the entry for {url} must be a path"));
+                };
+                let file = folder.join(path);
                 let file = std::path::absolute(&file).unwrap_or(file);
-                self.url_map.insert(url.clone(), Schema::File(file));
+                self.map_url(url, Schema::File(file));
             }
         }
         let examples = folder.join("examples");

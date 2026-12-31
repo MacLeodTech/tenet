@@ -4,7 +4,7 @@ mod common;
 
 use serde_json::{Value, json};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tenet::design::load::{self, Options};
 
 const POSTGRES: &str = "title: Private PostgreSQL
@@ -327,4 +327,55 @@ fn a_block_file_cannot_lead_out_of_its_folder_and_its_lines_are_not_printed() {
         .unwrap_err()
         .0;
     assert!(message.contains("takes no version"), "{message}");
+}
+
+// From the review: in a design with blocks, only text is moved; a list around a name stays, for validation to refuse.
+#[test]
+fn a_relationship_end_that_is_not_text_is_left_as_written() {
+    let text = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/reusable-blocks/design.tenet.yaml"),
+    )
+    .unwrap();
+    let dir = common::scratch();
+    let blocks =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/reusable-blocks/blocks");
+    for entry in walk(&blocks) {
+        let to = dir
+            .join("blocks")
+            .join(entry.strip_prefix(&blocks).unwrap());
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(&entry, to).unwrap();
+    }
+    let design = dir.join("design.tenet.yaml");
+    let extra = "\nrelationships:\n  - {unique-id: odd, relationship-type: {interacts: {actor: [customer], nodes: [[customer]]}}}\n";
+    fs::write(&design, format!("{text}{extra}")).unwrap();
+    let report = load::design(&design, &Options::default())
+        .map_err(|e| e.parts())
+        .unwrap();
+    let odd = report["arch"]["relationships"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["unique-id"] == "odd")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        odd["relationship-type"]["interacts"],
+        json!({"actor": ["customer"], "nodes": [["customer"]]})
+    );
+}
+
+fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
+    fs::read_dir(dir)
+        .unwrap()
+        .flat_map(|e| {
+            let path = e.unwrap().path();
+            if path.is_dir() {
+                walk(&path)
+            } else {
+                vec![path]
+            }
+        })
+        .collect()
 }

@@ -8,6 +8,8 @@ use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// No remote helpers that run commands, no symlinks out of the checkout, files exactly as
@@ -92,28 +94,49 @@ fn git(cwd: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
         .args(SAFE)
         .args(args)
         .current_dir(cwd)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .env("GIT_TERMINAL_PROMPT", "0");
     for name in OWN_REPOSITORY {
         command.env_remove(name);
     }
+    run(command, args[0], timeout)
+}
+
+/// How long output is still waited for once Git has exited.
+const GRACE: Duration = Duration::from_secs(1);
+
+/// What a pipe has given so far, read as it comes so that Git never waits for it to be taken.
+/// The receiver hears when the pipe closes.
+fn collect(pipe: Option<impl Read + Send + 'static>) -> Collected {
+    let collected = Arc::new(Mutex::new(Vec::new()));
+    let (closed, heard) = channel();
+    let into = Arc::clone(&collected);
+    std::thread::spawn(move || {
+        let mut part = [0; 8192];
+        if let Some(mut pipe) = pipe {
+            while let Ok(n @ 1..) = pipe.read(&mut part) {
+                if let Ok(mut into) = into.lock() {
+                    into.extend_from_slice(&part[..n]);
+                }
+            }
+        }
+        let _ = closed.send(());
+    });
+    (collected, heard)
+}
+
+type Collected = (Arc<Mutex<Vec<u8>>>, Receiver<()>);
+
+/// Runs a command to its end or to `timeout`, and gives what it printed.
+fn run(mut command: Command, name: &str, timeout: Duration) -> Result<String, String> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let mut child = command
         .spawn()
         .map_err(|e| format!("git did not start: {e}"))?;
-    // Read as it comes, so that Git never waits for its output to be taken.
-    let read = |pipe: Option<Box<dyn Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut out = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut out);
-            }
-            String::from_utf8_lossy(&out).trim().to_string()
-        })
-    };
-    let out = read(child.stdout.take().map(|p| Box::new(p) as _));
-    let err = read(child.stderr.take().map(|p| Box::new(p) as _));
+    let out = collect(child.stdout.take());
+    let err = collect(child.stderr.take());
     let started = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -125,17 +148,21 @@ fn git(cwd: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
                 let _ = child.kill();
                 let _ = child.wait();
                 // What Git started may still hold the pipes, so they are not waited for.
-                return Err(format!("git {} did not finish in time", args[0]));
+                return Err(format!("git {name} did not finish in time"));
             }
         }
     };
-    let (out, err) = (
-        out.join().unwrap_or_default(),
-        err.join().unwrap_or_default(),
-    );
+    // A helper Git leaves running can hold a pipe open for as long as it likes.
+    let exited = Instant::now();
+    let text = |(collected, closed): Collected| {
+        let _ = closed.recv_timeout(GRACE.saturating_sub(exited.elapsed()));
+        let collected = collected.lock().map(|c| c.clone()).unwrap_or_default();
+        String::from_utf8_lossy(&collected).trim().to_string()
+    };
+    let (out, err) = (text(out), text(err));
     match status.success() {
         true => Ok(out),
-        false if err.is_empty() => Err(format!("git {} failed: {status}", args[0])),
+        false if err.is_empty() => Err(format!("git {name} failed: {status}")),
         false => Err(err),
     }
 }
@@ -260,9 +287,15 @@ pub fn resolve(wanted: &Wanted, options: &Options) -> Result<Found, String> {
     let pins = read_lock(&lock_file)?;
     let same = |pin: &Value| pin["source"] == source.as_str() && pin["version"] == version;
     let locked = (!options.update)
-        .then(|| pins.iter().find(|p| same(p))?["commit"].as_str())
+        .then(|| pins.iter().find(|p| same(p)))
         .flatten()
-        .filter(|c| !c.is_empty());
+        .map(|pin| &pin["commit"])
+        .filter(|commit| super::truthy(commit))
+        // A pin that is not text matches no commit: it is never quietly replaced.
+        .map(|commit| match commit {
+            Value::String(commit) => commit.clone(),
+            other => js::stringify(other),
+        });
     if options.locked && locked.is_none() {
         return Err(format!(
             "{} has no pin for {version} of {source}: run tenet without --locked and commit the file",
@@ -273,7 +306,7 @@ pub fn resolve(wanted: &Wanted, options: &Options) -> Result<Found, String> {
     let name = Sha256::digest(js::stringify(&json!([source, version])));
     let name: String = name.iter().take(8).map(|b| format!("{b:02x}")).collect();
     let entries = options.cache_dir.join(name);
-    if let Some(commit) = locked {
+    if let Some(commit) = locked.as_deref() {
         let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
         let dir = entries.join(commit);
         if (40..=64).contains(&commit.len())
@@ -295,8 +328,8 @@ pub fn resolve(wanted: &Wanted, options: &Options) -> Result<Found, String> {
 
     let from = path.map_or_else(|| source.clone(), |p| p.display().to_string());
     let (dir, commit) = fetch_tag(&from, wanted, version, &entries, options.timeout)?;
-    if let Some(locked) = locked
-        && locked != commit
+    if let Some(locked) = &locked
+        && *locked != commit
     {
         let flag = match what {
             "approved design" => "--update-approval",
@@ -333,4 +366,22 @@ fn write_own(file: &Path, data: &str) -> Result<(), String> {
         std::fs::remove_file(file).map_err(failed)?;
     }
     std::fs::write(file, data).map_err(failed)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// Git can leave a helper running that holds its output open, as an ssh master does.
+    #[test]
+    fn what_git_leaves_running_is_not_waited_for() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 30 & echo done"]);
+        let started = Instant::now();
+        assert_eq!(
+            run(command, "stand-in", Duration::from_secs(60)),
+            Ok("done".into())
+        );
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
 }

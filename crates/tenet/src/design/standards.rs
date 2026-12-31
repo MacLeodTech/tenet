@@ -55,7 +55,10 @@ pub fn load(dir: &Path, contained: bool) -> Result<Standards, String> {
     let file = dir.join(MANIFEST);
     let text = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     let manifest = yaml::parse(&String::from_utf8_lossy(&text))
-        .or_else(|e| fail(e.message))?
+        .or_else(|e| {
+            let line = e.line.map_or_else(String::new, |l| format!(" (line {l})"));
+            fail(format!("{}{line}", e.message))
+        })?
         .data;
     let local = |path: &Value, what: &str| -> Result<PathBuf, String> {
         let Some(path) = path.as_str() else {
@@ -85,9 +88,9 @@ pub fn load(dir: &Path, contained: bool) -> Result<Standards, String> {
         }
     }
     for (id, control) in &library.controls {
-        if !library
-            .url_map
-            .contains_key(&js::text(&control.requirement_url))
+        if library
+            .schema(&js::text(&control.requirement_url))
+            .is_none()
         {
             return fail(format!("url-map.json has no schema for {id}"));
         }
@@ -138,7 +141,8 @@ pub fn load(dir: &Path, contained: bool) -> Result<Standards, String> {
                     "set '{name}': {RULE_WIDTH} limits every rule, so no set requires it"
                 ));
             }
-            if library.control(&control).is_none() {
+            let text = map.get("control").is_some_and(Value::is_string);
+            if !text || library.control(&control).is_none() {
                 return fail(format!(
                     "set '{name}' names a control the library does not have: {control}"
                 ));
@@ -151,8 +155,9 @@ pub fn load(dir: &Path, contained: bool) -> Result<Standards, String> {
                     js::stringify(on)
                 ));
             };
+            let known = value.as_str().is_some_and(|v| RELATIONSHIPS.contains(&v));
             let value = js::text(value);
-            if kind == "relationship" && !RELATIONSHIPS.contains(&value.as_str()) {
+            if kind == "relationship" && !known {
                 return fail(format!("set '{name}': unknown relationship {value}"));
             }
             out.push(Rule::Control {

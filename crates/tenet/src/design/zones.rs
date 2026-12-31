@@ -189,9 +189,16 @@ pub(crate) fn apply(arch: &mut Value, written: &Value) -> Result<(), Failed> {
     let relationships = arch.get_mut("relationships").and_then(Value::as_array_mut);
     for (i, relationship) in relationships.into_iter().flatten().enumerate() {
         let kind = &relationship["relationship-type"];
-        let pairs: Vec<(String, String)> = super::flows::ends(relationship)
+        let mut ends = super::flows::ends(relationship);
+        // An interaction that does not say with whom still names its actor.
+        let nobody = Value::from("undefined");
+        let interacts = &kind["interacts"];
+        if truthy(interacts) && matches!(interacts.get("nodes"), None | Some(Value::Null)) {
+            ends.push((&interacts["actor"], &nobody));
+        }
+        let pairs: Vec<(Value, Value)> = ends
             .into_iter()
-            .map(|(a, b)| (js::text(a), js::text(b)))
+            .map(|(a, b)| (a.clone(), b.clone()))
             .collect();
         if pairs.is_empty() && !truthy(&kind["interacts"]) {
             continue;
@@ -203,13 +210,13 @@ pub(crate) fn apply(arch: &mut Value, written: &Value) -> Result<(), Failed> {
         };
         let mut hops = Vec::new();
         for (a, b) in &pairs {
-            for end in [a, b] {
+            for end in [a, b].map(js::text) {
                 if wall_ids.contains(end.as_str()) {
                     let message =
                         format!("'{end}' sits on a border; connect the parts it separates");
                     return Err((message, path));
                 }
-                if !places.contains_key(end) {
+                if !places.contains_key(&end) {
                     let message = format!("'{end}' holds other parts; connect one of them");
                     return Err((message, path));
                 }
@@ -327,12 +334,13 @@ fn place_parts(
 }
 
 /// The borders between two parts, and the firewalls that stand on one that counts.
-fn hop(places: &Map<String, Value>, walls: &[Value], source: &str, destination: &str) -> Value {
-    let end = |id: &str| {
-        let mut end = object([("id", Value::from(id))]);
+fn hop(places: &Map<String, Value>, walls: &[Value], source: &Value, destination: &Value) -> Value {
+    let end = |id: &Value| {
+        // As written: a number stays a number.
+        let mut end = object([("id", id.clone())]);
         end.extend(
             places
-                .get(id)
+                .get(&js::text(id))
                 .and_then(Value::as_object)
                 .cloned()
                 .unwrap_or_default(),

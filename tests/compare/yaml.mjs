@@ -106,6 +106,8 @@ cases.forEach(([name, text], i) => {
   // Broken YAML may be worded, and placed, better than before: the owner's call. It must still be refused.
   if (syntax && ours.error) return ours.line === old.line ? broken++ : elsewhere++;
   // On purpose: a list or a map as a key means nothing in a design.
+  // Also on purpose: infinity and not-a-number cannot be written out.
+  if (ours.error === 'a number must be finite') return stricter++;
   if (ours.error === 'a key must be plain text' || (ours.error && /^\? /m.test(text))) return stricter++;
   const kind = 'error' in old ? ('error' in ours ? 'line differs' : 'ours reads what tenet refuses')
     : 'error' in ours ? 'ours refuses what tenet reads' : isDeepStrictEqual(old.data, ours.data) ? 'lines differ' : 'data differs';

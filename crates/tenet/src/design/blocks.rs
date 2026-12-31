@@ -566,7 +566,10 @@ pub(crate) fn expand<'d>(
                 let mut relationship = relationship.clone();
                 if let Some(kind) = relationship.get_mut("relationship-type") {
                     let move_to = |node: &mut Value| -> Result<(), DesignError> {
-                        *node = Value::from(land(&js::text(node), line)?);
+                        // Only a name can be a use of a block; anything else stays as written.
+                        if let Some(name) = node.as_str() {
+                            *node = Value::from(land(name, line)?);
+                        }
                         Ok(())
                     };
                     if let Some(joined) = kind.get_mut("connects") {

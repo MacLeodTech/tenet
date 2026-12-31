@@ -140,7 +140,7 @@ fn designs_are_read_as_the_current_code_reads_them() {
         let mut report: Value = serde_json::from_str(&line).unwrap();
         portable(&mut report, work.to_str().unwrap());
         // Read again, the order of keys is kept and numbers are written as before.
-        let report = js::stringify(&js::normal(report));
+        let report = js::stringify(&report);
         let found: String = Sha256::digest(&report)
             .iter()
             .map(|b| format!("{b:02x}"))

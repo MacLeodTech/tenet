@@ -398,7 +398,8 @@ fn from_source(
     }
     arch.insert("nodes".into(), Value::Array(nodes));
     arch.insert("relationships".into(), Value::Array(relationships.list));
-    let mut arch = Value::Object(js::ordered(arch));
+    // Keys that are numbers come first in every map, however it was built.
+    let mut arch = js::normal(Value::Object(arch));
 
     zones::own_keys(&arch)
         .map_err(|message| line_error(source, message, &[key("relationships")]))?;

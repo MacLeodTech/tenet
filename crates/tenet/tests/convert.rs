@@ -448,9 +448,39 @@ fn the_library_inside_is_the_one_in_the_repository() {
     };
     assert_eq!(ids(&inside), ids(&on_disk));
     assert_eq!(inside.limits, on_disk.limits);
-    let mut a: Vec<_> = inside.url_map.keys().cloned().collect();
-    let mut b: Vec<_> = on_disk.url_map.keys().cloned().collect();
+    let urls = |l: &Library| {
+        l.url_map
+            .iter()
+            .map(|(url, _)| url.clone())
+            .collect::<Vec<_>>()
+    };
+    let (mut a, mut b) = (urls(&inside), urls(&on_disk));
     a.sort();
     b.sort();
     assert_eq!(a, b);
+}
+
+// From the review.
+#[test]
+fn an_interaction_with_no_one_on_the_other_side_is_refused_in_a_zoned_design() {
+    let design = format!(
+        "{ZONED}relationships:\n  - {{unique-id: x, relationship-type: {{interacts: {{actor: web}}}}}}\n"
+    );
+    assert!(error(&design).message.contains("holds other parts"));
+    let design = format!(
+        "{ZONED}relationships:\n  - {{unique-id: x, relationship-type: {{interacts: {{actor: wall}}}}}}\n"
+    );
+    assert!(error(&design).message.contains("sits on a border"));
+}
+
+#[test]
+fn keys_that_are_numbers_come_first_inside_parts_and_connections_too() {
+    let arch = read("nodes:\n  a: {type: service, z: 1, '7': x}\n  b: {type: service}\nconnects:\n  - a -> b: {z: 1, '7': x}\n").arch;
+    for part in [&arch["nodes"][0], &arch["relationships"][0]] {
+        assert_eq!(
+            part.as_object().unwrap().keys().next().unwrap(),
+            "7",
+            "{part}"
+        );
+    }
 }

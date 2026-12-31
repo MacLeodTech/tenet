@@ -369,3 +369,23 @@ fn a_git_that_never_answers_is_stopped() {
     );
     assert!(started.elapsed() < Duration::from_secs(20));
 }
+
+#[test]
+fn a_pin_that_is_not_text_is_not_replaced() {
+    for commit in ["5", "[\"x\"]"] {
+        let s = Setup::new();
+        let lock = s.options.project_dir.join("tenet.lock");
+        let text = format!(
+            "{{\"standards\": [{{\"source\": {}, \"version\": \"v1\", \"commit\": {commit}}}]}}",
+            Value::from(s.url())
+        );
+        fs::write(&lock, &text).unwrap();
+        assert!(
+            get(&s.wanted("v1"), &s.options)
+                .unwrap_err()
+                .contains("moved"),
+            "{commit}"
+        );
+        assert_eq!(fs::read_to_string(&lock).unwrap(), text);
+    }
+}

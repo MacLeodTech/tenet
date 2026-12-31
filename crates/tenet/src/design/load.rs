@@ -98,7 +98,8 @@ pub fn library_for(file: &Path, text: &str, options: &Options) -> Result<Loaded,
         }
     };
     if let Some((source, version)) = standards::read_blocks(text)? {
-        if Path::new(&source).is_absolute() {
+        // On Windows "/x" has a root and no drive, and is no path from the design either.
+        if Path::new(&source).has_root() || Path::new(&source).is_absolute() {
             let message = "a blocks folder is written as a path from the design, starting with \"./\" or \"../\"";
             return Err(Failed::Other(message.into()));
         }

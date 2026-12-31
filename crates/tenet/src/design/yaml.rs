@@ -160,7 +160,8 @@ impl<'t> Composer<'t> {
                         format!("Plain value cannot start with block scalar indicator {c}");
                     return Err(DesignError::new(message, Some(line)));
                 }
-                let value = scalar(&text, style, tag.as_deref());
+                let value = scalar(&text, style, tag.as_deref())
+                    .ok_or_else(|| DesignError::new("a number must be finite", Some(line)))?;
                 self.remember(id, &value, 1);
                 let node = Node {
                     line,
@@ -235,7 +236,11 @@ impl<'t> Composer<'t> {
                 .iter()
                 .any(|(other, _)| matches!(&other.kind, Kind::Scalar(v) if v == value))
                 .then_some("Map keys must be unique"),
-            Kind::Alias(_) => None,
+            Kind::Alias(id) => self
+                .anchors
+                .get(id)
+                .is_some_and(|a| a.value.is_array() || a.value.is_object())
+                .then_some("a key must be plain text"),
             _ => Some("a key must be plain text"),
         };
         if let Some(message) = wrong {
@@ -293,7 +298,7 @@ impl<'t> Composer<'t> {
 
 /// The commonest of the parser's messages, said for someone who wrote the file.
 fn plain_words(info: &str) -> String {
-    const SAID: [(&str, &str); 4] = [
+    const SAID: [(&str, &str); 5] = [
         (
             "mapping values are not allowed",
             "a \":\" is not expected here: check how this line is indented, or put the value in quotes",
@@ -307,6 +312,7 @@ fn plain_words(info: &str) -> String {
             "this line does not fit the lines above it: check how it is indented",
         ),
         ("simple key expect", "a \":\" is missing after a name"),
+        ("recursion limit exceeded", "the file is nested too deeply"),
     ];
     SAID.iter()
         .find(|(theirs, _)| info.contains(theirs))
@@ -385,14 +391,16 @@ fn float(text: &str) -> Option<f64> {
 }
 
 /// What a scalar means: the core schema of YAML 1.2.
-fn scalar(text: &str, style: ScalarStyle, tag: Option<&Tag>) -> Value {
+///
+/// Nothing for infinity and not-a-number, which the data tenet writes cannot hold.
+fn scalar(text: &str, style: ScalarStyle, tag: Option<&Tag>) -> Option<Value> {
     let string = || Value::String(text.to_string());
     let core = tag.filter(|t| t.handle == "tag:yaml.org,2002:");
     let kind = match (tag, core) {
         (Some(_), Some(t)) => Some(t.suffix.as_str()),
         // Any other tag means nothing to tenet.
-        (Some(_), None) => return string(),
-        (None, _) if style != ScalarStyle::Plain => return string(),
+        (Some(_), None) => return Some(string()),
+        (None, _) if style != ScalarStyle::Plain => return Some(string()),
         (None, _) => None,
     };
     let null = matches!(text, "" | "~" | "null" | "Null" | "NULL");
@@ -401,7 +409,12 @@ fn scalar(text: &str, style: ScalarStyle, tag: Option<&Tag>) -> Value {
         "false" | "False" | "FALSE" => Some(Value::Bool(false)),
         _ => None,
     };
-    let numeric = || integer(text).or_else(|| float(text)).map(js::number);
+    let number = integer(text).or_else(|| float(text));
+    let counts = matches!(kind, None | Some("int" | "float"));
+    if counts && number.is_some_and(|n| !n.is_finite()) {
+        return None;
+    }
+    let numeric = || number.map(js::number);
     let found = match kind {
         None if null => Some(Value::Null),
         None => truth.or_else(numeric),
@@ -410,7 +423,7 @@ fn scalar(text: &str, style: ScalarStyle, tag: Option<&Tag>) -> Value {
         Some("int" | "float") => numeric(),
         Some(_) => None,
     };
-    found.unwrap_or_else(string)
+    Some(found.unwrap_or_else(string))
 }
 
 /// Reads a design, a block or a manifest. `text` is the file as it is.

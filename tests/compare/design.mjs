@@ -169,7 +169,8 @@ for (const [i, [name, file]] of chosen.entries()) {
     recorded.push({name, file: relative(file.startsWith(work) ? work : ROOT, file), text: readFileSync(file, 'utf8'), expected: createHash('sha256').update(JSON.stringify(portable(old))).digest('hex')});
   }
   // The order of keys counts too.
-  if (isDeepStrictEqual(old, ours) && JSON.stringify(old.arch) === JSON.stringify(ours.arch)) {
+  // The text itself: parsed again, keys that are numbers would be put in order here too.
+  if (JSON.stringify(old) === results[i]) {
     old.error ? refused++ : old.failed ? unread++ : same++;
   } else differ.push({name, file, old, ours});
 }
@@ -177,7 +178,7 @@ console.log(`${chosen.length} designs: ${same} read the same, ${refused} refused
 for (const {name, file, old, ours} of differ.slice(0, Number(values.show))) {
   console.log(`-- ${name} (${file})`);
   const keys = new Set([...Object.keys(old), ...Object.keys(ours)]);
-  for (const key of keys) if (!isDeepStrictEqual(old[key], ours[key]) || key === 'arch' && JSON.stringify(old[key]) !== JSON.stringify(ours[key]))
+  for (const key of keys) if (JSON.stringify(old[key]) !== JSON.stringify(ours[key]))
     console.log(`   ${key}\n      now:  ${JSON.stringify(old[key])?.slice(0, 400)}\n      rust: ${JSON.stringify(ours[key])?.slice(0, 400)}`);
 }
 if (values.record && !differ.length)
