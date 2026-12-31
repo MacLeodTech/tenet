@@ -43,10 +43,15 @@ RULES = {"compose": "compose folder", "kubernetes": "kubernetes namespace", "cha
 def grouped(parts):
     """The groups of these parts. One holds what is written as fact; a stack that is all guesses holds those, and is
     itself a guess. A stack with one part is none, and so is the only stack."""
+    placed = [(part, where) for part in parts if (where := place(part))]
+    # Modules of one name in two templates are two stacks.
+    templates = {}
+    for part, where in placed:
+        if where[0] == "arm": templates.setdefault(where, set()).add(part.file)
     stacks = {}
-    for part in parts:
-        where = place(part)
-        if where: stacks.setdefault(where, []).append(part)
+    for part, where in placed:
+        if len(templates.get(where, ())) > 1: where = ("arm", f"{part.file}/{where[1]}")
+        stacks.setdefault(where, []).append(part)
     kept = []
     for where, members in stacks.items():
         facts = [p for p in members if p.certainty == "fact"]

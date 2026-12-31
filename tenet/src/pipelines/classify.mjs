@@ -64,7 +64,7 @@ function ofTask(task, inputs) {
   const tool = name === 'npm' && command(inputs, 'install') === 'custom' ? {name: 'npm', args: argsOf(inputs.customCommand)}
     : name === 'maven' ? {name: 'mvn', args: [...argsOf(inputs.goals ?? 'package'), ...argsOf(inputs.options)]}
       : name === 'gradle' ? {name: 'gradle', args: [...argsOf(inputs.tasks ?? 'build'), ...argsOf(inputs.options)]} : null;
-  if (tool) return ofCommand(tool).map(kind => ({kind, mayFail: quiet(tool, kind)}));
+  if (tool) return ofCommand(tool).map(kind => ({kind, mayFail: quiet(tool, kind), condition: mayBeEmpty(tool, kind)}));
   const mayFail = (name === 'manualvalidation' && command({command: inputs.onTimeout}, '') === 'resume') || name === 'sonarqubeanalyze';
   return TASKS.filter(([n, , when]) => n === name && (!when || when(inputs))).map(([, kind]) => ({kind, mayFail}));
 }
@@ -273,6 +273,10 @@ function ofCommand({name, args}) {
   return kinds;
 }
 
+/** Told to pass when there is nothing to run: the files do not show that anything did. */
+const mayBeEmpty = ({name, args}, kind) => (['npm', 'yarn', 'pnpm'].includes(name) && args.includes('--if-present')) ||
+  (kind === 'tests' && args.some(a => /^--passWithNoTests(=true)?$/.test(a)));
+
 /** A test or scan that reports and passes does not stop the pipeline. */
 function quiet({name, args}, kind) {
   const value = flag => {
@@ -426,9 +430,9 @@ function fromScript(script, {pipefail = false, lastOnly = false}, also) {
       // Someone turned stopping off; what follows is not trusted to stop anything.
       off;
     const condition = inBlock || exited || orBefore || (andBefore && !final);
-    const add = (kind, failing) => found.push({kind, mayFail: failing, condition, line: part.line});
+    const add = (kind, failing, empty = false) => found.push({kind, mayFail: failing, condition: condition || empty, line: part.line});
     const runs = tool(parsed);
-    for (const kind of ofCommand(runs)) add(kind, mayFail || quiet(runs, kind));
+    for (const kind of ofCommand(runs)) add(kind, mayFail || quiet(runs, kind), mayBeEmpty(runs, kind));
     for (const [kind, matches] of Object.entries(also))
       if (named(parsed, matches)) add(kind, mayFail);
   });

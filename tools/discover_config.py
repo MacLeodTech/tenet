@@ -11,8 +11,17 @@ from discover_model import Found, Link, Names, address, chosen, elsewhere, proto
 SETTINGS = re.compile(r"\.(json|ya?ml|toml|ini|cfg|conf|properties)$")
 # Files full of addresses that say nothing about what talks to what.
 NOT_SETTINGS = re.compile(r"(^|/)(package(-lock)?\.json|pnpm-lock\.yaml|[jt]sconfig[\w.]*\.json)$|(^|/)\.github/|(openapi|swagger)")
-NOT_ADDRESSES = re.compile(r"schema|homepage|repository|license|docs?|issuer|namespace", re.IGNORECASE)
+# A setting that says where something is described, not what is talked to.
+DESCRIBES = {"schema", "homepage", "repository", "license", "doc", "docs", "documentation", "issuer", "namespace"}
 NAMES_A_HOST = re.compile(r"(host|server|addr|address|url|uri|endpoint|broker|brokers)s?$", re.IGNORECASE)
+
+
+def describes(key):
+    """Whether the last word of a setting's name, apart from `url` and the like, is one of those: DOCS_URL is,
+    DOCUMENTS_URL and DOCKER_HOST are not."""
+    words = [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+", key)]
+    while words and words[-1] in ("url", "urls", "uri", "uris", "endpoint", "address", "location"): words.pop()
+    return bool(words) and (words[-1] in DESCRIBES or "".join(words[-2:]) in DESCRIBES)
 
 
 def endpoint(value):
@@ -177,7 +186,7 @@ def config(repo, files, parts, given=()):
 
     def connect(file, setting, holders=(), certain=False):
         whose, key, value, line = setting
-        if NOT_ADDRESSES.search(key): return
+        if describes(key): return
         where = endpoint(value)
         plain = re.fullmatch(r"([A-Za-z0-9_.-]+)(:[0-9]+)?", value.strip()) if NAMES_A_HOST.search(key) else None
         if where is None and not plain: return

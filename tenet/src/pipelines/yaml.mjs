@@ -2,7 +2,7 @@
 // repository holds: a file that cannot be read says why.
 import {closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, realpathSync} from 'node:fs';
 import {isAbsolute, join, relative, resolve, sep} from 'node:path';
-import {isAlias, isMap, isSeq, LineCounter, parseDocument, Scalar, visit} from 'yaml';
+import {isAlias, isMap, isSeq, LineCounter, parseAllDocuments, parseDocument, Scalar, visit} from 'yaml';
 
 const LIMIT = 1024 * 1024;
 const DEPTH = 10;
@@ -66,10 +66,16 @@ function parse(real) {
 
 function read(source) {
   try {
-    const lines = new LineCounter();
+    let lines = new LineCounter();
     // Azure repeats a `${{ if }}` key, and every system takes the last of two equal keys. Checking for them
     // also takes minutes on a file with very many keys.
-    const doc = parseDocument(source, {lineCounter: lines, merge: true, logLevel: 'silent', uniqueKeys: false});
+    const options = {lineCounter: lines, merge: true, logLevel: 'silent', uniqueKeys: false};
+    let doc = parseDocument(source, options);
+    // GitLab takes a `spec:` header, a document of its own, before the pipeline.
+    if (isMap(doc.contents) && doc.contents.items.length === 1 && doc.has('spec') && /^---/m.test(source)) {
+      const [, pipeline, ...more] = parseAllDocuments(source, {...options, lineCounter: new LineCounter()});
+      if (pipeline && !more.length) doc = parseAllDocuments(source, {...options, lineCounter: lines = new LineCounter()})[1];
+    }
     if (doc.errors.length) throw doc.errors[0];
     // GitLab's `!reference` points elsewhere in the pipeline: it must not read as the list of names it is written as.
     visit(doc, {Seq: (_, node) => node.tag === '!reference' ? new Scalar('!reference') : undefined});

@@ -15,6 +15,15 @@ const MAX_SCRIPT = 5000;
 
 const valueOf = job => key => job.get(key)?.value;
 
+/**
+ * A property as two layers give it, the later one winning. GitLab merges maps key by key, which matters for an
+ * environment: a job may add only its URL to a name written elsewhere.
+ */
+function laid(key, below, above) {
+  if (key !== 'environment' || !isObject(below?.value) || !isObject(above.value)) return above;
+  return {...above, value: {...below.value, ...above.value}};
+}
+
 /** Every top-level key with its properties, each remembering the file and place that wrote it. */
 function gather(context, file, doc, chain, conditional) {
   const {data} = doc;
@@ -30,7 +39,7 @@ function gather(context, file, doc, chain, conditional) {
     entry.line = doc.lineOf(key);
     entry.value = value;
     if (conditional) entry.conditional = true;
-    for (const [prop, v] of entries(value)) entry.props.set(prop, {value: v, file, doc, path: [key, prop]});
+    for (const [prop, v] of entries(value)) entry.props.set(prop, laid(prop, entry.props.get(prop), {value: v, file, doc, path: [key, prop]}));
     context.top.set(key, entry);
   }
 }
@@ -90,9 +99,9 @@ function extended(context, name, depth = 0) {
   for (const base of words(entry.props.get('extends')?.value).slice(0, 50)) {
     const found = extended(context, base, depth + 1);
     broken ||= found.broken;
-    for (const [k, v] of found.props) props.set(k, v);
+    for (const [k, v] of found.props) props.set(k, laid(k, props.get(k), v));
   }
-  for (const [k, v] of entry.props) props.set(k, v);
+  for (const [k, v] of entry.props) props.set(k, laid(k, props.get(k), v));
   const result = {props, broken};
   context.extended.set(name, result);
   return result;

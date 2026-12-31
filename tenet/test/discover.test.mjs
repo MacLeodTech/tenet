@@ -229,3 +229,18 @@ test('discover takes CloudFormation output that Git does not track, and wants it
   assert.equal(without.status, 2);
   assert.match(without.stderr, /--cloudformation/);
 });
+
+test('a claim is dropped once the line it was quoted from says something else', () => {
+  const dir = repo(SECRETIVE);
+  tenet(dir, 'discover');
+  assert.equal(add(dir, {add: [link]}).status, 0);
+  assert.match(draftOf(dir), /api -> queue: AMQP/);
+  // Still there: a later run keeps it.
+  assert.equal(add(dir, {}).status, 0);
+  assert.match(draftOf(dir), /api -> queue: AMQP/);
+  writeFileSync(join(dir, 'app/main.rb'), '# gone\n');
+  const r = add(dir, {});
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(draftOf(dir), /api -> queue: AMQP/);
+  assert.match(r.stdout, /Dropped an earlier claim: app\/main\.rb:1 no longer says what it did/);
+});

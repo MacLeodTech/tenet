@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {delimiter, dirname, join} from 'node:path';
 import {builtDist, temp, version} from './dist.mjs';
@@ -79,6 +80,31 @@ test('without a new enough Node, a Node download that does not match its checksu
   assert.notEqual(r.status, 0);
   assert.match(said(r), /checksum/);
   assert.ok(!existsSync(join(m.root, 'current')) && !existsSync(join(m.root, 'node')));
+});
+
+// A stand-in for the Node download, its checksum written into a copy of the script.
+test('a Node fetched for an install that then fails is not left behind', {skip: win}, () => {
+  const dist = temp();
+  cpSync(builtDist(), dist, {recursive: true});
+  const text = readFileSync(join(dist, script), 'utf8');
+  const version = /node_version=([\d.]+)/.exec(text)[1];
+  const target = `${process.platform}-${process.arch === 'arm64' ? 'arm64' : 'x64'}`;
+  const name = `node-v${version}-${target}`;
+  const from = temp();
+  mkdirSync(join(from, `v${version}`));
+  mkdirSync(join(from, name, 'bin'), {recursive: true});
+  writeFileSync(join(from, name, 'bin/node'), `#!/bin/sh\nexec '${process.execPath}' "$@"\n`);
+  chmodSync(join(from, name, 'bin/node'), 0o755);
+  const archive = join(from, `v${version}`, `${name}.tar.gz`);
+  assert.equal(spawnSync('tar', ['-czf', archive, name], {cwd: from}).status, 0);
+  const sum = createHash('sha256').update(readFileSync(archive)).digest('hex');
+  writeFileSync(join(dist, script), text.replace(new RegExp(`(${target}\\) want=)[0-9a-f]{64}`), `$1${sum}`));
+
+  const m = machine({TENET_NODE_FROM: from, TENET_INSTALL_FROM: dist, PY: join(temp(), 'no-python')}, [oldNode()]);
+  const r = spawnSync('sh', [join(dist, script)], {env: m.env, encoding: 'utf8'});
+  assert.notEqual(r.status, 0);
+  assert.match(said(r), /Fetching Node[\s\S]*install Python 3/);
+  assert.ok(!existsSync(m.root), said(r));
 });
 
 // Edits the real user PATH, so only where the machine is thrown away afterwards.

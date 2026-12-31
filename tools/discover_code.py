@@ -1,7 +1,7 @@
 """Guesses from application code: what each program is, the client libraries it uses and the addresses it names.
 
 Python is parsed, never imported; JavaScript and TypeScript are matched as text."""
-import ast, json, posixpath, re
+import ast, json, posixpath, re, warnings
 
 from discover_model import Found, Link, Part, address, chosen, elsewhere, protocol, reading, unique
 
@@ -46,7 +46,9 @@ def imported(file, text):
         return [(("/".join(m[1].split("/")[:2]) if m[1].startswith("@") else m[1].split("/")[0]), n)
                 for n, line in enumerate(text.splitlines(), 1) for m in IMPORT.finditer(line)]
     try:
-        tree = ast.parse(text)
+        with warnings.catch_warnings():   # about the code, not about what is found; they would show above an error
+            warnings.simplefilter("ignore")
+            tree = ast.parse(text)
     except Exception:   # not only SyntaxError: deep nesting raises others
         return None
     result = []
