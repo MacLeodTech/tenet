@@ -75,14 +75,14 @@ export function flowModel(arch, findings, {ran = true, repoChecks = false, block
       const r = relationships.get(t['relationship-unique-id']);
       const pairs = r ? pairsOf(r) : [];
       const says = String(t.description ?? '');
-      if (!pairs.length) return [{n: at, from: null, to: null, says, protocol: '', firewalls: [], result: 'to validate',
+      if (!pairs.length) return [{n: at, id: null, status: null, from: null, to: null, says, protocol: '', firewalls: [], result: 'to validate',
         why: ['the design has no such connection']}];
       used.add(r['unique-id']);
       const back = t.direction === 'destination-to-source';
       return pairs.map(([a, b]) => {
         const hop = hopsOf(r).find(h => h.from.id === a && h.to.id === b);
         const [result, why] = judge(r, a, b);
-        return {n: at, from: back ? b : a, to: back ? a : b, says, protocol: typeof r.protocol === 'string' ? r.protocol : '',
+        return {n: at, id: r['unique-id'], status: r.status ?? null, from: back ? b : a, to: back ? a : b, says, protocol: typeof r.protocol === 'string' ? r.protocol : '',
           firewalls: (hop?.firewalls ?? []).map(label), result, why};
       });
     });
