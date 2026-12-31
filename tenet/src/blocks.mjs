@@ -9,9 +9,9 @@ import {DesignError} from './design-error.mjs';
 
 const NAME = /^[\w-]+(\/[\w-]+)*$/;
 const BLOCK_KEYS = ['title', 'description', 'expose', 'nodes', 'connects'];
-const USE_KEYS = ['use', 'name', 'description', 'controls', 'parts', 'environment'];
+const USE_KEYS = ['use', 'name', 'description', 'controls', 'parts', 'environment', 'status', 'area', 'notes'];
 /** What a use may say of a part: its wording, more controls, and where it is deployed. Nothing that relaxes a check. */
-const PART_KEYS = ['name', 'description', 'controls', 'runtime'];
+const PART_KEYS = ['name', 'description', 'controls', 'runtime', 'status', 'area', 'notes'];
 const DEPLOYED = ['compose-service', 'terraform-address', 'kubernetes-workload'];
 const ARROW = /^\s*(.+?)\s*->\s*(.+?)\s*$/;
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -136,7 +136,8 @@ export function expand(parsed, {blocks, controls}) {
     const inside = part => `${id}.${part}`;
     nodes.set(id, {type: 'system', name: spec.name ?? block.title ?? id,
       ...(spec.description ?? block.description ? {description: spec.description ?? block.description} : {}),
-      ...(spec.controls ? {controls: spec.controls} : {}), contains: Object.keys(block.nodes).map(inside)});
+      ...(spec.controls ? {controls: spec.controls} : {}),
+      ...Object.fromEntries(['status', 'area', 'notes'].flatMap(key => spec[key] === undefined ? [] : [[key, spec[key]]])), contains: Object.keys(block.nodes).map(inside)});
     for (const [part, written] of Object.entries(block.nodes)) {
       const full = inside(part);
       if (Object.hasOwn(data.nodes, full) || nodes.has(full))
