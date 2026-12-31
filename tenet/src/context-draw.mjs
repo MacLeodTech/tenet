@@ -187,7 +187,7 @@ function warnings(model, {checked, zones}) {
     ...model.errors ? [[`✖ ${plural(model.errors, 'error')} in the design${zones ? `; see ${zones}` : ''}`, RED]] : [],
     ...model.unverified ? [[`? ${model.unverified} to validate${zones && !model.errors ? `; see ${zones}` : ''}`, '#8A6D00']] : [],
     ...(model.walls ?? []).map(([status, n]) => [`${plural(n, 'firewall')} ${LOOKS[status].word.toLowerCase()}, not drawn here`, INK]),
-    ...checked ? [] : [['The repository was not checked', GREY]],
+    ...checked ? [] : [['Design not checked', '#8A6D00']],
   ];
 }
 
