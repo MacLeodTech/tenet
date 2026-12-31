@@ -1,4 +1,5 @@
 import {isDeepStrictEqual} from 'node:util';
+import {checkContext, groupBoxes, misspellings} from './context.mjs';
 import {isSeq, LineCounter, parseDocument} from 'yaml';
 import {expand} from './blocks.mjs';
 import {DesignError} from './design-error.mjs';
@@ -10,7 +11,7 @@ const SCHEMA = 'https://calm.finos.org/release/1.2/meta/calm.json';
 /** Keys of the short form; everything else at the top level is CALM and passes through. */
 const OWN_KEYS = ['approved', 'nodes', 'connects', 'relationships', 'standards', 'blocks', 'waivers', 'accepted', 'pattern',
   'environments', 'zones'];
-const CALM_KEYS = ['$schema', '$id', 'title', 'description', 'name', 'unique-id', 'metadata', 'flows', 'controls', 'adrs', 'timelines'];
+const CALM_KEYS = ['$schema', '$id', 'title', 'description', 'name', 'unique-id', 'metadata', 'flows', 'controls', 'adrs', 'timelines', 'context'];
 
 export {DesignError};
 
@@ -342,9 +343,12 @@ export function convert(text, library) {
   if (data.accepted !== undefined && !Array.isArray(data.accepted))
     throw new DesignError('"accepted" must be a list', line('accepted'));
 
+  checkContext(data, (message, ...path) => { throw new DesignError(message, line(...path)); });
+
   const passThrough = Object.fromEntries(Object.entries(data).filter(([key]) => !OWN_KEYS.includes(key)));
   // The design as a whole takes the same short list as a part does.
   if (Array.isArray(data.controls)) passThrough.controls = expandControls(data.controls, ['controls']);
+  if (Object.hasOwn(data, 'context')) passThrough.context = data.context ?? {};
   const arch = {$schema: SCHEMA, ...passThrough, nodes, relationships};
   refuseOwnKeys(arch, message => { throw new DesignError(message, line('relationships')); });
   if (data.environments !== undefined || data.zones !== undefined)
@@ -369,6 +373,10 @@ export function convert(text, library) {
   const keyFindings = Object.keys(data).filter(key => !OWN_KEYS.includes(key) && !CALM_KEYS.includes(key))
     .map(key => ({severity: 'warning', source: 'validate', element: null, control: null,
       message: `"${key}" is not a known key, so it does nothing here; check the spelling`, file: null, line: keyLine(key)}));
+  if (arch.context) groupBoxes(arch, parsed.from, (message, id) => { throw new DesignError(message, keyLine('nodes', id)); });
+  const slips = arch.context ? misspellings(arch).map(({element, key, meant}) => ({severity: 'warning', source: 'validate',
+    element, control: null, message: `"${key}" is not a key the context view reads; did you mean "${meant}"?`, file: null,
+    line: where(element, null)})) : [];
   return {arch, meta: {blocks: parsed.from, pattern: data.pattern ?? null, waivers: data.waivers ?? [], accepted: data.accepted ?? []},
-    findings: [...keyFindings, ...changed], where};
+    findings: [...keyFindings, ...slips, ...changed], where};
 }

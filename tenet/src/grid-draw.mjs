@@ -1,4 +1,6 @@
 /** The grid of a zoned design as SVG, and the grid files a design gets. */
+import {drawContext} from './context-draw.mjs';
+import {contextModel} from './context.mjs';
 import {existsSync, readdirSync, readFileSync, rmSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
 import {crossingRows, findingsOf, writeCrossings} from './crossings.mjs';
@@ -268,6 +270,7 @@ function summary(all) {
 const stemOf = file => basename(outputsFor(file).svg, '.svg');
 const GRID = {output: 'zonesSvg', infix: '.zones', tag: 'tenet-grid'};
 const CHANGES = {output: 'changesSvg', infix: '.changes.zones', tag: 'tenet-changes-grid'};
+const CONTEXT = {output: 'contextSvg', infix: '.context', tag: 'tenet-context', draw: ({model, options}) => drawContext(model, options)};
 /** Written into each grid: whose it is, so a copy or another design's grid is never taken for it. */
 const markerFor = (file, key, kind) => `<!--${kind.tag} ${[stemOf(file), key].map(t => encodeURIComponent(t).replaceAll('-', '%2D')).join(' ')}-->`;
 const fileOf = (file, key, kind) => outputsFor(file)[kind.output].replace(/\.svg$/, key ? `-${key}.svg` : '.svg');
@@ -292,7 +295,7 @@ function writeSet(file, kind, wanted) {
     const path = fileOf(file, key, kind);
     if (!isLink(path) && existsSync(path) && !mine.some(m => m.path === path))
       throw new Error(`${basename(path)} was not written by tenet, so it was left alone; rename it`);
-    writeOwn(path, marked(picture(view), markerFor(file, key, kind)));
+    writeOwn(path, marked((kind.draw ?? picture)(view), markerFor(file, key, kind)));
     return path;
   });
   return {written, removed};
@@ -325,8 +328,19 @@ export function writeReview(file, result) {
   } catch (error) {
     failed = error;
   }
-  writeGrids(file, result);
+  for (const write of [writeGrids, writeContext]) try {
+    write(file, result);
+  } catch (error) {
+    failed ??= error;
+  }
   if (failed) throw failed;
+}
+
+/** Draw the context view of a design that asks for one, and remove one no longer asked for. */
+export function writeContext(file, {arch, findings, blocks, ran = true, repoChecks = false}) {
+  const zones = zonesOf(arch) ? basename(outputsFor(file).zonesSvg) : null;
+  return writeSet(file, CONTEXT, arch.context
+    ? [['', {model: contextModel(arch, findings, blocks), options: {checked: ran, repo: repoChecks, zones}}]] : []);
 }
 
 /** Draw the grids beside the design, and remove those no longer wanted. */
@@ -341,7 +355,10 @@ export function writeGrids(file, {arch, findings, blocks, ran = true}) {
 }
 
 /** Say on the existing grids that they are out of date. */
-export const staleGrids = (file, lines) => stale(file, GRID, lines);
+export const staleGrids = (file, lines) => {
+  stale(file, GRID, lines);
+  stale(file, CONTEXT, lines);
+};
 export const staleChangeGrids = (file, lines) => stale(file, CHANGES, lines);
 
 const LEGEND = [['+ added (green). − removed (red, dashed, drawn where it was). → moved. ~ changed (blue).', '#555555'],

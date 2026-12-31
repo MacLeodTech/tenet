@@ -22,7 +22,7 @@ export function outputsFor(file) {
   const stem = basename(file).replace(/(\.tenet)?\.ya?ml$/i, '');
   const beside = suffix => join(dirname(file), `${stem}${suffix}`);
   return {svg: beside('.svg'), compareSvg: beside('.compare.svg'), diffSvg: beside('.diff.svg'), previewSvg: beside('.preview.svg'), json: beside('.architecture.json'),
-    crossings: beside('.crossings.md'), changes: beside('.changes.md'), changesSvg: beside('.changes.zones.svg'), zonesSvg: beside('.zones.svg'),
+    crossings: beside('.crossings.md'), changes: beside('.changes.md'), changesSvg: beside('.changes.zones.svg'), zonesSvg: beside('.zones.svg'), contextSvg: beside('.context.svg'),
     addresses: beside('.addresses.yaml'), found: beside('.addresses.found.yaml'), firewallMd: beside('.firewall.md'), firewallCsv: beside('.firewall.csv'), firewallCheck: beside('.firewall-check.md')};
 }
 
@@ -113,7 +113,7 @@ export async function run(file, {repoChecks = false, repo = '.', compose, tfshow
   const all = [...applyWaivers(found, waivers, today()).map(named),
     ...acceptedProblems(meta.accepted)];
   const ran = checks.every(c => c.ran);
-  return {arch, svg: await draw(arch, all, {checked: ran, passed, subtitle}), findings: all, ran, where, passed, blocks: meta.blocks};
+  return {arch, svg: await draw(arch, all, {checked: ran, passed, subtitle}), findings: all, ran, where, passed, blocks: meta.blocks, repoChecks};
 }
 
 /** Written in place, not by rename, so an open editor preview sees the change. */

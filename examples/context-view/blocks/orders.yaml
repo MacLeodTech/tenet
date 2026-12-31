@@ -1,0 +1,9 @@
+title: Order system
+expose: web
+nodes:
+  web: {type: webclient, name: Web shop, zone: dmz}
+  api: {type: service, name: Order service, zone: app}
+  db:  {type: database, name: Order data, zone: app, status: new}
+connects:
+  - web -> api: HTTPS
+  - api -> db: TLS

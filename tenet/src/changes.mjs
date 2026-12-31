@@ -199,6 +199,19 @@ function wholes(before, after) {
 /** Security first, then what needs a look, then by part. */
 export const ordered = list => [...list].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || Number(!!b.warn) - Number(!!a.warn) || String(a.element ?? '').localeCompare(String(b.element ?? '')));
 
+/** One connection of several said another way, and nothing else about any of them different. */
+function reworded(was, now) {
+  if (!was || !now) return true;
+  const rest = now.map(entry => JSON.stringify(entry));
+  const gone = was.filter(entry => {
+    const at = rest.indexOf(JSON.stringify(entry));
+    if (at >= 0) rest.splice(at, 1);
+    return at < 0;
+  });
+  const bare = ({says, ...entry}) => JSON.stringify(entry);
+  return gone.length === 1 && rest.length === 1 && bare(gone[0]) === bare(JSON.parse(rest[0]));
+}
+
 export function changes(approved, asBuilt) {
   const [before, after] = [facts(approved), facts(asBuilt)];
   const {list, covered} = wholes(before, after);
@@ -225,11 +238,15 @@ export function changes(approved, asBuilt) {
       const bare = fact => JSON.stringify(fact.value.map(({protocol, ...rest}) => JSON.stringify(rest)).sort());
       if (JSON.stringify(before.get(pair).value) !== JSON.stringify(after.get(pair).value) && bare(old) === bare(now)) continue;
     }
-    const group = groupOf(path, old?.value, now?.value);
+    const several = old?.paired || now?.paired;
+    const group = several ? reworded(old?.value, now?.value) ? 'noted' : 'board'
+      : (now ?? old).quiet ? 'noted' : groupOf(path, old?.value, now?.value);
+    // Of several copies only what each says is shown; the rest of them has its own lines.
+    const [was, is] = [old, now].map(fact => fact?.paired ? fact.value.map(entry => entry.says ?? 'none') : fact?.value);
     // Nothing to approve, yet it can point somewhere else: an id, or an address renamed.
     const warn = isId(path) || (group === 'noted' && path[0] === 'runtime' && ADDRESSES.includes(path[2]));
-    list.push({group, element, message: messageOf(path, old?.value, now?.value),
-      control: controlOf(path), ...warn ? {warn} : {}, was: shown(path, old?.value, now?.value), now: shown(path, now?.value, old?.value)});
+    list.push({group, element, message: messageOf(path, was, is),
+      control: controlOf(path), ...warn ? {warn} : {}, was: shown(path, was, is), now: shown(path, is, was)});
   }
   return ordered(list);
 }

@@ -29,7 +29,7 @@ export function textWidth(text, size) {
 }
 
 /** `text` on at most `count` lines of `width`; what does not fit ends in "…". */
-function wrap(text, size, width, count) {
+export function wrap(text, size, width, count) {
   const lines = [];
   let rest = [...clean(text)];
   while (rest.length && lines.length < count) {
@@ -115,7 +115,7 @@ const OWN_ICONS = {
 const PACK_ICONS = {secrets: 'azure:key-vault', queue: 'messaging:message-queue', logs: 'ai:observability', cluster: 'azure:aks'};
 const packIcon = type => resolvePackNode(String(type))?.icon.replace(/<svg[^>]*>|<\/svg>/g, '');
 
-function icon(node, kind, x, y, colour) {
+export function icon(node, kind, x, y, colour) {
   // A type from the icon packs that is not one of ours keeps its own drawing.
   const drawing = (kind ? (PACK_ICONS[kind] ? packIcon(PACK_ICONS[kind]) : OWN_ICONS[kind]) : packIcon(node['node-type']))
     ?? OWN_ICONS.system;

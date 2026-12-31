@@ -26,6 +26,17 @@
     "timelines": {
       "description": "CALM timelines."
     },
+    "context": {
+      "description": "Asks for the context picture; {} is enough.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "banner": {
+          "description": "Said across the top of the picture.",
+          "type": "string"
+        }
+      }
+    },
     "standards": {
       "description": "The standards this design must meet.",
       "type": "object",
@@ -280,6 +291,21 @@
             "system"
           ]
         },
+        "status": {
+          "description": "In the context picture: whether this is new, going away, or staying.",
+          "enum": ["new", "retained", "retiring", "planned", "transitional", "out-of-scope"]
+        },
+        "area": {
+          "description": "In the context picture: where the box goes.",
+          "enum": ["people", "inbound", "solution", "outbound", "supporting"]
+        },
+        "notes": {
+          "description": "In the context picture: short lines inside the box.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "controls": {
           "$ref": "#/definitions/controls"
         },
@@ -334,6 +360,14 @@
         "null"
       ],
       "properties": {
+        "says": {
+          "description": "In the context picture: what the key says of this connection.",
+          "type": "string"
+        },
+        "status": {
+          "description": "In the context picture: whether this is new, going away, or staying.",
+          "enum": ["new", "retained", "retiring", "planned", "transitional", "out-of-scope"]
+        },
         "protocol": {
           "$ref": "#/definitions/protocol"
         },
