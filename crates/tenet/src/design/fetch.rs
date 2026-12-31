@@ -88,7 +88,7 @@ pub struct Found {
     pub warning: Option<String>,
 }
 
-fn git(cwd: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
+fn git_command(cwd: &Path, args: &[&str]) -> Command {
     let mut command = Command::new("git");
     command
         .args(SAFE)
@@ -98,7 +98,19 @@ fn git(cwd: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
     for name in OWN_REPOSITORY {
         command.env_remove(name);
     }
-    run(command, args[0], timeout)
+    command
+}
+
+fn git(cwd: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
+    run(git_command(cwd, args), args[0], timeout)
+}
+
+/// `GIT_TERMINAL_PROMPT` does not reach SSH, which asks on the terminal itself: about a host it
+/// does not know, or for a passphrase. This has it fail instead. Where the user says how SSH is
+/// run, or has a helper that asks for them, that is left as it is.
+fn ssh_command(set: impl Fn(&str) -> bool, configured: bool) -> Option<&'static str> {
+    let own = ["GIT_SSH_COMMAND", "GIT_SSH", "SSH_ASKPASS"];
+    (!configured && !own.iter().any(|name| set(name))).then_some("ssh -o BatchMode=yes")
 }
 
 /// How long output is still waited for once Git has exited.
@@ -225,7 +237,13 @@ fn fetch_tag(
         let run = |args: &[&str]| git(&temp, args, timeout);
         run(&["init", "-q"])?;
         let tag = format!("refs/tags/{version}");
-        run(&["fetch", "-q", "--depth", "1", "--", from, &tag])?;
+        let mut command = git_command(&temp, &["fetch", "-q", "--depth", "1", "--", from, &tag]);
+        let configured = run(&["config", "--get", "core.sshCommand"]).is_ok();
+        let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+        if let Some(ssh) = ssh_command(set, configured) {
+            command.env("GIT_SSH_COMMAND", ssh);
+        }
+        self::run(command, "fetch", timeout)?;
         let commit = run(&["rev-parse", "FETCH_HEAD^{commit}"])?;
         run(&["checkout", "-q", &commit])?;
         let dir = entries.join(&commit);
@@ -371,6 +389,15 @@ fn write_own(file: &Path, data: &str) -> Result<(), String> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ssh_is_told_not_to_ask_only_when_nothing_of_the_users_says_how_to_sign_in() {
+        assert_eq!(ssh_command(|_| false, false), Some("ssh -o BatchMode=yes"));
+        for own in ["GIT_SSH_COMMAND", "GIT_SSH", "SSH_ASKPASS"] {
+            assert_eq!(ssh_command(|name| name == own, false), None, "{own}");
+        }
+        assert_eq!(ssh_command(|_| false, true), None, "core.sshCommand");
+    }
 
     /// Git can leave a helper running that holds its output open, as an ssh master does.
     #[test]
