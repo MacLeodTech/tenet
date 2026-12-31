@@ -1,0 +1,13 @@
+VIOLATION T-NODE (node 'api'): attr  [no --tfshow plan JSON given]
+VIOLATION T-NODE (node 'api'): ports  [SEC-PORT-01 reads every rule in the plan: put it on the design]
+VIOLATION T-NODE (node 'api'): set  [could not be judged: no --tfshow plan JSON given]
+NOT VERIFIED SEC-NET (design): not verified: no check of this control reads a Terraform plan
+NOT VERIFIED Z1 (design): not verified: no check of this control reads a Terraform plan
+NOT VERIFIED Z2 (design): not verified: no check of this control reads a Terraform plan
+NOT VERIFIED Z3 (design): not verified: no check of this control reads a Terraform plan
+NOT VERIFIED Z4 (design): not verified: no check of this control reads a Terraform plan
+NOT VERIFIED T-NODE (node 'api'): expose  [not verified: no --tfshow plan JSON given]
+NOT VERIFIED T-ENC (node 'db'): enc  [not verified: no --tfshow plan JSON given]
+NOT VERIFIED T-TLS (node 'db'): tls  [not verified: only TLS 1.2 or higher is checked, not 1.3]
+NOT VERIFIED T-TLS (node 'db'): tls  [not verified: no --tfshow plan JSON given]
+NOT VERIFIED T-NONE (node 'db'): not verified: no check of this control reads a Terraform plan

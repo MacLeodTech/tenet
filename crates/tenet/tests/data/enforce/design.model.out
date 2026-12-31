@@ -1,0 +1,7 @@
+VIOLATION SEC-NET (design): through the waf  [path skips a required hop: user -> api -> db]
+VIOLATION SEC-NET (design): back  [no path db -> user in the model]
+VIOLATION Z1 (relationship 'r1'): z1  [web -> api]
+VIOLATION Z2 (relationship 'r1'): z2  [web -> api]
+VIOLATION Z3 (relationship 'r1'): z3  [web -> api]
+VIOLATION Z4 (relationship 'r1'): z4  [web -> api]
+NOT VERIFIED Z4 (relationship 'r2'): z4  [not verified: it cannot be told whether carrier-pigeon is encrypted]
