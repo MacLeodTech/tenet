@@ -4,6 +4,7 @@
 
 pub mod findings;
 mod model;
+pub mod repo;
 
 use crate::py::{self, truthy};
 use findings::{Element, Findings, NO_PLAN, Subject};
@@ -183,11 +184,26 @@ fn controls(arch: &Value) -> Result<Vec<Control<'_>>, String> {
     Ok(found)
 }
 
+/// The controls whose parts may say where their code is. Another control may mean something else
+/// by these words.
+const PART_CODE: [&str; 2] = ["SEC-AUTHN-01", "SEC-LOG-01"];
+
+fn part_code(control: &Control) -> bool {
+    control
+        .id
+        .as_str()
+        .is_some_and(|id| PART_CODE.contains(&id))
+        && ["code", "marker", "handlers", "routes"]
+            .iter()
+            .any(|k| control.config.get(k).is_some())
+}
+
 struct Run<'a> {
     arch: &'a Value,
     options: &'a Options,
     nodes: &'a [Value],
     out: Findings,
+    searched: repo::Searched,
 }
 
 /// What a control's sources could not judge: the message of the check, and why.
@@ -240,12 +256,21 @@ impl<'a> Run<'a> {
             "paths-must-traverse" => {
                 model::paths_must_traverse(&mut self.out, self.arch, self.nodes, about, check)?;
             }
-            "forbid-pattern"
-            | "require-pattern"
-            | "forbid-file"
-            | "compose-socket-holders"
-            | "compose-images-pinned"
-            | "compose-not-published" => {
+            "forbid-pattern" => repo::forbid_pattern(
+                &mut self.out,
+                &mut self.searched,
+                &self.options.repo,
+                about,
+                check,
+            )?,
+            "require-pattern" if part_code(control) => {
+                return Err("a part's own code is not ported yet".into());
+            }
+            "require-pattern" => {
+                repo::require_pattern(&mut self.out, &self.options.repo, about, check)?;
+            }
+            "forbid-file" => repo::forbid_file(&mut self.out, &self.options.repo, about, check)?,
+            "compose-socket-holders" | "compose-images-pinned" | "compose-not-published" => {
                 return Err(format!("{kind} is not ported yet"));
             }
             other => {
@@ -320,6 +345,7 @@ pub fn run(arch: &Value, options: &Options) -> Result<Report, String> {
             only: options.only,
             ..Findings::default()
         },
+        searched: Default::default(),
     };
     let mut report = Report::default();
     for control in controls(arch)? {
