@@ -1,13 +1,16 @@
 //! Reading a design file into CALM, as `tenet/src/yaml-to-calm.mjs` and the files it uses do.
 
+pub mod blocks;
 pub mod context;
 mod controls;
 mod convert;
+pub mod fetch;
 pub mod flows;
 pub mod js;
 pub mod library;
-pub mod run;
+pub mod load;
 mod source;
+pub mod standards;
 pub mod yaml;
 pub mod zones;
 
@@ -99,4 +102,33 @@ pub(crate) fn arrow(pair: &str) -> Option<(&str, &str)> {
         let (source, destination) = (pair[..at].trim(), pair[at + 2..].trim());
         (!source.is_empty() && !destination.is_empty()).then_some((source, destination))
     })
+}
+
+/// A path as Node's `resolve` gives it: from `base`, with `.` and `..` worked out by name.
+pub(crate) fn resolve(
+    base: &std::path::Path,
+    path: impl AsRef<std::path::Path>,
+) -> std::path::PathBuf {
+    use std::path::Component;
+    let joined = base.join(path);
+    let joined = std::path::absolute(&joined).unwrap_or(joined);
+    let mut out = std::path::PathBuf::new();
+    for part in joined.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Whether a path that exists is in a folder once links are followed.
+pub(crate) fn within(folder: &std::path::Path, path: &std::path::Path) -> bool {
+    match (folder.canonicalize(), path.canonicalize()) {
+        (Ok(folder), Ok(path)) => path.starts_with(folder),
+        _ => false,
+    }
 }

@@ -23,7 +23,7 @@ fn usage() -> u8 {
 
 /// One line of JSON for each design named. Exit 1 if any could not be read.
 fn design_command(args: &[String]) -> u8 {
-    let mut options = design::run::Options::default();
+    let mut options = design::load::Options::default();
     let mut files = Vec::new();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -32,6 +32,9 @@ fn design_command(args: &[String]) -> u8 {
                 Some(folder) => options.library.push(folder.into()),
                 None => return usage(),
             },
+            "--update-standards" => options.update = true,
+            "--locked" => options.locked = true,
+            "--offline" => options.offline = true,
             option if option.starts_with('-') => return usage(),
             file => files.push(PathBuf::from(file)),
         }
@@ -42,7 +45,7 @@ fn design_command(args: &[String]) -> u8 {
     let mut out = std::io::stdout().lock();
     let mut code = 0;
     for file in files {
-        let (report, read) = design::run::design(&file, &options);
+        let (report, read) = design::load::line(&file, &options);
         code = code.max(u8::from(!read));
         let _ = writeln!(out, "{report}");
     }

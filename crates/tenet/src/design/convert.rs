@@ -1,5 +1,6 @@
 //! A design's data as CALM: `convert` of `yaml-to-calm.mjs`.
 
+use super::blocks;
 use super::controls::{self, Holder};
 use super::library::Library;
 use super::source::{Part, Source, at, key};
@@ -129,11 +130,12 @@ impl Relationships {
 pub fn convert(text: &str, library: &Library) -> Result<Converted, DesignError> {
     let document = yaml::read(text)?;
     let written = Source::new(&document);
-    from_source(&written, &written, library, Vec::new())
+    let (source, from) = blocks::expand(&document, library)?;
+    from_source(&written, &source, library, from)
 }
 
 /// `written` is the file as it is, `source` the same with its blocks written out.
-pub(crate) fn from_source(
+fn from_source(
     written: &Source,
     source: &Source,
     library: &Library,

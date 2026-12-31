@@ -30,6 +30,8 @@ pub struct Library {
     pub controls: Vec<(String, Control)>,
     pub url_map: HashMap<String, Schema>,
     pub limits: Option<Value>,
+    /// Where the design's blocks are, when it names them.
+    pub blocks: Option<super::blocks::Blocks>,
 }
 
 macro_rules! inside {

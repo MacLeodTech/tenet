@@ -130,14 +130,15 @@ fn name_of(id: &str, settings: &Map<String, Value>) -> String {
 pub(crate) fn apply(arch: &mut Value, written: &Value) -> Result<(), Failed> {
     let (Some(environments), Some(zones)) = (written.get("environments"), written.get("zones"))
     else {
-        let missing = if written.get("zones").is_none() {
-            "zones"
-        } else {
+        // The error points at the half that is written.
+        let there = if written.get("zones").is_none() {
             "environments"
+        } else {
+            "zones"
         };
         return Err((
             "a zoned design needs both \"environments\" and \"zones\"".into(),
-            vec![key(missing)],
+            vec![key(there)],
         ));
     };
     let environments: Vec<Environment> = declared(environments, "environment", &ENVIRONMENT_KEYS)?

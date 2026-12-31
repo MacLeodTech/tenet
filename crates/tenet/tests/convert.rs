@@ -419,6 +419,16 @@ fn each_part_has_a_place_and_each_connection_its_borders() {
 }
 
 #[test]
+fn a_design_with_only_half_of_its_zones_names_the_half_written() {
+    refused("title: x\nzones: {app: {}}\nnodes: {}\n", 2, "needs both");
+    refused(
+        "title: x\n\nenvironments: {prod: {}}\nnodes: {}\n",
+        3,
+        "needs both",
+    );
+}
+
+#[test]
 fn the_library_inside_is_the_one_in_the_repository() {
     let controls = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../controls");
     let on_disk = tenet::design::library::load(&[controls]).unwrap();
