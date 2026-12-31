@@ -95,7 +95,7 @@ export function flowModel(arch, findings, {ran = true, repoChecks = false, block
   });
 
   return {title: arch.title ?? 'Design', label, journeys, unexplained: unexplained(arch, used, blocks), ran, repoChecks,
-    errors: findings.filter(f => f.severity === 'error'), unverified: findings.filter(f => f.unverified).length};
+    errors: findings.filter(f => f.severity === 'error')};
 }
 
 const cell = value => markdown(String(value).replace(/\s+/g, ' '));

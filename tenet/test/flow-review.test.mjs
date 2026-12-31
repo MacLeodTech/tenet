@@ -2,6 +2,13 @@
 import './scratch.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {readSide} from '../src/approved.mjs';
+import {changes} from '../src/changes.mjs';
+import {design} from './changes-fixture.mjs';
 import {fileURLToPath} from 'node:url';
 import {flowContext} from '../src/flow-context.mjs';
 import {flowModel, flowsMarkdown} from '../src/flow-model.mjs';
@@ -121,4 +128,92 @@ test('a second use of a block in the same environment is not explained by the fi
 test('the zones style says when a step of a part to itself has no number on the grid', () => {
   const found = made(ZONED.replace('connects:\n', 'connects:\n  - api -> api: HTTPS\n') + journey(['api -> api: Retries']));
   assert.match(draw(flowZones, found).svg, /1 step from a part to itself has no number on the grid/);
+});
+
+test('two connections a step cannot tell apart are to be merged, not told apart by protocol', () => {
+  const twice = PAIR.replace('  - a -> b: HTTPS\n', '  - a -> b: HTTPS\n  - a -> b: HTTPS\n');
+  for (const step of ['a -> b: Goes', 'a -> b: {says: Goes, protocol: HTTPS}'])
+    assert.throws(() => made(twice + journey([step])), error => /merge/.test(error.message) && !/say which with/.test(error.message), step);
+});
+
+test('the steps legend says what a line crossed without a dot means', () => {
+  const {svg} = draw(flowSteps, made(ZONED + journey(['user -> web: In'])));
+  assert.match(svg, /without a dot only crosses/);
+});
+
+test('a firewall drawn as two lines puts one dot on a step that passes it', () => {
+  const text = `environments:
+  prod: {}
+zones:
+  a1: {cloud: aws}
+  b1: {cloud: azure}
+  a2: {cloud: aws}
+  b2: {cloud: azure}
+nodes:
+${['a1', 'b1', 'a2', 'b2'].map(z => `  p${z}: {type: service, zone: ${z}, environment: prod}`).join('\n')}
+  wall: {type: network, name: Cloud edge, guards: [aws, azure]}
+connects:
+  - pa1 -> pb1: HTTPS
+  - pa2 -> pb2: HTTPS
+  - pa1 -> pb2: HTTPS
+` + journey(['pa1 -> pb1: One', 'pa2 -> pb2: Two', 'pa1 -> pb2: Three']);
+  const {layout} = draw(flowSteps, made(text));
+  assert.equal(layout.walls.length, 2);
+  assert.deepEqual(layout.arrows.map(a => a.dots.length), [1, 1, 1]);
+});
+
+/** Room for an arrowhead at each end of a line that has one, clear of every label. */
+function clearOfHeads(labels, lines) {
+  for (const {points} of lines) for (const [end, next] of [[points[0], points[1]], [points.at(-1), points.at(-2)]]) {
+    const way = Math.hypot(next.x - end.x, next.y - end.y);
+    const head = {x: end.x + (next.x - end.x) / way * 4.5 - 4.5, y: end.y + (next.y - end.y) / way * 4.5 - 4.5, width: 9, height: 9};
+    for (const label of labels) assert.ok(!overlaps(rectOf(label), head), `${label.label} covers an arrowhead`);
+  }
+}
+
+const STACKED = ZONED.replace('  - api -> job: HTTPS\n', '  - api -> job: HTTPS\n  - web -> api: HTTPS\n  - api -> api: HTTPS\n');
+
+test('a tall number label leaves the arrowheads of an up-down line clear', () => {
+  const found = made(STACKED + journey(Array.from({length: 30}, (_, i) => i % 2 ? 'web -> api: On' : 'user -> web: In')));
+  const context = draw(flowContext, found).layout, zones = draw(flowZones, found).layout;
+  clearOfHeads(context.lines, context.lines);
+  clearOfHeads(zones.badges, zones.lines);
+  for (const [labels, layout] of [[context.lines, context], [zones.badges, zones]])
+    for (const label of labels) for (const box of layout.boxes) assert.ok(!overlaps(rectOf(label), box), `${label.label} covers ${box.id}`);
+});
+
+test('a wide number label leaves the loop of a part to itself in sight', () => {
+  const {layout} = draw(flowContext, made(STACKED + journey(Array.from({length: 20}, (_, i) => i % 2 ? 'api -> job: Works' : 'api -> api: Again'))));
+  const loop = layout.lines.find(l => l.points[0].x !== l.points.at(-1).x && l.points[0].y === l.points.at(-1).y);
+  const xs = loop.points.map(p => p.x);
+  assert.ok(Math.max(...xs) - Math.min(...xs) >= loop.width + 20, `${Math.max(...xs) - Math.min(...xs)} for a label of ${loop.width}`);
+  clearOfHeads([loop], [loop]);
+});
+
+test('the zones legend explains a firewall of one environment', () => {
+  const own = ZONED.replace('guards: [internet, dmz]}', 'guards: [internet, dmz], environment: prod}');
+  assert.match(draw(flowZones, made(own + journey(['user -> web: In']))).svg, /solid there and dashed beyond/);
+  assert.doesNotMatch(draw(flowZones, made(ZONED + journey(['user -> web: In']))).svg, /dashed beyond/);
+});
+
+test('a null in a CALM list of flows is reported, not a crash', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'flow-null-'));
+  const file = join(dir, 'd.tenet.yaml');
+  writeFileSync(file, 'nodes:\n  a: {type: service}\nflows:\n  - null\n');
+  const done = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/tenet.mjs', import.meta.url)), 'check', file, '--repo', dir], {encoding: 'utf8'});
+  assert.doesNotMatch(done.stdout + done.stderr, /Cannot read properties/);
+  assert.equal(done.status, 1, done.stdout + done.stderr);
+});
+
+test('a changed step is named, not both journeys printed whole', async () => {
+  const orders = steps => text => `flows:\n  order:\n    name: Orders\n    steps:\n${steps.map(s => `      - ${s}\n`).join('')}${text}`;
+  const diffed = async (before, after) => (await changes(await readSide(design(orders(before))), await readSide(design(orders(after)))))
+    .find(c => /order/.test(c.message));
+  const BUY = 'customer -> waf: Buys', REPLY = 'waf -> customer: Confirms';
+  const reworded = await diffed([BUY, REPLY], [BUY, 'waf -> customer: Refuses']);
+  assert.equal(reworded.message, `'order' steps: step 2: waf -> customer "Confirms" -> waf -> customer "Refuses"`);
+  assert.equal(reworded.was, 'waf -> customer "Confirms"');
+  assert.equal(reworded.now, 'waf -> customer "Refuses"');
+  assert.equal((await diffed([BUY], [BUY, REPLY])).message, `'order' steps: step 2 added: waf -> customer "Confirms"`);
+  assert.equal((await diffed([REPLY, BUY], [BUY])).message, `'order' steps: step 1 removed: waf -> customer "Confirms"`);
 });

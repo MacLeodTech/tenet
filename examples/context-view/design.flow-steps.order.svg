@@ -60,6 +60,6 @@
 <text x="141.5" y="697" font-family="sans-serif" font-size="11.5" fill="#1C1C1C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">Shows the receipt</text>
 <circle cx="252" cy="708" r="4.5" fill="#374151"/>
 <text x="141.5" y="729" font-family="sans-serif" font-size="10.5" fill="#8A6D00" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">HTTPS · passes Edge firewall · ? to validate</text>
-<text x="24" y="756" font-family="sans-serif" font-size="11" fill="#555555">A thick line is a firewall. A dot is where a step passes it.</text>
+<text x="24" y="756" font-family="sans-serif" font-size="11" fill="#555555">A thick line is a firewall. A dot is where a step passes it; an arrow without a dot only crosses it on the page.</text>
 <!--tenet-flow-steps design order-->
 </svg>

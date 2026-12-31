@@ -112,8 +112,13 @@ export function placeLabels(drawn, boxes) {
   const apart = (p, size, o) => round9(size) && round9(o.size) ? Math.hypot(o.x - p.x, o.y - p.y) >= 19
     : Math.abs(o.x - p.x) >= (size.width + o.size.width) / 2 + 1 || Math.abs(o.y - p.y) >= (size.height + o.size.height) / 2 + 1;
   const free = (p, size) => squares(p, size).every(key => (taken.get(key) ?? []).every(o => apart(p, size, o)));
-  const clear = (p, size) => boxes.every(r => round9(size) ? away(p, r) >= 10
-    : p.x + size.width / 2 < r.x || p.x - size.width / 2 > r.x + r.width || p.y + size.height / 2 < r.y || p.y - size.height / 2 > r.y + r.height);
+  // A label of several numbers is big enough to hide which way a line goes, so it keeps off the ends too.
+  const ends = drawn.flatMap(({points}) => [[points[0], points[1]], [points.at(-1), points.at(-2)]].map(([end, next]) => {
+    const length = Math.hypot(next.x - end.x, next.y - end.y) || 1;
+    return {x: end.x + (next.x - end.x) / length * 4.5 - 4.5, y: end.y + (next.y - end.y) / length * 4.5 - 4.5, width: 9, height: 9};
+  }));
+  const apartFrom = (p, {width, height}) => r => p.x + width / 2 < r.x || p.x - width / 2 > r.x + r.width || p.y + height / 2 < r.y || p.y - height / 2 > r.y + r.height;
+  const clear = (p, size) => round9(size) ? boxes.every(r => away(p, r) >= 10) : boxes.every(apartFrom(p, size)) && ends.every(apartFrom(p, size));
   const find = (points, fits) => {
     for (const p of along(points)) if (fits(p)) return p;
     return null;
@@ -150,6 +155,11 @@ export function layoutContext(model) {
     const gap = Math.max(grid.at.get(line.from).column, grid.at.get(line.to).column);
     across[gap] = Math.max(across[gap], size.width + 28);
   });
+  // And a tall one needs height in the gap a short up-down line runs through.
+  model.lines.forEach((line, i) => {
+    const size = labelOf(line), {straight, first, lane} = routes[i];
+    if (!straight && lane === undefined && size.height > 18) down[first] = Math.max(down[first], size.height + 30);
+  });
   // A box with very many lines is wider, and its column with it, so that their ends stay apart.
   const ends = new Map();
   for (const r of routes.filter(r => !r.straight)) for (const [box, gap] of [[r.a, r.first], [r.b, r.last]]) {
@@ -179,6 +189,14 @@ export function layoutContext(model) {
   }
   for (const list of sides.values())
     list.sort((a, b) => a.other - b.other || a.r.n - b.r.n).forEach((p, i) => p.r[p.end] = p.box.x + p.box.width * (i + 1) / (list.length + 1));
+
+  // The loop of a part to itself is wider than its numbers, so that both its sides show.
+  routes.forEach((r, i) => {
+    const {width} = labelOf(model.lines[i]);
+    if (r.a !== r.b || width === 18) return;
+    const middle = (r.start + r.end) / 2, half = Math.max(Math.abs(r.end - r.start), width + 24) / 2;
+    [r.start, r.end] = r.start < r.end ? [middle - half, middle + half] : [middle + half, middle - half];
+  });
 
   // A box above a gap and one below it must not put their ends on one upright line.
   const taken = new Map();

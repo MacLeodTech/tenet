@@ -89,14 +89,24 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
     const id = relationship['unique-id'];
     called.set(id, [...called.get(id) ?? [], ...pairs.length ? pairs : [[kind, holder?.container ?? id]]].sort(byText));
   }
-  // A pattern speaks of relationships by their ids.
   /** What a journey's step stands on. Of several connections between the same parts, which one counts. */
   const stepOn = new Map(relationships.map(({relationship, pairs}) => {
     const id = relationship['unique-id'];
     const several = pairs.some(pair => copies.get(JSON.stringify(pair)) > 1);
     return [id, several ? [called.get(id), canon({protocol: relationship.protocol ?? null, controls: relationship.controls ?? null})] : called.get(id)];
   }));
+  // A pattern speaks of relationships by their ids.
   const idsMatter = pattern !== undefined || [...sets.values()].some(rules => rules.some(rule => rule.pattern !== undefined));
+
+  const byId = new Map(relationships.map(found => [found.relationship['unique-id'], found]));
+  /** A journey's step as a reader of the change list would write it. */
+  const stepSaid = step => {
+    const {relationship, pairs = []} = byId.get(step['relationship-unique-id']) ?? {};
+    const back = step.direction === 'destination-to-source';
+    const several = pairs.some(pair => copies.get(JSON.stringify(pair)) > 1);
+    const ends = pairs.map(([a, b]) => back ? `${b} -> ${a}` : `${a} -> ${b}`).join(', ') || String(step['relationship-unique-id']);
+    return `${ends}${several && relationship.protocol ? ` (${relationship.protocol})` : ''} "${step.description ?? ''}"`;
+  };
 
   const paired = new Map();
   for (const {relationship, type, kind, holder, pairs} of relationships) {
@@ -165,6 +175,8 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
     const transitions = Array.isArray(steps.transitions) ? steps.transitions.map(step => isObject(step) && stepOn.has(step['relationship-unique-id'])
       ? {...step, 'relationship-unique-id': stepOn.get(step['relationship-unique-id'])} : step) : steps.transitions;
     collect(['flow', id], {...steps, transitions}, id);
+    if (Array.isArray(steps.transitions) && steps.transitions.every(isObject))
+      all.get(JSON.stringify(['flow', id])).steps = [...steps.transitions].sort((a, b) => a['sequence-number'] - b['sequence-number']).map(stepSaid);
     for (const [key, value] of [['name', name], ['description', description]]) if (value !== undefined) collect(['flow', id, key], value, id);
   }
 

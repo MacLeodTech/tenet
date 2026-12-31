@@ -154,7 +154,9 @@ export function flowSteps(arch, model, journey) {
     let line = null;
     if (arrow) {
       line = y + 8;
-      const dots = walls.filter(w => step.firewalls.includes(w.name) && w.x > Math.min(from, to) && w.x < Math.max(from, to)).map(w => w.x);
+      // A firewall drawn as two lines is still passed once.
+      const dots = walls.filter(w => step.firewalls.includes(w.name) && w.x > Math.min(from, to) && w.x < Math.max(from, to))
+        .filter((w, i, all) => all.findIndex(other => other.name === w.name) === i).map(w => w.x);
       // A part that calls itself gets a small loop.
       const path = arrow.a === arrow.b ? `M${from} ${line - 6}h34v12h-34` : `M${from} ${line}L${to} ${line}`;
       parts.push(`<path class="tenet-line" d="${path}" fill="none" stroke="${look.colour}" stroke-width="${look.width}"${look.dash && ` stroke-dasharray="${look.dash}"`} ` +
@@ -179,7 +181,7 @@ export function flowSteps(arch, model, journey) {
   parts.push(...columns.map(boxSvg), ...words);
   if (walls.length) {
     y = bottom + 8;
-    put('A thick line is a firewall. A dot is where a step passes it.', MARGIN, 11, `fill="${GREY}"`, 15);
+    put('A thick line is a firewall. A dot is where a step passes it; an arrow without a dot only crosses it on the page.', MARGIN, 11, `fill="${GREY}"`, 15);
   }
   const height = Math.ceil(y + 16);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n${parts.join('\n')}\n</svg>\n`;

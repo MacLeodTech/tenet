@@ -41,7 +41,7 @@ function connectionOf(relationships, a, b, protocol, fail) {
   // Alike both ways: the one the way the step goes is the request.
   const along = usable.filter(c => c.forward);
   const found = along.length ? along : usable;
-  if (found.length > 1) fail(`there are two connections between '${a}' and '${b}'; say which with "protocol"`);
+  if (found.length > 1) fail(`there are two connections between '${a}' and '${b}' with the same protocol, so a step cannot tell them apart; merge them`);
   if (found[0].targets > 1) fail(`'${found[0].r['unique-id']}' goes to several parts, so a step cannot say which; write it under "connects"`);
   return found[0];
 }

@@ -29,6 +29,7 @@ const STYLE = {
   plain: {colour: '#6B7280', width: 1.4, dash: '', sign: ''},
 };
 const RANK = {failed: 3, 'to validate': 2, waived: 1};
+const OWN_WALL = 'A firewall of one environment is solid there and dashed beyond, where connections from outside pass it.';
 /** What differs from the approved design. "moved" is for parts and firewalls. */
 const MARKS = {added: {colour: '#1E7D32', sign: '+'}, removed: {colour: '#C0392B', sign: '−'},
   moved: {colour: '#1F5FBF', sign: '→'}, changed: {colour: '#1F5FBF', sign: '~'}};
@@ -154,7 +155,7 @@ const flag = (at, {mark, word}) => `<g class="tenet-mark" data-for="${escapeXml(
 /** One grid: the parts and connections given, placed by the model. */
 function picture({model, parts, connections, names, title, subtitle, findings, ran, holds = new Map(), marks, walls = new Map(), legend, journey}) {
   const size = node => sizeOf(node, controlIds(node));
-  const placed = layoutGrid(model, parts, connections, size, journey?.gap);
+  const placed = layoutGrid(model, parts, connections, size, journey?.gap, journey?.rise);
   const byId = new Map(parts.map(n => [n['unique-id'], n]));
   const failing = journey ? new Set(parts.map(n => n['unique-id']).filter(journey.failed))
     : new Set(findings.filter(f => f.severity === 'error').map(f => holds.get(f.element) ?? f.element));
@@ -175,7 +176,7 @@ function picture({model, parts, connections, names, title, subtitle, findings, r
 
   const rows = legend ? [...legend] : [['Red ✖ breaks a rule. Amber dashed ? is for a person to validate. A firewall\'s own rules are not read.', GREY],
     ['A dot is where a connection passes a firewall. A line without one only crosses that firewall on the page.', GREY],
-    ['A firewall of one environment is solid there and dashed beyond, where connections from outside pass it.', GREY]];
+    [OWN_WALL, GREY]];
   // A journey says what is wrong above and in its key, not as a list of the design's findings.
   for (const f of journey ? [] : findings)
     rows.push([[f.severity === 'error' ? '✖' : '⚠', f.element && `${f.element}:`, f.control, f.message].filter(Boolean).join(' '),
@@ -251,7 +252,8 @@ export function flowZones(arch, model, journey) {
   const own = journey.steps.filter(s => shown.has(s.from) && s.from === s.to).length;
   if (own) warnings.splice(-1, 0, [`? ${own} step${own > 1 ? 's' : ''} from a part to itself ${own > 1 ? 'have' : 'has'} no number on the grid`, '#8A6D00']);
   // Parts side by side stand far enough apart for the numbers between them and their arrowheads.
-  const widest = Math.max(0, ...connections.map(c => numbersOf({label: ranges(c.steps.map(s => s.n))}).width));
+  const sizes = connections.map(c => numbersOf({label: ranges(c.steps.map(s => s.n))}));
+  const widest = Math.max(0, ...sizes.map(s => s.width)), tallest = Math.max(0, ...sizes.map(s => s.height));
   let layout;
   const under = (placed, width, from) => {
     const dots = placed.lines.flatMap((line, i) => passes(line.points, placed.bars, connections[i].firewalls))
@@ -278,8 +280,9 @@ export function flowZones(arch, model, journey) {
       badges: badges.map((b, i) => badge(b, connections[i].result !== 'plain' ? styleOf(connections[i].result).colour : INK))};
   };
   const svg = picture({...all, parts, connections, title: journey.name, subtitle: 'Environments and zones: this journey', findings: [],
-    legend: [['A dot is where a step passes a firewall. A line without one only crosses that firewall on the page.', GREY]],
-    journey: {failed, under, gap: widest > 18 ? Math.max(48, widest + 28) : undefined}});
+    legend: [['A dot is where a step passes a firewall. A line without one only crosses that firewall on the page.', GREY],
+      ...all.model.firewalls.some(f => f.environment) ? [[OWN_WALL, GREY]] : []],
+    journey: {failed, under, gap: widest > 18 ? Math.max(48, widest + 28) : undefined, rise: tallest > 18 ? tallest + 8 : undefined}});
   return {svg: `${svg}\n`, layout};
 }
 
