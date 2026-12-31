@@ -105,3 +105,12 @@ test('watch writes them, and marks them when the design breaks', async t => {
   await until('d.flow.order.svg', /tenet-banner/);
   await until('d.flows.md', /Out of date/);
 });
+
+test('each style asked for has its own picture, and one dropped is removed', () => {
+  const {file, run, made} = folder(`flow-style: [context, steps]\n${journeys('order')}`);
+  run('render');
+  assert.deepEqual(made(), ['d.flow-steps.order.svg', 'd.flow.order.svg', 'd.flows.md']);
+  writeFileSync(file, `flow-style: steps\n${journeys('order')}`);
+  run('render');
+  assert.deepEqual(made(), ['d.flow-steps.order.svg', 'd.flows.md']);
+});

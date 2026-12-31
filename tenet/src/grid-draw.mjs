@@ -2,6 +2,7 @@
 import {drawContext} from './context-draw.mjs';
 import {contextModel} from './context.mjs';
 import {flowContext} from './flow-context.mjs';
+import {flowSteps} from './flow-steps.mjs';
 import {flowModel, flowsMarkdown} from './flow-model.mjs';
 import {stylesOf} from './flows.mjs';
 import {markdown} from './text.mjs';
@@ -279,7 +280,8 @@ const CONTEXT = {output: 'contextSvg', infix: '.context', tag: 'tenet-context', 
 const markerFor = (file, key, kind) => `<!--${kind.tag} ${[stemOf(file), key].map(t => encodeURIComponent(t).replaceAll('-', '%2D')).join(' ')}-->`;
 const fileOf = (file, key, kind) => outputsFor(file)[kind.output].replace(/\.svg$/, key ? `${kind.sep ?? '-'}${key}.svg` : '.svg');
 /** One picture of each journey in each style. A style with no kind here is not drawn. */
-const FLOWS = {context: {output: 'flowSvg', infix: '.flow', sep: '.', tag: 'tenet-flow', draw: ({arch, model, journey}) => flowContext(arch, model, journey).svg}};
+const FLOWS = {context: {output: 'flowSvg', infix: '.flow', sep: '.', tag: 'tenet-flow', draw: ({arch, model, journey}) => flowContext(arch, model, journey).svg},
+  steps: {output: 'flowStepsSvg', infix: '.flow-steps', sep: '.', tag: 'tenet-flow-steps', draw: ({arch, model, journey}) => flowSteps(arch, model, journey).svg}};
 
 /** The grid files of a design that tenet wrote itself. */
 function owned(file, kind) {

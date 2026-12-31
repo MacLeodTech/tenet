@@ -6,7 +6,7 @@ import {drawContext, layoutContext} from './context-draw.mjs';
 import {AREAS, STATUSES} from './context.mjs';
 
 const RED = '#C0392B', AMBER = '#8A6D00', GREY = '#555555';
-const SIGNS = {failed: '✖ failed', 'to validate': '? to validate', met: '✔ met'};
+export const SIGNS = {failed: '✖ failed', 'to validate': '? to validate', met: '✔ met'};
 const CARRIED = ['retiring', 'planned', 'transitional', 'new'];
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const runtimeOf = node => [node.metadata ?? []].flat().find(m => isObject(m?.runtime))?.runtime ?? {};
@@ -19,7 +19,7 @@ const pairsOf = r => {
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 
 /** The boxes of the parts a journey names. A part's area is the same on every journey's picture. */
-function boxesOf(arch, journey, label) {
+export function boxesOf(arch, journey, label) {
   const nodes = new Map(arch.nodes.map(n => [n['unique-id'], n]));
   const holder = new Map();
   for (const r of arch.relationships ?? []) {
@@ -59,18 +59,8 @@ function ranges(numbers) {
 
 const worst = steps => steps.some(s => s.result === 'failed') ? 'failed' : steps.some(s => s.result === 'to validate') ? 'unsure' : null;
 
-export function flowContext(arch, model, journey) {
-  const boxes = boxesOf(arch, journey, model.label);
-  const shown = new Set(boxes.map(b => b.id));
-  const lines = new Map();
-  for (const step of journey.steps.filter(s => shown.has(s.from) && shown.has(s.to))) {
-    const pair = JSON.stringify([step.from, step.to].sort());
-    const line = lines.get(pair) ?? {from: step.from, to: step.to, steps: [], heads: {from: false, to: false}};
-    lines.set(pair, line);
-    line.heads[line.from === step.from ? 'to' : 'from'] = true;
-    line.steps.push(step);
-  }
-
+/** What a picture of a journey must not hide, and which of its parts are outlined as broken. */
+export function marksOf(model, journey, shown) {
   const failing = new Set(model.errors.map(f => f.element));
   const broken = new Set(journey.steps.filter(s => s.result === 'failed').flatMap(s => [s.from, s.to]));
   const here = new Set([journey.id, ...shown, ...journey.steps.map(s => s.id)]);
@@ -84,6 +74,22 @@ export function flowContext(arch, model, journey) {
     ...model.repoChecks ? [] : [['The repository was not checked', GREY]],
     ['✖ failed, ? to validate, ✔ met. A step with no mark has nothing checking it.', GREY],
   ];
+  return {warnings, failed: id => failing.has(id) || broken.has(id)};
+}
+
+export function flowContext(arch, model, journey) {
+  const boxes = boxesOf(arch, journey, model.label);
+  const shown = new Set(boxes.map(b => b.id));
+  const lines = new Map();
+  for (const step of journey.steps.filter(s => shown.has(s.from) && shown.has(s.to))) {
+    const pair = JSON.stringify([step.from, step.to].sort());
+    const line = lines.get(pair) ?? {from: step.from, to: step.to, steps: [], heads: {from: false, to: false}};
+    lines.set(pair, line);
+    line.heads[line.from === step.from ? 'to' : 'from'] = true;
+    line.steps.push(step);
+  }
+
+  const {failed, warnings} = marksOf(model, journey, shown);
   const part = id => id === null ? '?' : model.label(id) ?? id;
   const key = journey.steps.map(s => ({n: s.n, colour: s.result === 'failed' ? RED : s.result === 'to validate' ? AMBER : undefined,
     rows: [{text: `${part(s.from)} → ${part(s.to)}: ${s.says}`},
@@ -91,7 +97,7 @@ export function flowContext(arch, model, journey) {
         ...STATUSES.includes(s.status) ? [s.status.replaceAll('-', ' ')] : [], ...s.result ? [SIGNS[s.result]] : []].join(' · ')}]}));
 
   const picture = {title: journey.name, banner: null, warnings, key,
-    boxes: boxes.map(b => ({...b, failed: failing.has(b.id) || broken.has(b.id)})),
+    boxes: boxes.map(b => ({...b, failed: failed(b.id)})),
     lines: [...lines.values()].map(({steps, ...line}, i) => ({...line, n: i + 1, label: ranges(steps.map(s => s.n)), result: worst(steps),
       status: steps.every(s => s.status === steps[0].status) && STATUSES.includes(steps[0].status) ? steps[0].status : null, entries: []}))};
   return {svg: drawContext(picture, {}), layout: layoutContext(picture)};

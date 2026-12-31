@@ -10,7 +10,7 @@ import {STATUSES} from './context.mjs';
 const BOX = 210, GAP = 48, TRACK = 14, MARGIN = 24, TOP = 56, SIDE_ROWS = 6, MID = 4;
 const INK = '#1C1C1C', GREY = '#555555', LINE = '#6B7280', RED = '#C0392B';
 /** Told apart by dashes and by the word, so that none depends on colour. Red is for what is broken. */
-const LOOKS = {
+export const LOOKS = {
   new: {word: 'New', colour: '#1E7B34', width: 3, dash: ''},
   retained: {word: 'Retained', colour: '#1D4ED8', width: 2, dash: ''},
   retiring: {word: 'Retiring', colour: '#B45309', width: 2.4, dash: '10 5'},
@@ -24,7 +24,7 @@ const RESULTS = {failed: {colour: RED, width: 2.4, dash: ''}, unsure: {colour: '
 const round = n => Math.round(n * 10) / 10;
 const sum = list => list.reduce((a, b) => a + b, 0);
 
-const text = (x, y, content, size = 11, attrs = `fill="${INK}"`) =>
+export const text = (x, y, content, size = 11, attrs = `fill="${INK}"`) =>
   `<text x="${round(x)}" y="${round(y)}" font-family="sans-serif" font-size="${size}" ${attrs}>${escapeXml(content)}</text>`;
 const lines = (value, size, width) => wrap(value, size, width, Infinity);
 const said = inside => inside.map(([status, n]) => `${n} ${LOOKS[status].word.toLowerCase()}`).join(', ');
@@ -33,7 +33,7 @@ const said = inside => inside.map(([status, n]) => `${n} ${LOOKS[status].word.to
 const nodeOf = box => box.node ?? {'node-type': box.type};
 
 /** What a box says, a row at a time, and the height that takes. */
-function contents(box) {
+export function contents(box) {
   const rows = [
     ...lines(box.name, 13.5, BOX - 56).map(t => ({t, size: 12.5, x: 46, attrs: `font-weight="bold" fill="${INK}"`})),
     ...lines(kindOf(nodeOf(box)).word, 10.5, BOX - 56).map(t => ({t, size: 10.5, x: 46, attrs: `fill="${GREY}"`})),
@@ -214,7 +214,7 @@ export function layoutContext(model) {
 }
 
 const stroke = look => `stroke="${look.colour}" stroke-width="${look.width}"${look.dash && ` stroke-dasharray="${look.dash}"`}`;
-const circle = (x, y, n, colour = INK) => `<circle cx="${round(x)}" cy="${round(y)}" r="9" fill="${colour}"/>` +
+export const circle = (x, y, n, colour = INK) => `<circle cx="${round(x)}" cy="${round(y)}" r="9" fill="${colour}"/>` +
   text(x, y + 3.5, String(n), 10, 'text-anchor="middle" font-weight="bold" fill="#FFFFFF"');
 
 /** The label on a line: a circle for one number, a pill for several. */
@@ -222,7 +222,7 @@ const badge = ({at, rows, width, height}, colour) => width === 18 && height === 
   : `<rect x="${round(at.x - width / 2)}" y="${round(at.y - height / 2)}" width="${width}" height="${height}" rx="9" fill="${colour}"/>` +
     rows.map((row, i) => text(at.x, at.y - height / 2 + 12.5 + i * 13, row, 10, 'text-anchor="middle" font-weight="bold" fill="#FFFFFF"')).join('');
 
-function boxSvg(box) {
+export function boxSvg(box) {
   const look = box.status ? LOOKS[box.status] : PLAIN;
   const node = nodeOf(box);
   const fill = box.status === 'out-of-scope' ? '#F3F4F6' : '#FFFFFF';
