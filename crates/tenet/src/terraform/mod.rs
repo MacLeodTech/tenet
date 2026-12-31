@@ -1,6 +1,10 @@
 //! A plan of `tofu show -json` or `terraform show -json`, read as the Python tools read it: the
 //! plain values it holds. It is not trusted.
 
+pub mod follow;
+pub mod hcl;
+pub mod refs;
+
 use crate::compose::{self, InputError};
 use crate::py::truthy;
 use serde::Deserialize;
