@@ -1,0 +1,28 @@
+{"nodes":[
+ {"unique-id":"user","node-type":"actor"},{"unique-id":"web","node-type":"webclient"},{"unique-id":"waf","node-type":"network"},
+ {"unique-id":"api","node-type":"service","controls":{"d":{"requirements":[{"config":{"control-id":"T-NODE","enforcement":[
+   {"check":"tf-attribute","resource-type":"x","attribute":"a","equals":1,"message":"attr"},
+   {"check":"tf-settings","resources":[],"message":"set"},
+   {"check":"tf-exposure","resources":[],"message":"expose"},
+   {"check":"tf-ports","resources":[],"message":"ports"},
+   {"check":"nope","message":"m"}]}}]}}},
+ {"unique-id":"db","node-type":"database","controls":{"d":{"requirements":[
+   {"config":{"control-id":"T-ENC","enforcement":[{"check":"tf-encrypted","resources":[],"message":"enc"}]}},
+   {"config":{"control-id":"T-TLS","minimum-tls-version":"1.3","enforcement":[{"check":"tf-tls","resources":[],"message":"tls"}]}},
+   {"config":{"control-id":"T-NONE"}}]}}}],
+"relationships":[
+ {"unique-id":"r1","protocol":"HTTP","metadata":[{"tenet-crossing":[{"from":{"id":"web","zone":"internet","environment":"dev","production":false,"shared":false},"to":{"id":"api","zone":"app","production":true,"dmz":false},"borders":["b"],"firewalls":[]}]}],"relationship-type":{"connects":{"source":{"node":"user"},"destination":{"node":"web"}}}},
+ {"unique-id":"r2","protocol":"carrier-pigeon","metadata":{"tenet-crossing":[{"from":{"id":"a","zone":"x","environment":null,"production":false,"shared":false},"to":{"id":"b","zone":"y","dmz":true,"production":false},"borders":["b"],"firewalls":["f"]}]},"relationship-type":{"connects":{"source":{"node":"web"},"destination":{"node":"waf"}}}},
+ {"unique-id":"r3","relationship-type":{"connects":{"source":{"node":"waf"},"destination":{"node":"api"}}}},
+ {"unique-id":"r4","relationship-type":{"connects":{"source":{"node":"user"},"destination":{"node":"api"}}}},
+ {"unique-id":"r5","relationship-type":{"connects":{"source":{"node":"api"},"destination":{"node":"db"}}}}],
+"metadata":{"tenet-zones":[1]},
+"controls":{"net":{"requirements":[
+ {"config":{"control-id":"SEC-NET","enforcement":[
+   {"check":"paths-must-traverse","from":"user","to":"db","must-pass-id":["waf"],"must-pass-type":["webclient"],"message":"through the waf"},
+   {"check":"paths-must-traverse","from":"db","to":"user","message":"back"}]}},
+ {"config":{"control-id":"Z1","enforcement":[{"check":"zone-rule","rule":"non-production-to-production","message":"z1"}]}},
+ {"config":{"control-id":"Z2","enforcement":[{"check":"zone-rule","rule":"internet-to-dmz","message":"z2"}]}},
+ {"config":{"control-id":"Z3","enforcement":[{"check":"zone-rule","rule":"crossing-firewall","message":"z3"}]}},
+ {"config":{"control-id":"Z4","enforcement":[{"check":"zone-rule","rule":"crossing-encrypted","message":"z4"}]}}
+]}}}

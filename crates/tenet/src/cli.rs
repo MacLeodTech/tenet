@@ -1,17 +1,23 @@
+use crate::args::Args;
 use crate::design;
+use crate::enforce;
+use crate::py;
 use crate::validate::{self, documents, documents::Documents};
 use serde_json::Value;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage:
-  tenet validate --arch <file> [--pattern <file>] [--url-map <file>] [--strict] [--format text|json]";
+  tenet validate --arch <file> [--pattern <file>] [--url-map <file>] [--strict] [--format text|json]
+  tenet enforce --arch <file> --repo <dir> [--compose <file>] [--only compose|terraform|kubernetes] [--strict] [--json]
+  tenet enforce --arch <file> --model-only [--strict] [--json]";
 
 /// Runs one command and gives the exit code.
 pub fn run(args: &[String]) -> u8 {
     match args.first().map(String::as_str) {
         Some("validate") => validate_command(&args[1..]),
         Some("design") => design_command(&args[1..]),
+        Some("enforce") => enforce_command(&args[1..]),
         _ => usage(),
     }
 }
@@ -149,4 +155,89 @@ fn report(options: &Options) -> Result<validate::Report, String> {
         None => validate::own_pattern(&arch, &folder(arch_file), &docs)?,
     };
     validate::validate(&arch, pattern.as_ref(), &docs)
+}
+
+/// A call that cannot be run at all.
+fn refused(why: &str) -> u8 {
+    eprintln!("tenet: {why}");
+    2
+}
+
+fn enforce_command(args: &[String]) -> u8 {
+    let valued = [
+        "--arch",
+        "--repo",
+        "--compose",
+        "--tfshow",
+        "--tf-dir",
+        "--kubernetes",
+        "--only",
+    ];
+    let args = match Args::parse(args, &valued, &["--json", "--model-only", "--strict"]) {
+        Ok(args) => args,
+        Err(why) => return refused(&why),
+    };
+    if let Some(option) = ["--tfshow", "--kubernetes"].iter().find(|o| args.has(o)) {
+        return refused(&format!("{option} is not ported yet"));
+    }
+    let Some(arch) = args.get("--arch") else {
+        return refused("--arch is required");
+    };
+    let only = match args.get("--only").map(|o| (o, enforce::Input::parse(o))) {
+        Some((other, None)) => return refused(&format!("--only cannot be {other}")),
+        found => found.and_then(|(_, only)| only),
+    };
+    let repo = args.get("--repo").filter(|r| !r.is_empty());
+    let model_only = args.has("--model-only");
+    if repo.is_none() && !model_only {
+        return refused("--repo is required unless --model-only is given");
+    }
+    if let Some(repo) = repo.filter(|r| !Path::new(r).is_dir()) {
+        return refused(&format!("--repo is not a directory: {repo}"));
+    }
+    let options = enforce::Options {
+        repo: repo.unwrap_or(".").into(),
+        compose: args.get("--compose").map(str::to_string),
+        model_only,
+        only,
+    };
+    let report = read(Path::new(arch)).and_then(|arch| enforce::run(&arch, &options));
+    let report = match report {
+        Ok(report) => report,
+        Err(why) => {
+            eprintln!("tenet: {why}");
+            return 1;
+        }
+    };
+    let _ = print_report(&mut std::io::stdout().lock(), &report, args.has("--json"));
+    let failed = args.has("--strict") && report.unverified.iter().any(is_unverified);
+    u8::from(!report.violations.is_empty() || failed)
+}
+
+fn is_unverified(finding: &enforce::findings::Finding) -> bool {
+    finding.json["unverified"] == true
+}
+
+fn print_report(out: &mut impl Write, report: &enforce::Report, json: bool) -> std::io::Result<()> {
+    let all = report.violations.iter().chain(&report.unverified);
+    if json {
+        let all = Value::Array(all.map(|f| f.json.clone()).collect());
+        return writeln!(out, "{}", py::dumps(&all, None));
+    }
+    if report.violations.is_empty() {
+        let open = report
+            .unverified
+            .iter()
+            .filter(|f| is_unverified(f))
+            .count();
+        if open > 0 {
+            writeln!(out, "No violations; {open} not verified")?;
+        } else {
+            writeln!(out, "All {} enforcement checks pass", report.ran)?;
+        }
+    }
+    for finding in all {
+        writeln!(out, "{}", py::shown(&finding.text))?;
+    }
+    Ok(())
 }

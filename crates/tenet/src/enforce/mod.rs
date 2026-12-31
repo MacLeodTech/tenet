@@ -1,0 +1,332 @@
+//! `tools/enforce.py`: the checks a design's controls declare, against the design and a
+//! repository. A design is read as that tool reads it; a setting it could not use stops the run
+//! and names the control, so nothing is judged by a guess.
+
+pub mod findings;
+mod model;
+
+use crate::py::{self, truthy};
+use findings::{Element, Findings, NO_PLAN, Subject};
+use serde_json::Value;
+use std::path::PathBuf;
+
+/// The deployment input that `--only` compares.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Input {
+    Compose,
+    Terraform,
+    Kubernetes,
+}
+
+impl Input {
+    pub fn parse(text: &str) -> Option<Input> {
+        match text {
+            "compose" => Some(Input::Compose),
+            "terraform" => Some(Input::Terraform),
+            "kubernetes" => Some(Input::Kubernetes),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Input::Compose => "Compose file",
+            Input::Terraform => "Terraform plan",
+            Input::Kubernetes => "Kubernetes manifest",
+        }
+    }
+
+    /// The checks that read this input.
+    fn checks(self) -> &'static [&'static str] {
+        match self {
+            Input::Compose => &[
+                "compose-socket-holders",
+                "compose-images-pinned",
+                "compose-not-published",
+                "tf-encrypted",
+            ],
+            Input::Terraform => &[
+                "tf-attribute",
+                "tf-settings",
+                "tf-encrypted",
+                "tf-tls",
+                "tf-exposure",
+                "tf-ports",
+            ],
+            Input::Kubernetes => &["compose-images-pinned", "tf-ports"],
+        }
+    }
+}
+
+/// Checks that need no repository.
+const MODEL_CHECKS: [&str; 2] = ["paths-must-traverse", "zone-rule"];
+
+#[derive(Default)]
+pub struct Options {
+    pub repo: PathBuf,
+    /// The Compose file, relative to the repository.
+    pub compose: Option<String>,
+    pub model_only: bool,
+    pub only: Option<Input>,
+}
+
+#[derive(Default)]
+pub struct Report {
+    pub ran: usize,
+    pub violations: Vec<findings::Finding>,
+    pub unverified: Vec<findings::Finding>,
+}
+
+/// A value the check cannot do without.
+fn key<'a>(map: &'a Value, name: &str) -> Result<&'a Value, String> {
+    map.get(name)
+        .ok_or_else(|| format!("\"{name}\" is missing"))
+}
+
+fn text<'a>(map: &'a Value, name: &str) -> Result<&'a str, String> {
+    key(map, name)?
+        .as_str()
+        .ok_or_else(|| format!("\"{name}\" must be text"))
+}
+
+/// A list, or nothing where it is not said.
+fn list<'a>(map: &'a Value, name: &str) -> Result<&'a [Value], String> {
+    match map.get(name) {
+        None => Ok(&[]),
+        Some(Value::Array(items)) => Ok(items),
+        Some(_) => Err(format!("\"{name}\" must be a list")),
+    }
+}
+
+fn texts<'a>(map: &'a Value, name: &str) -> Result<Vec<&'a str>, String> {
+    let items: Option<Vec<&str>> = list(map, name)?.iter().map(Value::as_str).collect();
+    items.ok_or_else(|| format!("\"{name}\" must be a list of text"))
+}
+
+/// A map, where an empty value of any kind stands for an empty one.
+fn map_or_empty<'a>(
+    value: &'a Value,
+    what: &str,
+) -> Result<Option<&'a serde_json::Map<String, Value>>, String> {
+    match value {
+        value if !truthy(value) => Ok(None),
+        Value::Object(map) => Ok(Some(map)),
+        _ => Err(format!("{what} is not a map")),
+    }
+}
+
+/// One control of the design or of a part, with its checks (there may be none).
+struct Control<'a> {
+    element: Element,
+    id: Value,
+    checks: Vec<&'a Value>,
+    config: &'a Value,
+}
+
+fn controls(arch: &Value) -> Result<Vec<Control<'_>>, String> {
+    let mut found = Vec::new();
+    let kinds = [
+        ("design", std::slice::from_ref(arch)),
+        ("node", list(arch, "nodes")?),
+        ("relationship", list(arch, "relationships")?),
+        ("flow", list(arch, "flows")?),
+    ];
+    for (kind, elements) in kinds {
+        for element in elements {
+            let domains =
+                map_or_empty(element, "a part of the design")?.and_then(|m| m.get("controls"));
+            let Some(domains) = domains else { continue };
+            let Some(domains) = map_or_empty(domains, "\"controls\"")? else {
+                continue;
+            };
+            for domain in domains.values() {
+                if !domain.is_object() {
+                    return Err("an entry of \"controls\" is not a map".into());
+                }
+                for requirement in list(domain, "requirements")? {
+                    if !requirement.is_object() {
+                        return Err("a requirement is not a map".into());
+                    }
+                    let config = &requirement["config"];
+                    let held = map_or_empty(config, "a requirement's \"config\"")?;
+                    let id = held
+                        .and_then(|c| c.get("control-id"))
+                        .cloned()
+                        .unwrap_or_else(|| "?".into());
+                    let listed: &[Value] = match held.and_then(|c| c.get("enforcement")) {
+                        Some(checks) if truthy(checks) => checks.as_array().ok_or_else(|| {
+                            format!(
+                                "control {}: \"enforcement\" must be a list",
+                                py::string(&id)
+                            )
+                        })?,
+                        _ => &[],
+                    };
+                    let checks = listed.iter().collect();
+                    let element = Element {
+                        kind,
+                        id: match kind {
+                            "design" => Value::Null,
+                            _ => key(element, "unique-id")?.clone(),
+                        },
+                    };
+                    found.push(Control {
+                        element,
+                        id,
+                        checks,
+                        config,
+                    });
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+struct Run<'a> {
+    arch: &'a Value,
+    options: &'a Options,
+    nodes: &'a [Value],
+    out: Findings,
+}
+
+/// What a control's sources could not judge: the message of the check, and why.
+#[derive(Default)]
+struct Judged {
+    any: bool,
+    skipped: Vec<(Value, String)>,
+    unsaid: Vec<(Value, String)>,
+}
+
+impl<'a> Run<'a> {
+    fn check(
+        &mut self,
+        control: &Control,
+        check: &Value,
+        judged: &mut Judged,
+    ) -> Result<(), String> {
+        let kind = text(check, "check")?;
+        let message = check.get("message").cloned().unwrap_or_else(|| "".into());
+        let about = Subject {
+            element: &control.element,
+            control: &control.id,
+            message: &message,
+        };
+        match kind {
+            "tf-attribute" => self.out.add(about, NO_PLAN),
+            "tf-ports" if control.element.kind != "design" => self.out.add(
+                about,
+                "SEC-PORT-01 reads every rule in the plan: put it on the design",
+            ),
+            "tf-ports" => {
+                if self.options.only != Some(Input::Kubernetes) {
+                    self.out.skipped(about, NO_PLAN);
+                }
+            }
+            "tf-exposure" => self.out.skipped(about, NO_PLAN),
+            "tf-settings" | "tf-encrypted" | "tf-tls" => {
+                if kind == "tf-tls" && control.config["minimum-tls-version"] == "1.3" {
+                    self.out
+                        .skipped(about, "only TLS 1.2 or higher is checked, not 1.3");
+                }
+                let cannot = if kind == "tf-settings" {
+                    &mut judged.skipped
+                } else {
+                    &mut judged.unsaid
+                };
+                cannot.push((message.clone(), NO_PLAN.into()));
+            }
+            "zone-rule" => model::zone_rule(&mut self.out, self.arch, about, check)?,
+            "paths-must-traverse" => {
+                model::paths_must_traverse(&mut self.out, self.arch, self.nodes, about, check)?;
+            }
+            "forbid-pattern"
+            | "require-pattern"
+            | "forbid-file"
+            | "compose-socket-holders"
+            | "compose-images-pinned"
+            | "compose-not-published" => {
+                return Err(format!("{kind} is not ported yet"));
+            }
+            other => {
+                let said = Value::from(format!("unknown check type '{other}'"));
+                self.out.add(
+                    Subject {
+                        message: &said,
+                        ..about
+                    },
+                    "",
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn control(&mut self, control: &Control, report: &mut Report) -> Result<(), String> {
+        let mut checks = control.checks.clone();
+        if let Some(only) = self.options.only {
+            let mut kept = Vec::new();
+            for check in checks {
+                if only.checks().contains(&text(check, "check")?) {
+                    kept.push(check);
+                }
+            }
+            checks = kept;
+            if checks.is_empty() {
+                self.out.not_compared(&control.element, &control.id, only);
+            }
+        }
+        let mut judged = Judged::default();
+        for check in checks {
+            if self.options.model_only && !MODEL_CHECKS.contains(&text(check, "check")?) {
+                continue;
+            }
+            report.ran += 1;
+            self.check(control, check, &mut judged)?;
+        }
+        let about = |message| Subject {
+            element: &control.element,
+            control: &control.id,
+            message,
+        };
+        for (message, reason) in &judged.unsaid {
+            self.out.skipped(about(message), reason);
+        }
+        if !judged.skipped.is_empty() && (judged.any || self.options.only == Some(Input::Compose)) {
+            for (message, reason) in &judged.skipped {
+                self.out.skipped(about(message), reason);
+            }
+        } else if let Some((message, _)) = judged.skipped.first() {
+            let reasons: Vec<&str> = judged.skipped.iter().map(|(_, r)| r.as_str()).collect();
+            self.out.add(
+                about(message),
+                &format!("could not be judged: {}", reasons.join("; ")),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Every check of every control. An error means nothing can be said.
+pub fn run(arch: &Value, options: &Options) -> Result<Report, String> {
+    if !arch.is_object() {
+        return Err("the design is not a map".into());
+    }
+    let mut run = Run {
+        arch,
+        options,
+        nodes: list(arch, "nodes")?,
+        out: Findings {
+            only: options.only,
+            ..Findings::default()
+        },
+    };
+    let mut report = Report::default();
+    for control in controls(arch)? {
+        run.control(&control, &mut report)
+            .map_err(|why| format!("control {}: {why}", py::string(&control.id)))?;
+    }
+    report.violations = run.out.violations;
+    report.unverified = run.out.unverified;
+    Ok(report)
+}
