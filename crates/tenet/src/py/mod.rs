@@ -1,6 +1,7 @@
 //! Where Python and Rust differ in a way a user would see: values as text, lines of a file.
 
 pub mod files;
+pub mod ip;
 pub mod re;
 
 use fancy_regex::Regex;
@@ -277,4 +278,9 @@ pub fn equal(left: &Value, right: &Value) -> bool {
             _ => left == right,
         },
     }
+}
+
+/// Python's `str.strip()`: Unicode white space and the four separators before the space.
+pub fn strip(text: &str) -> &str {
+    text.trim_matches(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
 }

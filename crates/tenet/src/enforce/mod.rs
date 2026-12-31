@@ -5,6 +5,7 @@
 mod buckets;
 mod code;
 pub(crate) mod compose;
+mod exposure;
 pub mod findings;
 mod fronts;
 mod model;
@@ -72,6 +73,8 @@ impl Input {
 }
 
 /// Checks that need no repository.
+const NOT_A_PLAN: &str =
+    "the file holds no planned or deployed resources: it is not `tofu show -json` output";
 const MODEL_CHECKS: [&str; 2] = ["paths-must-traverse", "zone-rule"];
 
 #[derive(Default)]
@@ -278,7 +281,55 @@ impl<'a> Run<'a> {
                     self.out.skipped(about, NO_PLAN);
                 }
             }
-            "tf-exposure" => self.out.skipped(about, NO_PLAN),
+            "tf-exposure" => {
+                let plan = match loaded(&self.plan, self.options) {
+                    None => {
+                        self.out.skipped(about, NO_PLAN);
+                        return Ok(());
+                    }
+                    Some(Err(why)) => {
+                        self.out.add(about, why);
+                        return Ok(());
+                    }
+                    Some(Ok(plan)) => plan,
+                };
+                let held = plan.json.get("planned_values").or(plan.json.get("values"));
+                if !held.is_some_and(Value::is_object) {
+                    self.out.add(about, NOT_A_PLAN);
+                    return Ok(());
+                }
+                let part = match about.element.kind {
+                    "design" => None,
+                    _ => match settings::part(self, about) {
+                        None if about.element.kind == "relationship" => {
+                            self.out.skipped(
+                                about,
+                                "the control is on a relationship that names no part",
+                            );
+                            return Ok(());
+                        }
+                        part => part,
+                    },
+                };
+                let managed: Vec<&Value> = plan
+                    .resources()?
+                    .into_iter()
+                    .filter(|r| r["mode"] != "data")
+                    .collect();
+                let types = list(check, "resources")?
+                    .iter()
+                    .map(|rule| text(rule, "resource-type"))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let unknown = plan.unknown()?;
+                let (faults, notes) =
+                    exposure::check(self.arch, part, &managed, &unknown, &types, plan)?;
+                for fault in faults {
+                    self.out.add(about, &fault);
+                }
+                for note in notes {
+                    self.out.skipped(about, &note);
+                }
+            }
             "tf-settings" | "tf-encrypted" | "tf-tls" => {
                 settings::check(self, judged, about, check, control.config)?;
             }
