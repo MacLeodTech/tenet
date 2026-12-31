@@ -1,0 +1,185 @@
+{
+  "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+  "type": "object",
+  "required": [
+    "nodes",
+    "relationships"
+  ],
+  "properties": {
+    "nodes": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "prefixItems": [
+        {
+          "type": "object",
+          "properties": {
+            "unique-id": {
+              "const": "app"
+            },
+            "node-type": {
+              "const": "service"
+            },
+            "name": {
+              "const": "app"
+            },
+            "description": {
+              "const": "d"
+            }
+          }
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "unique-id": {
+                  "const": "pg"
+                },
+                "node-type": {
+                  "const": "service"
+                },
+                "name": {
+                  "const": "pg"
+                },
+                "description": {
+                  "const": "d"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "unique-id": {
+                  "const": "mongo"
+                },
+                "node-type": {
+                  "const": "service"
+                },
+                "name": {
+                  "const": "mongo"
+                },
+                "description": {
+                  "const": "d"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "relationships": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "prefixItems": [
+        {
+          "type": "object",
+          "properties": {
+            "unique-id": {
+              "const": "pick"
+            },
+            "description": {
+              "const": "which store"
+            },
+            "relationship-type": {
+              "type": "object",
+              "properties": {
+                "options": {
+                  "type": "array",
+                  "minItems": 1,
+                  "prefixItems": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "description": {
+                              "const": "Postgres"
+                            },
+                            "nodes": {
+                              "const": [
+                                "pg"
+                              ]
+                            },
+                            "relationships": {
+                              "const": [
+                                "app-pg"
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "description": {
+                              "const": "Mongo"
+                            },
+                            "nodes": {
+                              "const": [
+                                "mongo"
+                              ]
+                            },
+                            "relationships": {
+                              "const": [
+                                "app-mongo"
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "unique-id": {
+                  "const": "app-pg"
+                },
+                "relationship-type": {
+                  "const": {
+                    "connects": {
+                      "source": {
+                        "node": "app"
+                      },
+                      "destination": {
+                        "node": "pg"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "unique-id": {
+                  "const": "app-mongo"
+                },
+                "relationship-type": {
+                  "const": {
+                    "connects": {
+                      "source": {
+                        "node": "app"
+                      },
+                      "destination": {
+                        "node": "mongo"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

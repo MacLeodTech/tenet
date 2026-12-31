@@ -1,0 +1,29 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "architecture-nodes-must-be-referenced",
+   "severity": "warning",
+   "path": "/nodes/app/unique-id",
+   "message": "Node with ID 'app' is not referenced by any relationships."
+  },
+  {
+   "code": "json-schema",
+   "severity": "error",
+   "path": "/nodes",
+   "message": "must NOT have fewer than 2 items"
+  },
+  {
+   "code": "json-schema",
+   "severity": "error",
+   "path": "/relationships",
+   "message": "must NOT have fewer than 2 items"
+  },
+  {
+   "code": "json-schema",
+   "severity": "error",
+   "path": "/relationships/pick/relationship-type/options",
+   "message": "must NOT have fewer than 1 items"
+  }
+ ]
+}

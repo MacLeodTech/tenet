@@ -1,0 +1,59 @@
+{
+ "nodes": [
+  {
+   "unique-id": "a",
+   "node-type": "service",
+   "name": "a",
+   "description": "d",
+   "controls": {
+    "c": {
+     "description": "d",
+     "requirements": [
+      {
+       "requirement-url": "https://example.invalid/req.json",
+       "config": {
+        "p0": "\n",
+        "p1": "[",
+        "p2": "~",
+        "p3": "\u0000",
+        "p4": "\u0001",
+        "p5": "\ufeff",
+        "p6": "\u00a0",
+        "p7": "\ufeff",
+        "p8": "&",
+        "p9": "a foo b",
+        "p10": "-",
+        "p11": "/",
+        "p12": "A",
+        "p13": "\ud83d\ude00",
+        "p14": "aa",
+        "p15": "\u00e9"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "b",
+   "node-type": "service",
+   "name": "b",
+   "description": "d"
+  }
+ ],
+ "relationships": [
+  {
+   "unique-id": "r",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "a"
+     },
+     "destination": {
+      "node": "b"
+     }
+    }
+   }
+  }
+ ]
+}

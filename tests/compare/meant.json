@@ -1,0 +1,50 @@
+{
+ "quote-in-id": {
+  "exit": 1,
+  "why": "A quote mark in an ID breaks a query inside calm, which then gives no report. tenet gives one."
+ },
+ "property-named-tostring": {
+  "exit": 0,
+  "why": "calm reads JavaScript's own toString as the property an object lacks. tenet does not."
+ },
+ "regex-rejected-0": {
+  "wording": true,
+  "why": "The reason given for a regular expression that cannot be used is worded by another engine."
+ },
+ "regex-rejected-1": {
+  "wording": true,
+  "why": "The reason given for a regular expression that cannot be used is worded by another engine."
+ },
+ "regex-rejected-2": {
+  "wording": true,
+  "why": "The reason given for a regular expression that cannot be used is worded by another engine."
+ },
+ "regex-rejected-3": {
+  "wording": true,
+  "why": "The reason given for a regular expression that cannot be used is worded by another engine."
+ },
+ "regex-rejected-4": {
+  "wording": true,
+  "why": "The reason given for a regular expression that cannot be used is worded by another engine."
+ },
+ "regex-rejected-5": {
+  "wording": true,
+  "why": "The reason given for a regular expression that cannot be used is worded by another engine."
+ },
+ "regex-rejected-6": {
+  "wording": true,
+  "why": "The reason given for a regular expression that cannot be used is worded by another engine."
+ },
+ "regex-rejected-7": {
+  "wording": true,
+  "why": "The reason given for a regular expression that cannot be used is worded by another engine."
+ },
+ "regex-rejected-8": {
+  "wording": true,
+  "why": "The reason given for a regular expression that cannot be used is worded by another engine."
+ },
+ "arch-ref-url": {
+  "wording": true,
+  "why": "tenet loads no URL, so it says that and not what calm says of a host it was not allowed."
+ }
+}

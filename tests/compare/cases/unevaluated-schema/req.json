@@ -1,0 +1,23 @@
+{
+ "properties": {
+  "a": {}
+ },
+ "anyOf": [
+  {
+   "properties": {
+    "b": {}
+   },
+   "required": [
+    "b"
+   ]
+  },
+  {
+   "patternProperties": {
+    "^c": {}
+   }
+  }
+ ],
+ "unevaluatedProperties": {
+  "type": "string"
+ }
+}

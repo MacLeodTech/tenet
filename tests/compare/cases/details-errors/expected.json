@@ -1,0 +1,23 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "architecture-has-no-empty-string-properties",
+   "severity": "error",
+   "path": "/nodes/a/details/detailed-architecture/nodes/0/description",
+   "message": "All properties must be set to a nonempty value."
+  },
+  {
+   "code": "json-schema",
+   "severity": "error",
+   "path": "/nodes/a/details/detailed-architecture/nodes/1/name",
+   "message": "must be string"
+  },
+  {
+   "code": "node-details-validation",
+   "severity": "error",
+   "path": "/nodes/b/details/detailed-architecture",
+   "message": "Could not load detailed-architecture 'missing.json': ENOENT: no such file or directory, open '<dir>/missing.json'"
+  }
+ ]
+}

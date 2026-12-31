@@ -1,0 +1,85 @@
+{
+ "nodes": [
+  {
+   "unique-id": "a",
+   "node-type": "service",
+   "name": "a",
+   "description": "d",
+   "controls": {
+    "c": {
+     "description": "d",
+     "requirements": [
+      {
+       "requirement-url": "https://example.invalid/req.json",
+       "config": {
+        "email-0": "ops@localhost",
+        "email-1": "a@b",
+        "email-2": "\u00e9@x.com",
+        "email-3": "a@[127.0.0.1]",
+        "email-4": "x",
+        "url-0": "x",
+        "url-1": "http://localhost",
+        "url-2": "ftp://10.0.0.1/a",
+        "url-3": "http://a",
+        "url-4": "mailto:a@b.co",
+        "iso-time-0": "25:00:00",
+        "iso-time-1": "x",
+        "iso-date-time-0": "2020-01-01",
+        "iso-date-time-1": "x",
+        "byte-0": "!!",
+        "byte-1": "abc",
+        "int32-0": 3000000000,
+        "int32-1": 1.5,
+        "int64-0": 1.5,
+        "json-pointer-uri-fragment-0": "a",
+        "json-pointer-uri-fragment-1": "#a b",
+        "date-0": "2021-02-29",
+        "date-1": "x",
+        "date-time-0": "2020-01-01T25:00:00Z",
+        "date-time-1": "2020-01-01T10:00:00",
+        "time-0": "10:00:00",
+        "uuid-0": "x",
+        "hostname-0": "-a",
+        "hostname-1": "a_b",
+        "ipv4-0": "1.2.3",
+        "ipv4-1": "01.2.3.4",
+        "ipv6-0": "1::2::3",
+        "uri-0": "a b",
+        "uri-1": "x",
+        "uri-reference-0": "a b\"<>",
+        "uri-template-0": "{",
+        "duration-0": "P",
+        "duration-1": "1D",
+        "json-pointer-0": "a",
+        "relative-json-pointer-0": "a",
+        "regex-0": "(",
+        "regex-1": "a\\\\Z"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "b",
+   "node-type": "service",
+   "name": "b",
+   "description": "d"
+  }
+ ],
+ "relationships": [
+  {
+   "unique-id": "r",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "a"
+     },
+     "destination": {
+      "node": "b"
+     }
+    }
+   }
+  }
+ ]
+}

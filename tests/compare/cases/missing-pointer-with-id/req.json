@@ -1,0 +1,8 @@
+{
+ "$id": "https://example.invalid/s",
+ "properties": {
+  "a": {
+   "$ref": "#/$defs/nope"
+  }
+ }
+}

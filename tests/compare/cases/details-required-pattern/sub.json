@@ -1,0 +1,31 @@
+{
+  "nodes": [
+    {
+      "unique-id": "x",
+      "node-type": "service",
+      "name": "x",
+      "description": "d"
+    },
+    {
+      "unique-id": "y",
+      "node-type": "service",
+      "name": "y",
+      "description": "d"
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "r0",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "x"
+          },
+          "destination": {
+            "node": "y"
+          }
+        }
+      }
+    }
+  ]
+}

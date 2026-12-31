@@ -1,0 +1,53 @@
+{
+ "nodes": [
+  {
+   "unique-id": "a",
+   "node-type": "service",
+   "name": "a",
+   "description": "d",
+   "controls": {
+    "c": {
+     "description": "d",
+     "requirements": [
+      {
+       "requirement-url": "https://example.invalid/req.json",
+       "config": {
+        "time-0": "23:59:60Z",
+        "time-1": "22:59:60-01:00",
+        "time-2": "12:59:60Z",
+        "time-3": "10:00:00+24:00",
+        "time-4": "10:00:00.5Z",
+        "date-time-0": "2020-01-01 10:00:00Z",
+        "date-time-1": "2020-01-01t23:59:60z",
+        "date-time-2": "2020-01-01T10:00:00+01",
+        "iso-time-0": "23:59:60",
+        "iso-time-1": "10:00:60"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "b",
+   "node-type": "service",
+   "name": "b",
+   "description": "d"
+  }
+ ],
+ "relationships": [
+  {
+   "unique-id": "r",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "a"
+     },
+     "destination": {
+      "node": "b"
+     }
+    }
+   }
+  }
+ ]
+}

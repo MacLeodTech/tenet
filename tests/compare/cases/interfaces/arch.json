@@ -1,0 +1,57 @@
+{
+  "nodes": [
+    {
+      "unique-id": "a",
+      "node-type": "service",
+      "name": "a",
+      "description": "d",
+      "interfaces": [
+        {
+          "unique-id": "i",
+          "definition-url": "def.json",
+          "config": {
+            "port": 1
+          }
+        },
+        {
+          "unique-id": "j",
+          "definition-url": "def.json",
+          "config": {
+            "port": 500,
+            "mode": "z"
+          }
+        },
+        {
+          "unique-id": "k",
+          "definition-url": "nowhere.json",
+          "config": {}
+        },
+        {
+          "unique-id": "plain",
+          "port": 2
+        }
+      ]
+    },
+    {
+      "unique-id": "b",
+      "node-type": "service",
+      "name": "b",
+      "description": "d"
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "r0",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "a"
+          },
+          "destination": {
+            "node": "b"
+          }
+        }
+      }
+    }
+  ]
+}

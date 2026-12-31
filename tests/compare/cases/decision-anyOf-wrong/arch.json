@@ -1,0 +1,48 @@
+{
+  "nodes": [
+    {
+      "unique-id": "app",
+      "node-type": "service",
+      "name": "app",
+      "description": "d"
+    },
+    {
+      "unique-id": "pg",
+      "node-type": "service",
+      "name": "pg",
+      "description": "d"
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "pick",
+      "description": "which store",
+      "relationship-type": {
+        "options": [
+          {
+            "description": "Redis",
+            "nodes": [
+              "redis"
+            ],
+            "relationships": [
+              "x"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "unique-id": "app-pg",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "app"
+          },
+          "destination": {
+            "node": "pg"
+          }
+        }
+      }
+    }
+  ]
+}

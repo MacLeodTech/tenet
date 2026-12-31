@@ -1,0 +1,251 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/byte-0",
+   "message": "must match format \"byte\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/byte-1",
+   "message": "must match format \"byte\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/date-0",
+   "message": "must match format \"date\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/date-1",
+   "message": "must match format \"date\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/date-time-0",
+   "message": "must match format \"date-time\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/date-time-1",
+   "message": "must match format \"date-time\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/duration-0",
+   "message": "must match format \"duration\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/duration-1",
+   "message": "must match format \"duration\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/email-0",
+   "message": "must match format \"email\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/email-1",
+   "message": "must match format \"email\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/email-2",
+   "message": "must match format \"email\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/email-3",
+   "message": "must match format \"email\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/email-4",
+   "message": "must match format \"email\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/hostname-0",
+   "message": "must match format \"hostname\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/hostname-1",
+   "message": "must match format \"hostname\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/int32-0",
+   "message": "must match format \"int32\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/int32-1",
+   "message": "must match format \"int32\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/int64-0",
+   "message": "must match format \"int64\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/ipv4-0",
+   "message": "must match format \"ipv4\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/ipv4-1",
+   "message": "must match format \"ipv4\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/ipv6-0",
+   "message": "must match format \"ipv6\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/iso-date-time-0",
+   "message": "must match format \"iso-date-time\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/iso-date-time-1",
+   "message": "must match format \"iso-date-time\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/iso-time-0",
+   "message": "must match format \"iso-time\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/iso-time-1",
+   "message": "must match format \"iso-time\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/json-pointer-0",
+   "message": "must match format \"json-pointer\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/json-pointer-uri-fragment-0",
+   "message": "must match format \"json-pointer-uri-fragment\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/json-pointer-uri-fragment-1",
+   "message": "must match format \"json-pointer-uri-fragment\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/regex-0",
+   "message": "must match format \"regex\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/relative-json-pointer-0",
+   "message": "must match format \"relative-json-pointer\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/time-0",
+   "message": "must match format \"time\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/uri-0",
+   "message": "must match format \"uri\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/uri-1",
+   "message": "must match format \"uri\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/uri-reference-0",
+   "message": "must match format \"uri-reference\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/uri-template-0",
+   "message": "must match format \"uri-template\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/url-0",
+   "message": "must match format \"url\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/url-1",
+   "message": "must match format \"url\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/url-2",
+   "message": "must match format \"url\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/url-3",
+   "message": "must match format \"url\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/url-4",
+   "message": "must match format \"url\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/uuid-0",
+   "message": "must match format \"uuid\""
+  }
+ ]
+}

@@ -1,0 +1,8 @@
+{
+ "properties": {
+  "d": {
+   "format": "date",
+   "formatMinimum": "2020-01-01"
+  }
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "architecture-nodes-must-be-referenced",
+   "severity": "warning",
+   "path": "/nodes/lonely/unique-id",
+   "message": "Node with ID 'lonely' is not referenced by any relationships."
+  },
+  {
+   "code": "composition-relationships-reference-existing-nodes-in-architecture",
+   "severity": "error",
+   "path": "/relationships/r/relationship-type/deployed-in/nodes/0",
+   "message": "'gone' does not refer to the unique-id of an existing node."
+  },
+  {
+   "code": "containers-must-not-be-actors-in-architecture",
+   "severity": "error",
+   "path": "/relationships/r/relationship-type/deployed-in/container",
+   "message": "'a' is an actor and cannot be the container of a composed-of or deployed-in relationship."
+  },
+  {
+   "code": "flow-transitions-references-existing-relationship-in-architecture",
+   "severity": "error",
+   "path": "/flows/f/transitions/0/relationship-unique-id",
+   "message": "'gone' does not refer to the unique-id of an existing relationship."
+  },
+  {
+   "code": "relationship-references-existing-nodes-in-architecture",
+   "severity": "error",
+   "path": "/relationships/s/relationship-type/interacts/actor",
+   "message": "'who' does not refer to the unique-id of an existing node."
+  },
+  {
+   "code": "unique-ids-must-be-unique-in-architecture",
+   "severity": "error",
+   "path": "/nodes/a/unique-id",
+   "message": "Duplicate unique-id detected. ID: a, path: /nodes/1/unique-id"
+  }
+ ]
+}

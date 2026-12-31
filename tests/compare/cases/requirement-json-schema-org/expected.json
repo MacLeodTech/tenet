@@ -1,0 +1,11 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0",
+   "message": "Could not load requirement schema from 'https://json-schema.org/draft/2020-12/schema': Attempted to load standard JSON Schema with ID https://json-schema.org/draft/2020-12/schema. This is not supported."
+  }
+ ]
+}

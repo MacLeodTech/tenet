@@ -1,0 +1,18 @@
+{
+ "type": "object",
+ "properties": {
+  "nodes": {
+   "type": "array",
+   "prefixItems": {
+    "properties": {
+     "unique-id": {
+      "const": "zz"
+     }
+    }
+   }
+  },
+  "relationships": {
+   "type": "array"
+  }
+ }
+}

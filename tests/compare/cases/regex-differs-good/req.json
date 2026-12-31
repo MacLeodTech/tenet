@@ -1,0 +1,68 @@
+{
+ "properties": {
+  "p0": {
+   "type": "string",
+   "pattern": "^[^]$"
+  },
+  "p1": {
+   "type": "string",
+   "pattern": "^[[a]$"
+  },
+  "p2": {
+   "type": "string",
+   "pattern": "^[a~~b]$"
+  },
+  "p3": {
+   "type": "string",
+   "pattern": "^\\0$"
+  },
+  "p4": {
+   "type": "string",
+   "pattern": "^\\cA$"
+  },
+  "p5": {
+   "type": "string",
+   "pattern": "^\\s$"
+  },
+  "p6": {
+   "type": "string",
+   "pattern": "^\\s$"
+  },
+  "p7": {
+   "type": "string",
+   "pattern": "^[\\s]$"
+  },
+  "p8": {
+   "type": "string",
+   "pattern": "^[\\w&&]$"
+  },
+  "p9": {
+   "type": "string",
+   "pattern": "\\bfoo\\b"
+  },
+  "p10": {
+   "type": "string",
+   "pattern": "^[a\\-z]$"
+  },
+  "p11": {
+   "type": "string",
+   "pattern": "^\\/$"
+  },
+  "p12": {
+   "type": "string",
+   "pattern": "^\\u0041$"
+  },
+  "p13": {
+   "type": "string",
+   "pattern": "^\\u{1F600}$"
+  },
+  "p14": {
+   "type": "string",
+   "pattern": "^(?<n>a)\\k<n>$"
+  },
+  "p15": {
+   "type": "string",
+   "pattern": "^\\p{L}+$"
+  }
+ }
+}

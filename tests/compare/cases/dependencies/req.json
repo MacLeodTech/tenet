@@ -1,0 +1,12 @@
+{
+ "dependencies": {
+  "a": [
+   "b"
+  ],
+  "c": {
+   "required": [
+    "d"
+   ]
+  }
+ }
+}

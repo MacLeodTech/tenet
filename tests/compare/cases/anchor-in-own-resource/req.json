@@ -1,0 +1,19 @@
+{
+ "$id": "https://example.invalid/r",
+ "allOf": [
+  {
+   "$ref": "#q"
+  }
+ ],
+ "$defs": {
+  "x": {
+   "$id": "https://example.invalid/other",
+   "$defs": {
+    "y": {
+     "$anchor": "q",
+     "type": "string"
+    }
+   }
+  }
+ }
+}

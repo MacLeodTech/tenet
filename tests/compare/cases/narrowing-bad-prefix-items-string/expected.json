@@ -1,0 +1,17 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "architecture-nodes-must-be-referenced",
+   "severity": "warning",
+   "path": "/nodes/a/unique-id",
+   "message": "Node with ID 'a' is not referenced by any relationships."
+  },
+  {
+   "code": "json-schema",
+   "severity": "error",
+   "path": "/",
+   "message": "schema is invalid: data/properties/nodes/prefixItems/0 must be object,boolean, data/properties/nodes/prefixItems/0 must be object,boolean, data/properties/nodes/prefixItems/0 must be object,boolean, data/properties/nodes/prefixItems/0 must be object,boolean, data/properties/nodes/prefixItems/0 must be object,boolean, data/properties/nodes/prefixItems/0 must be object,boolean, data/properties/nodes/prefixItems/0 must be object,boolean, data/properties/nodes/prefixItems/0 must be object,boolean, data/properties/nodes/prefixItems/1 must be object,boolean, data/properties/nodes/prefixItems/1 must be object,boolean, data/properties/nodes/prefixItems/1 must be object,boolean, data/properties/nodes/prefixItems/1 must be object,boolean, data/properties/nodes/prefixItems/1 must be object,boolean, data/properties/nodes/prefixItems/1 must be object,boolean, data/properties/nodes/prefixItems/1 must be object,boolean, data/properties/nodes/prefixItems/1 must be object,boolean"
+  }
+ ]
+}

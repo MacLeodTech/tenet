@@ -1,0 +1,41 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "json-schema",
+   "severity": "error",
+   "path": "/nodes/b",
+   "message": "must match exactly one schema in oneOf"
+  },
+  {
+   "code": "json-schema",
+   "severity": "error",
+   "path": "/relationships/r0/relationship-type",
+   "message": "must be equal to constant (expected {\"connects\":{\"source\":{\"node\":\"a\",\"interfaces\":[\"i\",\"zz\"]},\"destination\":{\"node\":\"b\"}}})"
+  },
+  {
+   "code": "referenced-interfaces-defined-in-pattern",
+   "severity": "error",
+   "path": "/properties/relationships/prefixItems/0/properties/relationship-type/const/connects/source/interfaces/1",
+   "message": "'zz' does not refer to the unique-id of an existing interface."
+  },
+  {
+   "code": "referenced-interfaces-defined-on-correct-node-in-pattern",
+   "severity": "error",
+   "path": "/properties/relationships/prefixItems/0/properties/relationship-type/const/connects/source",
+   "message": "Referenced interface with ID 'zz' was not defined on the node with ID 'a'."
+  },
+  {
+   "code": "unique-ids-must-be-unique-in-pattern",
+   "severity": "error",
+   "path": "/properties/nodes/prefixItems/0/properties/interfaces/prefixItems/1/properties/unique-id/const",
+   "message": "Duplicate unique-id detected. ID: i, path: /properties/nodes/prefixItems/0/properties/interfaces/prefixItems/1/properties/unique-id/const"
+  },
+  {
+   "code": "unique-ids-must-be-unique-in-pattern",
+   "severity": "error",
+   "path": "/properties/nodes/prefixItems/1/oneOf/1/properties/unique-id/const",
+   "message": "Duplicate unique-id detected. ID: b, path: /properties/nodes/prefixItems/1/oneOf/1/properties/unique-id/const"
+  }
+ ]
+}

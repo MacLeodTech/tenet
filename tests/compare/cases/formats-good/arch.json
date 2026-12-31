@@ -1,0 +1,91 @@
+{
+ "nodes": [
+  {
+   "unique-id": "a",
+   "node-type": "service",
+   "name": "a",
+   "description": "d",
+   "controls": {
+    "c": {
+     "description": "d",
+     "requirements": [
+      {
+       "requirement-url": "https://example.invalid/req.json",
+       "config": {
+        "email-0": "a@b.co",
+        "email-1": "A.B+c@x-y.org",
+        "url-0": "http://example.com/a?b#c",
+        "url-1": "https://8.8.8.8:80",
+        "iso-time-0": "10:00:00",
+        "iso-time-1": "10:00:00+01:00",
+        "iso-date-time-0": "2020-01-01T10:00:00",
+        "iso-date-time-1": "2020-01-01 10:00:00Z",
+        "byte-0": "YWJj",
+        "byte-1": "",
+        "int32-0": 1,
+        "int32-1": -2147483648,
+        "int64-0": 5,
+        "float-0": 1.5,
+        "double-0": 2,
+        "password-0": "x",
+        "binary-0": "x",
+        "json-pointer-uri-fragment-0": "#/a",
+        "json-pointer-uri-fragment-1": "#",
+        "date-0": "2020-02-29",
+        "date-time-0": "2020-01-01 10:00:00Z",
+        "date-time-1": "2020-01-01t10:00:00+0100",
+        "date-time-2": "1998-12-31T23:59:60Z",
+        "time-0": "10:00:00+0100",
+        "time-1": "10:00:00Z",
+        "uuid-0": "urn:uuid:00000000-0000-0000-0000-000000000000",
+        "hostname-0": "a.com.",
+        "hostname-1": "xn--x",
+        "ipv4-0": "1.2.3.4",
+        "ipv6-0": "::1",
+        "ipv6-1": "::ffff:1.2.3.4",
+        "uri-0": "urn:a:b",
+        "uri-1": "http://a b",
+        "uri-reference-0": "a/b#c",
+        "uri-reference-1": "",
+        "uri-template-0": "/{a}",
+        "duration-0": "P1D",
+        "duration-1": "PT1H",
+        "iri-0": "x",
+        "iri-reference-0": "a b",
+        "idn-email-0": "x",
+        "idn-hostname-0": "-",
+        "unknown-thing-0": "x",
+        "json-pointer-0": "",
+        "json-pointer-1": "/a~0",
+        "relative-json-pointer-0": "0#",
+        "relative-json-pointer-1": "1/a",
+        "regex-0": "^a+$"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "b",
+   "node-type": "service",
+   "name": "b",
+   "description": "d"
+  }
+ ],
+ "relationships": [
+  {
+   "unique-id": "r",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "a"
+     },
+     "destination": {
+      "node": "b"
+     }
+    }
+   }
+  }
+ ]
+}

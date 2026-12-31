@@ -30,3 +30,6 @@ tfplan
 docs/superpowers/
 .superpowers/
 dist/
+
+# Rust build output.
+/target/

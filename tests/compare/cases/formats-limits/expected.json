@@ -1,0 +1,17 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/d",
+   "message": "should be <= 2020-01-01T10:00:00+01:00"
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/t",
+   "message": "should be >= 10:00:00Z"
+  }
+ ]
+}

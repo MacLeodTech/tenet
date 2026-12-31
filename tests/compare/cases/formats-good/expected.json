@@ -1,0 +1,29 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "architecture-has-no-empty-string-properties",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/byte-1",
+   "message": "All properties must be set to a nonempty value."
+  },
+  {
+   "code": "architecture-has-no-empty-string-properties",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/json-pointer-0",
+   "message": "All properties must be set to a nonempty value."
+  },
+  {
+   "code": "architecture-has-no-empty-string-properties",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/uri-reference-1",
+   "message": "All properties must be set to a nonempty value."
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/uri-1",
+   "message": "must match format \"uri\""
+  }
+ ]
+}

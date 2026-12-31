@@ -1,0 +1,23 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/iso-time-1",
+   "message": "must match format \"iso-time\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/time-2",
+   "message": "must match format \"time\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/time-3",
+   "message": "must match format \"time\""
+  }
+ ]
+}

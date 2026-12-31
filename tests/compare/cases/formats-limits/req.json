@@ -1,0 +1,12 @@
+{
+ "properties": {
+  "t": {
+   "format": "time",
+   "formatMinimum": "10:00:00Z"
+  },
+  "d": {
+   "format": "date-time",
+   "formatMaximum": "2020-01-01T10:00:00+01:00"
+  }
+ }
+}

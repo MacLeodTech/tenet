@@ -1,0 +1,17 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "json-schema",
+   "severity": "error",
+   "path": "/nodes/a/details/detailed-architecture/nodes",
+   "message": "must NOT have fewer than 3 items"
+  },
+  {
+   "code": "pattern-nodes-must-be-referenced",
+   "severity": "warning",
+   "path": "/nodes/0/details/detailed-architecture/properties/nodes/prefixItems/0/properties/unique-id/const",
+   "message": "Node with ID 'x' is not referenced by any relationships."
+  }
+ ]
+}

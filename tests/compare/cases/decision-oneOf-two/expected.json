@@ -1,0 +1,11 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "json-schema",
+   "severity": "error",
+   "path": "/relationships/pick/relationship-type/options",
+   "message": "The decision [pick] is a oneOf and needs exactly one answer."
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "cycle-detected",
+   "severity": "error",
+   "path": "/nodes/a/details/detailed-architecture/nodes/0/details/detailed-architecture/nodes/0/details/detailed-architecture",
+   "message": "Cyclic detailed-architecture reference detected: sub.json -> arch.json -> sub.json"
+  }
+ ]
+}
