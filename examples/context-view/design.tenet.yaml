@@ -2,6 +2,7 @@ title: Bookshop orders
 context:
   banner: Proposed, not approved
 blocks: {source: ./blocks}
+flow-style: [context, steps, zones]     # one picture of each journey in each
 
 environments:
   staging: {}
@@ -39,3 +40,22 @@ connects:
   - staff -> desk: {protocol: HTTPS, says: Reports problems}
   # Wrong on purpose: staging reads the production database.
   - orders-staging.api -> orders-prod.db: TLS
+
+# What happens, step by step. A step only uses a connection written above or in the block; against it, it is the reply.
+flows:
+  order:
+    name: A shopper buys a book
+    steps:
+      - shopper -> orders-prod: Chooses a book and checks out
+      - orders-prod.web -> orders-prod.api: Sends the basket
+      - orders-prod.api -> payments: Takes the payment
+      - payments -> orders-prod.api: Says it is paid
+      - orders-prod.api -> orders-prod.db: Records the order
+      - orders-prod.api -> couriers: Books the delivery
+      - orders-prod.api -> orders-prod.web: Confirms the order
+      - orders-prod -> shopper: Shows the receipt
+  live-data:
+    name: Testing against live data
+    steps:
+      - orders-staging.web -> orders-staging.api: Looks up a test order
+      - orders-staging.api -> orders-prod.db: Reads the real orders
