@@ -154,3 +154,38 @@ test('a person is not marked outside', async () => {
   const svg = await page('context: {}\nnodes:\n  staff: {type: actor, runtime: {external: true}}\n');
   assert.ok(svg.includes('>Person<') && !svg.includes('outside'));
 });
+
+test('a part is drawn as its icon or its resource says, as on the other pictures', async () => {
+  const svg = await page(`context: {}
+nodes:
+  a: {type: service, icon: database}
+  b: {type: service, runtime: {terraform-address: azurerm_key_vault.main}}
+`);
+  assert.ok(svg.includes('>Database<') && svg.includes('>Secrets<') && !svg.includes('>Service<'), svg);
+});
+
+test('a misspelled key is pointed out, and only where context reads it', async () => {
+  const text = `context: {}
+nodes:
+  a: {type: service, Status: retiring, are: supporting, note: [x], owner: me}
+  b: {type: service}
+connects:
+  - a -> b: {protocol: HTTPS, say: Hello}
+`;
+  const warned = async t => (await converted(t)).findings.filter(f => /did you mean/.test(f.message))
+    .map(f => [f.severity, f.element, f.line, f.message.match(/"(\w+)"\?/)[1]]);
+  assert.deepEqual(await warned(text), [['warning', 'a', 3, 'status'], ['warning', 'a', 3, 'area'], ['warning', 'a', 3, 'notes'],
+    ['warning', 'r-a-b', 6, 'says']]);
+  assert.deepEqual(await warned(text.replace('context: {}\n', '')), []);
+});
+
+test('boxes with one name are told apart', async () => {
+  const model = await modelled(`context: {}
+blocks: {source: ./blocks}
+nodes:
+  one: {use: shop}
+  two: {use: shop}
+  c: {type: service, name: Alone}
+`, {shop: 'title: Shop\nnodes:\n  db: {type: database}\n'});
+  assert.deepEqual(model.boxes.map(b => b.name), ['Shop (one)', 'Shop (two)', 'Alone']);
+});

@@ -1,5 +1,5 @@
 import {isDeepStrictEqual} from 'node:util';
-import {checkContext, groupBoxes} from './context.mjs';
+import {checkContext, groupBoxes, misspellings} from './context.mjs';
 import {isSeq, LineCounter, parseDocument} from 'yaml';
 import {expand} from './blocks.mjs';
 import {DesignError} from './design-error.mjs';
@@ -374,6 +374,9 @@ export function convert(text, library) {
     .map(key => ({severity: 'warning', source: 'validate', element: null, control: null,
       message: `"${key}" is not a known key, so it does nothing here; check the spelling`, file: null, line: keyLine(key)}));
   if (arch.context) groupBoxes(arch, parsed.from, (message, id) => { throw new DesignError(message, keyLine('nodes', id)); });
+  const slips = arch.context ? misspellings(arch).map(({element, key, meant}) => ({severity: 'warning', source: 'validate',
+    element, control: null, message: `"${key}" is not a key the context view reads; did you mean "${meant}"?`, file: null,
+    line: where(element, null)})) : [];
   return {arch, meta: {blocks: parsed.from, pattern: data.pattern ?? null, waivers: data.waivers ?? [], accepted: data.accepted ?? []},
-    findings: [...keyFindings, ...changed], where};
+    findings: [...keyFindings, ...slips, ...changed], where};
 }

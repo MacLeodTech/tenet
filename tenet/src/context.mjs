@@ -7,8 +7,28 @@ export const AREAS = ['people', 'inbound', 'solution', 'outbound', 'supporting']
 
 import {zonesOf} from './zones.mjs';
 
+const DRAWN = ['status', 'area', 'notes', 'says'];
+
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = v => typeof v === 'string' && v.trim() !== '';
+
+/** One letter added, left out, changed or swapped with the next. */
+function oneOff(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const rest = (x, y) => a.slice(x) === b.slice(y);
+  return rest(i + 1, i + 1) || rest(i + 1, i) || rest(i, i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && rest(i + 2, i + 2));
+}
+
+/** Keys of parts and connections that look like ones the page reads, so that a slip does not leave something off it. */
+export function misspellings(arch) {
+  return [...arch.nodes, ...arch.relationships].flatMap(element => Object.keys(element).flatMap(key => {
+    if (DRAWN.includes(key)) return [];
+    const meant = DRAWN.find(name => key.toLowerCase() === name || oneOff(key.toLowerCase(), name));
+    return meant ? [{element: element['unique-id'], key, meant}] : [];
+  }));
+}
 
 /**
  * Refuse a value the page could not show. `data` is the design with its blocks written out, and `fail` reports at
@@ -178,6 +198,13 @@ export function contextModel(arch, findings, blocks = new Map()) {
     for (const end of holder ? [holder.container] : endsOf(r).flat()) if (boxOf.has(end)) failed.add(boxOf.get(end));
   }
 
+  // As much of the first of a box's parts as says what to draw it as. A person is not marked outside.
+  const drawnAs = group => {
+    const [first] = group.holders;
+    return {'node-type': first['node-type'], ...first.icon !== undefined && {icon: first.icon}, metadata: [{runtime: {
+      'terraform-address': runtimeOf(first)['terraform-address'], external: outside(group) && first['node-type'] !== 'actor'}}]};
+  };
+
   const boxes = groups.map(group => {
     const statuses = [...new Set(group.holders.map(n => n.status))];
     const status = statuses.length === 1 ? statuses[0] ?? null : null;
@@ -190,11 +217,16 @@ export function contextModel(arch, findings, blocks = new Map()) {
         parts.add(JSON.stringify([id.startsWith(prefix) ? id.slice(prefix.length) : id, member.status]));
       }
     }
-    return {id: group.id, name: group.name, type: group.holders[0]['node-type'], area: areaOf(group), external: outside(group),
+    return {id: group.id, name: group.name, type: group.holders[0]['node-type'], node: drawnAs(group), area: areaOf(group), external: outside(group),
       status, inside: counted([...parts].map(p => JSON.parse(p)[1])),
       notes: [...new Set(group.holders.flatMap(n => n.notes ?? []))],
       failed: failed.has(group) || [...group.holders, ...group.within].some(n => failing.has(idOf(n)))};
   });
+
+  // Two boxes of one name, such as two uses of a block, could not be told apart on the page or in the key.
+  const named = new Map();
+  for (const box of boxes) named.set(box.name, (named.get(box.name) ?? 0) + 1);
+  for (const box of boxes) if (named.get(box.name) > 1) box.name = `${box.name} (${box.id})`;
 
   const lines = new Map(), inner = [];
   for (const {r, from, to, ends} of connections) {

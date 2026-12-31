@@ -112,3 +112,23 @@ test('a clean page says nothing is wrong', () => {
   const svg = drawContext(model([box('a', 'solution')]), {checked: true});
   assert.ok(!/error|to validate|not checked|tenet-fail/.test(svg));
 });
+
+const hub = n => model([box('s', 'solution'), ...many('outbound', n)],
+  Array.from({length: n}, (_, i) => line(i + 1, 's', `outbound${i}`)));
+
+test('many connections from one box stay apart', () => {
+  for (const n of [45, 60, 100]) sound(layoutContext(hub(n)));
+});
+
+test('a number covers no other number and no box', () => {
+  for (const drawn of [hub(100), model(every(), every().slice(1).map((b, i) => line(i + 1, 'people0', b.id)))]) {
+    const layout = layoutContext(drawn);
+    for (const [i, {at}] of layout.lines.entries()) {
+      for (const other of layout.lines.slice(i + 1))
+        assert.ok(Math.hypot(at.x - other.at.x, at.y - other.at.y) >= 18, `numbers ${i + 1} and ${other.n}`);
+      for (const r of layout.boxes)
+        assert.ok(Math.hypot(at.x - Math.max(r.x, Math.min(at.x, r.x + r.width)), at.y - Math.max(r.y, Math.min(at.y, r.y + r.height))) >= 9,
+          `number ${i + 1} on ${r.id}`);
+    }
+  }
+});

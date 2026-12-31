@@ -293,6 +293,9 @@ box says what is inside it, such as "inside: 1 new, 1 retiring". A line with no 
 **Lines.** The connections between two boxes are one numbered line, numbered in the order written, and the key gives
 each one's `says` or protocol.
 
+Boxes that would share a name are told apart by their ids. A key that looks like one of these four but is not, such as
+`Status`, is warned about, so that a slip does not leave something off the page.
+
 The page outlines a box with a failed check, counts the errors and the items still to validate, and names the zone
 picture. In `tenet diff`, a changed `status` needs the board; `says`, `notes`, `area` and `context` are only noted.
 

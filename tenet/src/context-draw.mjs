@@ -27,11 +27,14 @@ const text = (x, y, content, size = 11, attrs = `fill="${INK}"`) =>
 const lines = (value, size, width) => wrap(value, size, width, Infinity);
 const said = inside => inside.map(([status, n]) => `${n} ${LOOKS[status].word.toLowerCase()}`).join(', ');
 
+/** The part a box is drawn as. */
+const nodeOf = box => box.node ?? {'node-type': box.type};
+
 /** What a box says, a row at a time, and the height that takes. */
 function contents(box) {
   const rows = [
     ...lines(box.name, 13.5, BOX - 56).map(t => ({t, size: 12.5, x: 46, attrs: `font-weight="bold" fill="${INK}"`})),
-    ...lines(kindOf({'node-type': box.type, ...box.external && box.type !== 'actor' && {metadata: [{runtime: {external: true}}]}}).word, 10.5, BOX - 56).map(t => ({t, size: 10.5, x: 46, attrs: `fill="${GREY}"`})),
+    ...lines(kindOf(nodeOf(box)).word, 10.5, BOX - 56).map(t => ({t, size: 10.5, x: 46, attrs: `fill="${GREY}"`})),
     ...box.status ? [{t: LOOKS[box.status].word.toUpperCase(), size: 10.5, x: 46, attrs: `font-weight="bold" fill="${INK}"`}] : [],
     ...box.notes.flatMap(note => lines(note, 10.5, BOX - 28).map((t, i) => ({t: `${i ? '  ' : '• '}${t}`, size: 10.5, x: 12, attrs: `fill="${INK}"`}))),
     ...box.inside ? lines(`inside: ${said(box.inside)}`, 10.5, BOX - 28).map(t => ({t, size: 10.5, x: 12, attrs: `font-style="italic" fill="${GREY}"`})) : [],
@@ -71,6 +74,37 @@ function plan(a, b) {
   return {out, into, first, last, ...first !== last && {lane: b.column < a.column ? b.column + 1 : b.column}};
 }
 
+/** How far a point is from a box. */
+const away = (p, r) => Math.hypot(p.x - Math.max(r.x, Math.min(p.x, r.x + r.width)), p.y - Math.max(r.y, Math.min(p.y, r.y + r.height)));
+
+/** Places along a line, the likeliest first: the middles of its longest pieces, then every few units of them. */
+function* along(points) {
+  const pieces = points.slice(1).map((p, i) => [points[i], p])
+    .map(([a, b]) => ({a, b, length: Math.hypot(b.x - a.x, b.y - a.y)})).sort((p, q) => q.length - p.length);
+  const at = ({a, b}, f) => ({x: round(a.x + (b.x - a.x) * f), y: round(a.y + (b.y - a.y) * f)});
+  for (const f of [0.5, 0.35, 0.65, 0.2, 0.8]) for (const piece of pieces) yield at(piece, f);
+  for (const piece of pieces) for (let d = 3; d < piece.length; d += 6) yield at(piece, d / piece.length);
+}
+
+/** A place on each line for its number, on no box and no other number. */
+function numberPlaces(drawn, boxes) {
+  // Numbers already placed, by the square of the page they are in, so that only near ones are looked at.
+  const taken = new Map(), SQUARE = 20;
+  const near = p => [-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(j =>
+    taken.get(`${Math.floor(p.x / SQUARE) + i} ${Math.floor(p.y / SQUARE) + j}`) ?? []));
+  const free = p => near(p).every(o => Math.hypot(o.x - p.x, o.y - p.y) >= 19);
+  const find = (points, fits) => {
+    for (const p of along(points)) if (fits(p)) return p;
+    return null;
+  };
+  return drawn.map(({points}) => {
+    const place = find(points, p => free(p) && boxes.every(r => away(p, r) >= 10)) ?? find(points, free) ?? along(points).next().value;
+    const key = `${Math.floor(place.x / SQUARE)} ${Math.floor(place.y / SQUARE)}`;
+    taken.set(key, [...taken.get(key) ?? [], place]);
+    return place;
+  });
+}
+
 /** Where every box and line goes. */
 export function layoutContext(model) {
   const grid = cells(model.boxes);
@@ -88,16 +122,24 @@ export function layoutContext(model) {
   }
   const room = (n, count) => Array.from({length: count + 1}, (_, i) => Math.max(GAP, TRACK * ((n[i] ?? 0) + 1)));
   const across = room(used.columns, grid.columns), down = room(used.rows, grid.rows);
+  // A box with very many lines is wider, and its column with it, so that their ends stay apart.
+  const ends = new Map();
+  for (const r of routes.filter(r => !r.straight)) for (const [box, gap] of [[r.a, r.first], [r.b, r.last]]) {
+    const key = `${grid.at.get(box).column} ${gap}`;
+    ends.set(key, (ends.get(key) ?? 0) + 1);
+  }
+  const widths = Array.from({length: grid.columns}, () => BOX);
+  for (const [key, n] of ends) widths[parseInt(key, 10)] = Math.max(widths[parseInt(key, 10)], (n + 2) * 6);
   const heights = Array.from({length: grid.rows}, (_, row) =>
     Math.max(60, ...model.boxes.filter(b => grid.at.get(b.id).row === row).map(b => content.get(b.id).height)));
-  const x = column => MARGIN + column * BOX + sum(across.slice(0, column + 1));
+  const x = column => MARGIN + sum(widths.slice(0, column)) + sum(across.slice(0, column + 1));
   const y = row => TOP + sum(heights.slice(0, row)) + sum(down.slice(0, row + 1));
   const gapX = (i, n) => x(i) - across[i] + across[i] * (n + 1) / ((used.columns[i] ?? 0) + 1);
   const gapY = (i, n) => y(i) - down[i] + down[i] * (n + 1) / ((used.rows[i] ?? 0) + 1);
 
   const boxes = model.boxes.map(b => {
     const {column, row} = grid.at.get(b.id);
-    return {...b, x: x(column), y: y(row), width: BOX, height: heights[row], rows: content.get(b.id).rows};
+    return {...b, x: x(column), y: y(row), width: widths[column], height: heights[row], rows: content.get(b.id).rows};
   });
   const byId = new Map(boxes.map(b => [b.id, b]));
 
@@ -108,16 +150,17 @@ export function layoutContext(model) {
     sides.set(key, [...sides.get(key) ?? [], {r, end, box: byId.get(box), other: byId.get(other).x}]);
   }
   for (const list of sides.values())
-    list.sort((a, b) => a.other - b.other || a.r.n - b.r.n).forEach((p, i) => p.r[p.end] = p.box.x + BOX * (i + 1) / (list.length + 1));
+    list.sort((a, b) => a.other - b.other || a.r.n - b.r.n).forEach((p, i) => p.r[p.end] = p.box.x + p.box.width * (i + 1) / (list.length + 1));
 
   // A box above a gap and one below it must not put their ends on one upright line.
   const taken = new Map();
   for (const r of routes.filter(r => !r.straight)) for (const [end, box, gap] of [['start', r.a, r.first], ['end', r.b, r.last]]) {
-    const [low, high] = [byId.get(box).x + 6, byId.get(box).x + BOX - 6];
+    const {x: left, width} = byId.get(box);
+    const [low, high] = [left + 6, left + width - 6];
     const near = taken.get(gap) ?? [];
     let at = r[end];
     // Well apart where there is room, apart at all in a crowded gap.
-    const clear = [10, 4].find(gap => Array.from({length: BOX - 12}, (_, i) => low + i).some(x => near.every(o => Math.abs(o - x) >= gap))) ?? 4;
+    const clear = [10, 4].find(gap => Array.from({length: width - 12}, (_, i) => low + i).some(x => near.every(o => Math.abs(o - x) >= gap))) ?? 4;
     for (let tried = 0; tried < high - low && near.some(other => Math.abs(other - at) < clear); tried++) at = at + 1 > high ? low : at + 1;
     r[end] = at;
     taken.set(gap, [...near, at]);
@@ -128,7 +171,7 @@ export function layoutContext(model) {
     let points;
     if (r.straight) {
       const height = a.y + a.height / 2;
-      points = a.x < b.x ? [{x: a.x + BOX, y: height}, {x: b.x, y: height}] : [{x: a.x, y: height}, {x: b.x + BOX, y: height}];
+      points = a.x < b.x ? [{x: a.x + a.width, y: height}, {x: b.x, y: height}] : [{x: a.x, y: height}, {x: b.x + b.width, y: height}];
     } else {
       const edge = (box, side) => side === 'top' ? box.y : box.y + box.height;
       const first = gapY(r.first, r.firstTrack);
@@ -141,32 +184,21 @@ export function layoutContext(model) {
   });
 
   const s = grid.solution;
-  const solution = s && {x: x(s.column) - 14, y: y(s.row) - 20, width: x(s.column + s.columns - 1) + BOX - x(s.column) + 28,
+  const solution = s && {x: x(s.column) - 14, y: y(s.row) - 20, width: x(s.column + s.columns - 1) + widths[s.column + s.columns - 1] - x(s.column) + 28,
     height: y(s.row + s.rows - 1) + heights[s.row + s.rows - 1] - y(s.row) + 32};
-  return {width: Math.max(640, x(grid.columns - 1) + BOX + across[grid.columns] + MARGIN),
-    height: y(grid.rows - 1) + heights[grid.rows - 1] + down[grid.rows], boxes, lines: drawn, solution};
+  const places = numberPlaces(drawn, boxes);
+  return {width: Math.max(640, x(grid.columns - 1) + widths[grid.columns - 1] + across[grid.columns] + MARGIN),
+    height: y(grid.rows - 1) + heights[grid.rows - 1] + down[grid.rows], boxes,
+    lines: drawn.map((l, i) => ({...l, at: places[i]})), solution};
 }
 
 const stroke = look => `stroke="${look.colour}" stroke-width="${look.width}"${look.dash && ` stroke-dasharray="${look.dash}"`}`;
 const circle = (x, y, n) => `<circle cx="${round(x)}" cy="${round(y)}" r="9" fill="${INK}"/>` +
   text(x, y + 3.5, String(n), 10, 'text-anchor="middle" font-weight="bold" fill="#FFFFFF"');
 
-/** A place on each line for its number that no other number has taken. */
-function numberPlaces(drawn) {
-  const taken = [];
-  return drawn.map(({points}) => {
-    const pieces = points.slice(1).map((p, i) => [points[i], p])
-      .sort(([a, b], [c, d]) => Math.hypot(d.x - c.x, d.y - c.y) - Math.hypot(b.x - a.x, b.y - a.y));
-    const tried = [0.5, 0.35, 0.65, 0.2, 0.8].flatMap(f => pieces.map(([a, b]) => ({x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f})));
-    const at = tried.find(t => taken.every(o => Math.hypot(o.x - t.x, o.y - t.y) >= 20)) ?? tried[0];
-    taken.push(at);
-    return at;
-  });
-}
-
 function boxSvg(box) {
   const look = box.status ? LOOKS[box.status] : PLAIN;
-  const node = {'node-type': box.type};
+  const node = nodeOf(box);
   const fill = box.status === 'out-of-scope' ? '#F3F4F6' : '#FFFFFF';
   return `<g class="tenet-box" data-id="${escapeXml(box.id)}"><title>${escapeXml(box.name)}</title>` +
     `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="8" fill="${fill}" ${stroke(look)}/>` +
@@ -197,7 +229,6 @@ function warnings(model, {checked, repo, zones}) {
 export function drawContext(model, options) {
   const layout = layoutContext(model);
   const names = new Map(model.boxes.map(b => [b.id, b.name]));
-  const places = numberPlaces(layout.lines);
   const looks = model.lines.map(l => l.status ? LOOKS[l.status] : PLAIN);
   const width = layout.width;
   const parts = [`<defs>${marker('plain', LINE)}${STATUSES.map(s => marker(s, LOOKS[s].colour)).join('')}</defs>`,
@@ -224,7 +255,7 @@ export function drawContext(model, options) {
     picture.push(`<path class="tenet-line" d="M${l.points.map(p => `${p.x} ${p.y}`).join('L')}" fill="none" ${stroke(looks[i])}` +
       `${heads.to ? ` marker-end="url(#context-arrow-${name})"` : ''}${heads.from ? ` marker-start="url(#context-arrow-${name})"` : ''}/>`);
   });
-  picture.push(...layout.boxes.map(boxSvg), ...layout.lines.map((l, i) => circle(places[i].x, places[i].y, l.n)));
+  picture.push(...layout.boxes.map(boxSvg), ...layout.lines.map(l => circle(l.at.x, l.at.y, l.n)));
   parts.push(`<g transform="translate(0 ${shift})">${picture.join('')}</g>`);
 
   let y = layout.height + shift + 8;
