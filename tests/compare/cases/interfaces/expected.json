@@ -1,0 +1,23 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "interface-definition-unresolved",
+   "severity": "warning",
+   "path": "/nodes/a/interfaces/k",
+   "message": "Could not load interface definition from 'nowhere.json': ENOENT: no such file or directory, open '<dir>/nowhere.json'. The interface config was not validated."
+  },
+  {
+   "code": "interface-definition-validation",
+   "severity": "error",
+   "path": "/nodes/a/interfaces/j/config/mode",
+   "message": "must be equal to one of the allowed values"
+  },
+  {
+   "code": "interface-definition-validation",
+   "severity": "error",
+   "path": "/nodes/a/interfaces/j/config/port",
+   "message": "must be <= 100"
+  }
+ ]
+}

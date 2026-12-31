@@ -1,5 +1,6 @@
 use crate::validate::{self, documents::Documents};
 use serde_json::Value;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage:
@@ -63,21 +64,8 @@ fn validate_command(args: &[String]) -> u8 {
     };
     match report(&options) {
         Ok(report) => {
-            if options.json {
-                println!("{:#}", report.json());
-            } else {
-                for o in report.outputs() {
-                    let severity = if o.severity == validate::Severity::Error {
-                        "ERROR"
-                    } else {
-                        "WARNING"
-                    };
-                    println!("{severity:<8} {}  {}  [{}]", o.path, o.message, o.code);
-                }
-                if report.outputs().next().is_none() {
-                    println!("No problems found");
-                }
-            }
+            // A reader that stops early, as `head` does, loses the rest and nothing else.
+            let _ = write(&mut std::io::stdout().lock(), &report, options.json);
             u8::from(report.has_errors() || options.strict && report.has_warnings())
         }
         Err(message) => {
@@ -85,6 +73,24 @@ fn validate_command(args: &[String]) -> u8 {
             1
         }
     }
+}
+
+fn write(out: &mut impl Write, report: &validate::Report, json: bool) -> std::io::Result<()> {
+    if json {
+        return writeln!(out, "{:#}", report.json());
+    }
+    for o in report.outputs() {
+        let severity = if o.severity == validate::Severity::Error {
+            "ERROR"
+        } else {
+            "WARNING"
+        };
+        writeln!(out, "{severity:<8} {}  {}  [{}]", o.path, o.message, o.code)?;
+    }
+    if report.outputs().next().is_none() {
+        writeln!(out, "No problems found")?;
+    }
+    Ok(())
 }
 
 fn report(options: &Options) -> Result<validate::Report, String> {

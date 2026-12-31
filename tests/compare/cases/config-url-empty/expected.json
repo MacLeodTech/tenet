@@ -1,0 +1,17 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "architecture-has-no-empty-string-properties",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config-url",
+   "message": "All properties must be set to a nonempty value."
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0",
+   "message": "Could not load config from '': EISDIR: illegal operation on a directory, read"
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0",
+   "message": "Could not compile requirement schema from 'https://example.invalid/req.json': AnySchema  is loaded but #/$defs/nope cannot be resolved"
+  }
+ ]
+}

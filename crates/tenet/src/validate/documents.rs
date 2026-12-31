@@ -1,6 +1,7 @@
 //! The documents a validation may read: CALM's and JSON Schema's own, which are built in, the
 //! files a URL map names, and local files. Nothing is ever fetched from the network.
 
+use super::model::truthy;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -8,6 +9,22 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 const BUILT_IN: &[&str] = &[
+    include_str!("../../calm-schemas/1.0/calm.json"),
+    include_str!("../../calm-schemas/1.0/control-requirement.json"),
+    include_str!("../../calm-schemas/1.0/control.json"),
+    include_str!("../../calm-schemas/1.0/core.json"),
+    include_str!("../../calm-schemas/1.0/evidence.json"),
+    include_str!("../../calm-schemas/1.0/flow.json"),
+    include_str!("../../calm-schemas/1.0/interface.json"),
+    include_str!("../../calm-schemas/1.0/units.json"),
+    include_str!("../../calm-schemas/1.1/calm.json"),
+    include_str!("../../calm-schemas/1.1/control-requirement.json"),
+    include_str!("../../calm-schemas/1.1/control.json"),
+    include_str!("../../calm-schemas/1.1/core.json"),
+    include_str!("../../calm-schemas/1.1/evidence.json"),
+    include_str!("../../calm-schemas/1.1/flow.json"),
+    include_str!("../../calm-schemas/1.1/interface.json"),
+    include_str!("../../calm-schemas/1.1/units.json"),
     include_str!("../../calm-schemas/1.2/calm-timeline.json"),
     include_str!("../../calm-schemas/1.2/calm.json"),
     include_str!("../../calm-schemas/1.2/control-requirement.json"),
@@ -19,17 +36,40 @@ const BUILT_IN: &[&str] = &[
     include_str!("../../calm-schemas/1.2/interface.json"),
     include_str!("../../calm-schemas/1.2/timeline.json"),
     include_str!("../../calm-schemas/1.2/units.json"),
-    include_str!("../../calm-schemas/json-schema/schema.json"),
+    include_str!("../../calm-schemas/1.3/calm-timeline.json"),
+    include_str!("../../calm-schemas/1.3/calm.json"),
+    include_str!("../../calm-schemas/1.3/control-requirement.json"),
+    include_str!("../../calm-schemas/1.3/control.json"),
+    include_str!("../../calm-schemas/1.3/core.json"),
+    include_str!("../../calm-schemas/1.3/decorators.json"),
+    include_str!("../../calm-schemas/1.3/evidence.json"),
+    include_str!("../../calm-schemas/1.3/flow.json"),
+    include_str!("../../calm-schemas/1.3/interface.json"),
+    include_str!("../../calm-schemas/1.3/timeline.json"),
+    include_str!("../../calm-schemas/1.3/units.json"),
+    include_str!("../../calm-schemas/1.4/calm-timeline.json"),
+    include_str!("../../calm-schemas/1.4/calm.json"),
+    include_str!("../../calm-schemas/1.4/control-requirement.json"),
+    include_str!("../../calm-schemas/1.4/control.json"),
+    include_str!("../../calm-schemas/1.4/core.json"),
+    include_str!("../../calm-schemas/1.4/decorators.json"),
+    include_str!("../../calm-schemas/1.4/evidence.json"),
+    include_str!("../../calm-schemas/1.4/flow.json"),
+    include_str!("../../calm-schemas/1.4/interface.json"),
+    include_str!("../../calm-schemas/1.4/timeline.json"),
+    include_str!("../../calm-schemas/1.4/units.json"),
     include_str!("../../calm-schemas/json-schema/applicator.json"),
     include_str!("../../calm-schemas/json-schema/content.json"),
     include_str!("../../calm-schemas/json-schema/core.json"),
     include_str!("../../calm-schemas/json-schema/format-annotation.json"),
     include_str!("../../calm-schemas/json-schema/meta-data.json"),
+    include_str!("../../calm-schemas/json-schema/schema.json"),
     include_str!("../../calm-schemas/json-schema/unevaluated.json"),
     include_str!("../../calm-schemas/json-schema/validation.json"),
 ];
 
-pub const CORE: &str = "https://calm.finos.org/release/1.2/meta/core.json";
+/// What an architecture that names no version is held to: the newest CALM bundles.
+pub const CORE: &str = "https://calm.finos.org/release/1.4/meta/core.json";
 
 pub struct Documents {
     /// Where a relative file reference is looked for first.
@@ -39,6 +79,16 @@ pub struct Documents {
 }
 
 fn read(path: &Path) -> Result<Value, String> {
+    // A device or a pipe may never end.
+    if let Ok(found) = std::fs::metadata(path)
+        && !found.is_file()
+    {
+        return Err(if found.is_dir() {
+            "EISDIR: illegal operation on a directory, read".into()
+        } else {
+            format!("{} is not a regular file", path.display())
+        });
+    }
     let text = std::fs::read_to_string(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => {
             let full = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
@@ -101,6 +151,23 @@ impl Documents {
             mapped,
             loaded: RefCell::new(loaded),
         })
+    }
+
+    /// A schema that a document names. CALM takes a local file only if it has an `$id`, and
+    /// takes none of JSON Schema's own.
+    pub fn load_schema(&self, reference: &str) -> Result<Rc<Value>, String> {
+        let standard = ["http://json-schema.org", "https://json-schema.org"];
+        if standard.iter().any(|s| reference.starts_with(s)) {
+            return Err(format!(
+                "Attempted to load standard JSON Schema with ID {reference}. This is not supported."
+            ));
+        }
+        let found = self.load(reference)?;
+        let local = !has_scheme(reference) && !self.mapped.contains_key(reference);
+        if local && !found.get("$id").is_some_and(truthy) {
+            return Err(format!("Not a valid absolute URL: {reference}"));
+        }
+        Ok(found)
     }
 
     /// The document at a URL or a local path.

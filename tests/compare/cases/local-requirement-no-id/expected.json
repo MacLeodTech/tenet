@@ -1,0 +1,11 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0",
+   "message": "Could not load requirement schema from 'req.json': Not a valid absolute URL: req.json"
+  }
+ ]
+}

@@ -94,7 +94,17 @@ pub fn narrowed(arch: &Value, pattern: &Value) -> Result<Value, String> {
         let Some(list) = properties.get_mut(kind) else {
             continue;
         };
-        let mut items = list["prefixItems"].as_array().cloned().unwrap_or_default();
+        let mut items = match &list["prefixItems"] {
+            Value::Null => Vec::new(),
+            Value::Array(items) => items.clone(),
+            // JavaScript reads a string as a list of its characters.
+            Value::String(text) => text.chars().map(|c| json!(c.to_string())).collect(),
+            _ => {
+                return Err(format!(
+                    "\"prefixItems\" of {kind} in the pattern is not a list"
+                ));
+            }
+        };
         if alternatives(&list["items"]).is_some() {
             items.push(list["items"].clone());
         }
@@ -130,10 +140,11 @@ pub fn narrowed(arch: &Value, pattern: &Value) -> Result<Value, String> {
             let options = relationship
                 .pointer_mut(OPTIONS)
                 .ok_or("the pattern's options cannot be read")?;
-            let offered = options["prefixItems"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default();
+            let offered = match &options["prefixItems"] {
+                Value::Null => Vec::new(),
+                Value::Array(items) => items.clone(),
+                _ => return Err("\"prefixItems\" of a decision's options is not a list".into()),
+            };
             let kept = chosen(&offered, &wanted)?;
             options
                 .as_object_mut()

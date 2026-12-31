@@ -28,7 +28,7 @@ pub fn check(
         let url = &node["details"]["detailed-architecture"];
         if truthy(url) {
             let prefix = format!("/nodes/{n}/details/detailed-architecture");
-            linked(&super::walk::text(url), node, &prefix, docs, links, report);
+            linked(&super::walk::text(url), node, &prefix, docs, links, report)?;
         }
     }
     if root.is_some() {
@@ -44,7 +44,7 @@ fn linked(
     docs: &Documents,
     links: &mut Links,
     report: &mut Report,
-) {
+) -> Result<(), String> {
     let mut fail = |code, message: String| {
         report
             .json_schema
@@ -60,23 +60,31 @@ fn linked(
             "Cyclic detailed-architecture reference detected: {}",
             chain.join(" -> ")
         );
-        return fail("cycle-detected", message);
+        fail("cycle-detected", message);
+        return Ok(());
     }
     if links.checked.contains(url) {
-        return;
+        return Ok(());
     }
     let sub = match docs.load(url) {
         Ok(sub) => sub,
         Err(e) => {
             let message = format!("Could not load detailed-architecture '{url}': {e}");
-            return fail("node-details-validation", message);
+            fail("node-details-validation", message);
+            return Ok(());
         }
     };
     links.checked.insert(url.to_string());
 
-    let load = |reference: &Value| reference.as_str().and_then(|r| docs.load(r).ok());
-    let required = load(&node["details"]["required-pattern"]);
-    let pattern = required.or_else(|| load(&sub["$schema"]));
+    // One that cannot be loaded is passed over, as CALM does; a network path stops it.
+    let load = |reference: &Value| match reference.as_str().map(|r| docs.load(r)) {
+        Some(Err(e)) if e.starts_with("A reference cannot be a network path") => Err(e),
+        found => Ok(found.and_then(Result::ok)),
+    };
+    let pattern = match load(&node["details"]["required-pattern"])? {
+        Some(required) => Some(required),
+        None => load(&sub["$schema"])?,
+    };
 
     links.ancestry.push(url.to_string());
     let outcome = super::every_check(&sub, pattern.as_deref(), docs, links);
@@ -98,4 +106,5 @@ fn linked(
             fail("node-details-validation", message);
         }
     }
+    Ok(())
 }

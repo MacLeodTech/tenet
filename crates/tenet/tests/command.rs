@@ -103,3 +103,51 @@ fn a_pattern_that_refers_to_itself_is_an_error_and_does_not_crash() {
         );
     }
 }
+
+#[test]
+fn a_reader_that_stops_reading_does_not_crash_it() {
+    use std::process::Stdio;
+    let dir = scratch();
+    std::fs::write(dir.join("a.json"), warned()).unwrap();
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_tenet"))
+        .args(["validate", "--arch", "a.json", "--strict"])
+        .current_dir(&dir)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_argument_that_is_not_text_is_a_usage_error() {
+    use std::os::unix::ffi::OsStrExt;
+    let odd = std::ffi::OsStr::from_bytes(b"\xff");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_tenet"))
+        .args([odd])
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_file_that_never_ends_is_refused() {
+    let mut a = arch();
+    a["nodes"][0]["details"] = json!({"detailed-architecture": "/dev/zero"});
+    let run = validate(&a, &[]);
+    assert!(run.text.contains("is not a regular file"), "{}", run.text);
+}

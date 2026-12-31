@@ -1,0 +1,11 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/0/requirements/0/config",
+   "message": "must have required property 'x'"
+  }
+ ]
+}

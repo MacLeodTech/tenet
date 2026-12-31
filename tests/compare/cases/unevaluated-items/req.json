@@ -1,0 +1,13 @@
+{
+ "properties": {
+  "l": {
+   "prefixItems": [
+    {}
+   ],
+   "contains": {
+    "const": 9
+   },
+   "unevaluatedItems": false
+  }
+ }
+}

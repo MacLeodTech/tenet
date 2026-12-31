@@ -4,10 +4,12 @@ mod choices;
 mod controls;
 mod details;
 pub mod documents;
+mod formats;
 mod interfaces;
 mod model;
 mod paths;
 mod pattern;
+mod refs;
 mod rules;
 pub mod schema;
 mod walk;
@@ -94,9 +96,12 @@ impl Report {
 
 /// The pattern an architecture names in its `$schema`, used when none is given.
 pub fn own_pattern(arch: &Value, folder: &Path, docs: &Documents) -> Result<Option<Value>, String> {
-    let Some(reference) = arch["$schema"].as_str().filter(|s| !s.is_empty()) else {
+    if !model::truthy(&arch["$schema"]) {
         return Ok(None);
-    };
+    }
+    let reference = arch["$schema"]
+        .as_str()
+        .ok_or("schemaRef.startsWith is not a function")?;
     let local = !reference.contains("://") && !Path::new(reference).is_absolute();
     let reference = if local {
         folder.join(reference).to_string_lossy().into_owned()
@@ -125,7 +130,9 @@ fn every_check(
     if let Some(pattern) = pattern {
         pattern::rules(pattern, &mut report.rules);
     }
-    rules::architecture(arch, &mut report.rules);
+    let (resolved, unresolved) = refs::resolve(arch, docs);
+    report.rules.extend(unresolved);
+    rules::architecture(&resolved, &mut report.rules);
     match pattern {
         Some(pattern) => {
             let narrowed = choices::narrowed(arch, pattern)?;

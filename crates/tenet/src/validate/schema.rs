@@ -1,10 +1,11 @@
 //! JSON Schema 2020-12, reporting errors as Ajv does (the library inside `calm validate`): the
 //! same paths, the same words, and the same errors from inside `anyOf`, `oneOf` and `contains`.
-//! The `jsonschema` library gives a second opinion, so that a gap here cannot turn into a pass.
+//! A keyword Ajv would act on and this does not is refused, never skipped.
 
 use super::documents::Documents;
-use serde_json::{Map, Value, json};
-use std::collections::{HashMap, HashSet};
+use super::formats;
+use serde_json::{Map, Value};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 const META: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -34,7 +35,9 @@ pub fn errors(schema: &Value, instance: &Value, docs: &Documents) -> Result<Vec<
     let meta = docs
         .load(meta_id)
         .map_err(|_| format!("no schema with key or ref \"{meta_id}\""))?;
-    let wrong = Evaluator::new(docs).run(&meta, meta_id, schema)?;
+    let mut checker = Evaluator::new(docs);
+    checker.formats = false;
+    let wrong = checker.run(&meta, meta_id, schema)?;
     if !wrong.is_empty() {
         let list: Vec<String> = wrong
             .iter()
@@ -44,95 +47,11 @@ pub fn errors(schema: &Value, instance: &Value, docs: &Documents) -> Result<Vec<
     }
     let base = schema["$id"].as_str().unwrap_or("");
     check_references(schema, base, schema, docs, &mut HashSet::new())?;
-    let mut found = Evaluator::new(docs).run(schema, base, instance)?;
-    if found.is_empty() && second_opinion(schema, instance, docs) == Some(false) {
-        found.push(Error {
-            path: String::new(),
-            message: "does not match the schema".into(),
-            expected: None,
-        });
-    }
-    Ok(found)
+    Evaluator::new(docs).run(schema, base, instance)
 }
 
-/// `jsonschema`'s verdict, when it can give one.
-fn second_opinion(schema: &Value, instance: &Value, docs: &Documents) -> Option<bool> {
-    struct Local(HashMap<String, Value>);
-    impl jsonschema::Retrieve for Local {
-        fn retrieve(
-            &self,
-            uri: &jsonschema::Uri<String>,
-        ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
-            self.0
-                .get(uri.as_str())
-                .cloned()
-                .ok_or_else(|| format!("unknown schema {uri}").into())
-        }
-    }
-    // It does not read CALM's own vocabulary, which adds no rules of its own.
-    fn plain(value: &Value) -> Value {
-        let mut copy = value.clone();
-        if let Value::Object(map) = &mut copy
-            && !map
-                .get("$schema")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .starts_with("https://json-schema.org")
-        {
-            map.shift_remove("$schema");
-            map.shift_remove("$vocabulary");
-        }
-        copy
-    }
-    let mut others = HashMap::new();
-    let mut waiting = vec![(
-        schema.clone(),
-        schema["$id"].as_str().unwrap_or("").to_string(),
-    )];
-    while let Some((document, base)) = waiting.pop() {
-        for url in referred(&document, &base) {
-            if !url.starts_with("https://json-schema.org")
-                && !others.contains_key(&url)
-                && let Ok(found) = docs.load(&url)
-            {
-                others.insert(url.clone(), plain(&found));
-                waiting.push(((*found).clone(), url));
-            }
-        }
-    }
-    let validator = jsonschema::options()
-        .with_retriever(Local(others))
-        .build(&plain(schema))
-        .ok()?;
-    Some(validator.is_valid(instance))
-}
-
-/// The other documents a schema refers to.
-fn referred(schema: &Value, base: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    match schema {
-        Value::Object(map) => {
-            let base = map
-                .get("$id")
-                .and_then(Value::as_str)
-                .map_or(base.to_string(), |id| resolve(base, id));
-            if let Some(reference) = map.get("$ref").and_then(Value::as_str) {
-                let url = resolve(&base, reference);
-                let url = url.split('#').next().unwrap_or("");
-                if !url.is_empty() && url != base {
-                    found.push(url.to_string());
-                }
-            }
-            map.values().for_each(|v| found.extend(referred(v, &base)));
-        }
-        Value::Array(list) => list.iter().for_each(|v| found.extend(referred(v, base))),
-        _ => {}
-    }
-    found
-}
-
-/// Ajv compiles a whole schema before using it, so a reference that leads nowhere is an error
-/// even in a part the instance never reaches.
+/// Ajv compiles a whole schema before using it, so a reference that leads nowhere, or a keyword
+/// it refuses, is an error even in a part the instance never reaches.
 fn check_references(
     schema: &Value,
     base: &str,
@@ -140,34 +59,51 @@ fn check_references(
     docs: &Documents,
     seen: &mut HashSet<String>,
 ) -> Result<(), String> {
-    match schema {
-        Value::Object(map) => {
-            let inner = map
-                .get("$id")
-                .and_then(Value::as_str)
-                .map(|id| resolve(base, id));
-            let base = inner.as_deref().unwrap_or(base);
-            let root = if inner.is_some() { schema } else { root };
-            for (key, value) in map {
-                if key == "$ref"
-                    && let Some(reference) = value.as_str()
-                {
+    let map = match schema {
+        Value::Object(map) => map,
+        Value::Array(list) => {
+            for value in list {
+                check_references(value, base, root, docs, seen)?;
+            }
+            return Ok(());
+        }
+        _ => return Ok(()),
+    };
+    if map.contains_key("id") {
+        return Err("NOT SUPPORTED: keyword \"id\", use \"$id\" for schema ID".into());
+    }
+    for keyword in ["$recursiveRef", "$async"] {
+        if map.contains_key(keyword) {
+            return Err(format!("\"{keyword}\" is not supported by tenet"));
+        }
+    }
+    let inner = map
+        .get("$id")
+        .and_then(Value::as_str)
+        .map(|id| resolve(base, id));
+    let base = inner.as_deref().unwrap_or(base);
+    let root = if inner.is_some() { schema } else { root };
+    for (key, value) in map {
+        match key.as_str() {
+            "$ref" => {
+                if let Some(reference) = value.as_str() {
                     let url = resolve(base, reference);
                     if seen.insert(url.clone()) {
                         let (target, target_base, target_root) = follow(&url, base, root, docs)?;
                         check_references(&target, &target_base, &target_root, docs, seen)?;
                     }
-                } else if key != "const" && key != "enum" && key != "examples" && key != "default" {
+                }
+            }
+            // The keys of these are names, not keywords.
+            "properties" | "patternProperties" | "$defs" | "definitions" | "dependentSchemas"
+            | "dependencies" => {
+                for value in value.as_object().into_iter().flat_map(Map::values) {
                     check_references(value, base, root, docs, seen)?;
                 }
             }
+            "const" | "enum" | "examples" | "default" => {}
+            _ => check_references(value, base, root, docs, seen)?,
         }
-        Value::Array(list) => {
-            for value in list {
-                check_references(value, base, root, docs, seen)?;
-            }
-        }
-        _ => {}
     }
     Ok(())
 }
@@ -196,11 +132,17 @@ fn follow(
     docs: &Documents,
 ) -> Result<(Rc<Value>, String, Rc<Value>), String> {
     let (document, fragment) = url.split_once('#').unwrap_or((url, ""));
-    let missing = || format!("can't resolve reference {url} from id {base}#");
+    // As Ajv words it where it compiles with `compileAsync`, as CALM always does.
+    let missing = || format!("AnySchema {document} is loaded but {url} cannot be resolved");
     let whole = if document.is_empty() || document == base.split('#').next().unwrap_or("") {
         Rc::new(root.clone())
     } else {
-        docs.load(document).map_err(|_| {
+        let load = if document.starts_with("https://json-schema.org/") {
+            docs.load(document)
+        } else {
+            docs.load_schema(document)
+        };
+        load.map_err(|_| {
             format!("Schema with ID '{document}' could not be found in the schema directory.")
         })?
     };
@@ -228,10 +170,32 @@ fn anchored<'a>(schema: &'a Value, name: &str) -> Option<&'a Value> {
             if is("$anchor") || is("$dynamicAnchor") {
                 return Some(schema);
             }
-            map.values().find_map(|v| anchored(v, name))
+            // A schema with an `$id` of its own has its own anchors.
+            map.values()
+                .filter(|v| v.get("$id").is_none())
+                .find_map(|v| anchored(v, name))
         }
         Value::Array(list) => list.iter().find_map(|v| anchored(v, name)),
         _ => None,
+    }
+}
+
+/// The properties and items a schema has looked at, which `unevaluated*` leave alone.
+#[derive(Default)]
+struct Seen {
+    all_properties: bool,
+    properties: HashSet<String>,
+    all_items: bool,
+    /// How many items from the start.
+    items: usize,
+}
+
+impl Seen {
+    fn add(&mut self, other: Seen) {
+        self.all_properties |= other.all_properties;
+        self.properties.extend(other.properties);
+        self.all_items |= other.all_items;
+        self.items = self.items.max(other.items);
     }
 }
 
@@ -241,6 +205,8 @@ struct Evaluator<'a> {
     /// The documents entered on the way here, outermost first, for `$dynamicRef`.
     scope: Vec<(String, Rc<Value>)>,
     depth: usize,
+    /// Whether `format` is checked.
+    formats: bool,
 }
 
 /// A JavaScript `JSON.stringify`, which writes a whole number without a decimal point.
@@ -318,47 +284,14 @@ fn is_type(value: &Value, name: &str) -> bool {
     }
 }
 
-/// A pattern written for JavaScript, where `\d`, `\w` and `\b` mean ASCII only.
-pub fn javascript_regex(pattern: &str) -> Result<fancy_regex::Regex, String> {
-    let mut out = String::new();
-    let mut chars = pattern.chars();
-    let mut in_class = false;
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => match chars.next() {
-                Some('d') => out.push_str(if in_class { "0-9" } else { "[0-9]" }),
-                Some('w') => out.push_str(if in_class {
-                    "0-9A-Za-z_"
-                } else {
-                    "[0-9A-Za-z_]"
-                }),
-                Some('D') => out.push_str("[^0-9]"),
-                Some('W') => out.push_str("[^0-9A-Za-z_]"),
-                Some('/') => out.push('/'),
-                Some(next) => {
-                    out.push('\\');
-                    out.push(next);
-                }
-                None => out.push('\\'),
-            },
-            '[' => {
-                in_class = true;
-                out.push(c);
-            }
-            ']' => {
-                in_class = false;
-                out.push(c);
-            }
-            _ => out.push(c),
-        }
-    }
-    fancy_regex::Regex::new(&out).map_err(|_| format!("Invalid regular expression: /{pattern}/u"))
+/// A pattern as JavaScript reads it with its `u` flag, which is how Ajv and CALM use one.
+pub fn javascript_regex(pattern: &str) -> Result<regress::Regex, String> {
+    regress::Regex::with_flags(pattern, "u")
+        .map_err(|e| format!("Invalid regular expression: /{pattern}/u: {e}"))
 }
 
 fn matches(pattern: &str, text: &str) -> Result<bool, String> {
-    javascript_regex(pattern)?
-        .is_match(text)
-        .map_err(|e| e.to_string())
+    Ok(javascript_regex(pattern)?.find(text).is_some())
 }
 
 fn escaped(key: &str) -> String {
@@ -372,6 +305,7 @@ impl<'a> Evaluator<'a> {
             errors: Vec::new(),
             scope: Vec::new(),
             depth: 0,
+            formats: true,
         }
     }
 
@@ -398,7 +332,7 @@ impl<'a> Evaluator<'a> {
         });
     }
 
-    /// Whether the instance passes, leaving its errors in place only if it does not.
+    /// What the schema looked at, if the instance passes; its errors stay only if it does not.
     fn try_schema(
         &mut self,
         schema: &Value,
@@ -406,10 +340,10 @@ impl<'a> Evaluator<'a> {
         root: &Rc<Value>,
         instance: &Value,
         path: &str,
-    ) -> Result<bool, String> {
+    ) -> Result<Option<Seen>, String> {
         let before = self.errors.len();
-        self.check(schema, base, root, instance, path)?;
-        Ok(self.errors.len() == before)
+        let seen = self.check(schema, base, root, instance, path)?;
+        Ok((self.errors.len() == before).then_some(seen))
     }
 
     fn check(
@@ -419,12 +353,12 @@ impl<'a> Evaluator<'a> {
         root: &Rc<Value>,
         instance: &Value,
         path: &str,
-    ) -> Result<(), String> {
+    ) -> Result<Seen, String> {
         let map = match schema {
-            Value::Bool(true) => return Ok(()),
+            Value::Bool(true) => return Ok(Seen::default()),
             Value::Bool(false) => {
                 self.fail(path, "boolean schema is false");
-                return Ok(());
+                return Ok(Seen::default());
             }
             Value::Object(map) => map,
             _ => return Err("schema must be object or boolean".into()),
@@ -460,7 +394,7 @@ impl<'a> Evaluator<'a> {
         root: &Rc<Value>,
         instance: &Value,
         path: &str,
-    ) -> Result<(), String> {
+    ) -> Result<Seen, String> {
         let (target, address, whole) = follow(url, base, root, self.docs)?;
         self.scope.push((address.clone(), whole.clone()));
         let result = self.check(&target, &address, &whole, instance, path);
@@ -475,13 +409,15 @@ impl<'a> Evaluator<'a> {
         root: &Rc<Value>,
         instance: &Value,
         path: &str,
-    ) -> Result<(), String> {
+    ) -> Result<Seen, String> {
+        let mut seen = Seen::default();
         if let Some(kind) = map.get("type") {
             let names: Vec<&str> = match kind {
                 Value::Array(list) => list.iter().filter_map(Value::as_str).collect(),
                 _ => kind.as_str().into_iter().collect(),
             };
-            if !names.iter().any(|name| is_type(instance, name)) {
+            let nullable = map.get("nullable") == Some(&Value::Bool(true)) && instance.is_null();
+            if !nullable && !names.iter().any(|name| is_type(instance, name)) {
                 self.fail(path, format!("must be {}", names.join(",")));
             }
         }
@@ -493,13 +429,15 @@ impl<'a> Evaluator<'a> {
             });
             match outermost {
                 Some((address, document)) => {
-                    self.check(&document, &address, &document, instance, path)?
+                    seen.add(self.check(&document, &address, &document, instance, path)?)
                 }
-                None => self.reference(&resolve(base, name), base, root, instance, path)?,
+                None => {
+                    seen.add(self.reference(&resolve(base, name), base, root, instance, path)?)
+                }
             }
         }
         if let Some(reference) = map.get("$ref").and_then(Value::as_str) {
-            self.reference(&resolve(base, reference), base, root, instance, path)?;
+            seen.add(self.reference(&resolve(base, reference), base, root, instance, path)?);
         }
         if let Some(expected) = map.get("const")
             && !equal(expected, instance)
@@ -515,7 +453,7 @@ impl<'a> Evaluator<'a> {
         }
         if let Some(not) = map.get("not") {
             let before = self.errors.len();
-            let passed = self.try_schema(not, base, root, instance, path)?;
+            let passed = self.try_schema(not, base, root, instance, path)?.is_some();
             self.errors.truncate(before);
             if passed {
                 self.fail(path, "must NOT be valid");
@@ -525,7 +463,10 @@ impl<'a> Evaluator<'a> {
             let before = self.errors.len();
             let mut any = false;
             for choice in choices {
-                any |= self.try_schema(choice, base, root, instance, path)?;
+                if let Some(looked) = self.try_schema(choice, base, root, instance, path)? {
+                    any = true;
+                    seen.add(looked);
+                }
             }
             if any {
                 self.errors.truncate(before);
@@ -537,7 +478,10 @@ impl<'a> Evaluator<'a> {
             let before = self.errors.len();
             let mut passing = 0;
             for choice in choices {
-                passing += usize::from(self.try_schema(choice, base, root, instance, path)?);
+                if let Some(looked) = self.try_schema(choice, base, root, instance, path)? {
+                    passing += 1;
+                    seen.add(looked);
+                }
                 if passing > 1 {
                     break;
                 }
@@ -550,39 +494,137 @@ impl<'a> Evaluator<'a> {
         }
         if let Some(Value::Array(all)) = map.get("allOf") {
             for part in all {
-                self.check(part, base, root, instance, path)?;
+                seen.add(self.check(part, base, root, instance, path)?);
             }
         }
         if let Some(condition) = map.get("if") {
             let before = self.errors.len();
             let met = self.try_schema(condition, base, root, instance, path)?;
             self.errors.truncate(before);
-            let (name, branch) = if met {
-                ("then", map.get("then"))
-            } else {
-                ("else", map.get("else"))
+            let (name, branch) = match met {
+                Some(looked) => {
+                    seen.add(looked);
+                    ("then", map.get("then"))
+                }
+                None => ("else", map.get("else")),
             };
-            if let Some(branch) = branch
-                && !self.try_schema(branch, base, root, instance, path)?
-            {
-                self.fail(path, format!("must match \"{name}\" schema"));
+            if let Some(branch) = branch {
+                match self.try_schema(branch, base, root, instance, path)? {
+                    Some(looked) => seen.add(looked),
+                    None => self.fail(path, format!("must match \"{name}\" schema")),
+                }
             }
         }
         match instance {
             Value::Number(_) => self.number(map, instance, path),
             Value::String(text) => self.string(map, text, path)?,
-            Value::Array(list) => self.array(map, base, root, list, path)?,
-            Value::Object(object) => self.object(map, base, root, instance, object, path)?,
+            Value::Array(list) => self.array(map, base, root, list, path, &mut seen)?,
+            Value::Object(object) => {
+                self.object(map, base, root, instance, object, path, &mut seen)?
+            }
             _ => {}
         }
-        if let Some(format) = map.get("format").and_then(Value::as_str) {
-            let checked = jsonschema::options()
-                .should_validate_formats(true)
-                .build(&json!({"format": format}));
-            if checked.is_ok_and(|v| !v.is_valid(instance)) {
+        if self.formats
+            && let Some(format) = map.get("format").and_then(Value::as_str)
+        {
+            let holds = match instance {
+                Value::String(text) => formats::string(format, text),
+                Value::Number(_) => formats::numeric(format, instance),
+                _ => true,
+            };
+            if !holds {
                 self.fail(path, format!("must match format \"{format}\""));
             }
         }
+        self.format_limits(map, instance, path)?;
+        match instance {
+            Value::Array(list) => self.unevaluated_items(map, base, root, list, path, &mut seen)?,
+            Value::Object(object) => {
+                self.unevaluated_properties(map, base, root, object, path, &mut seen)?
+            }
+            _ => {}
+        }
+        Ok(seen)
+    }
+
+    fn format_limits(
+        &mut self,
+        map: &Map<String, Value>,
+        instance: &Value,
+        path: &str,
+    ) -> Result<(), String> {
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        let limits: [(&str, &str, &[std::cmp::Ordering]); 4] = [
+            ("formatMinimum", ">=", &[Greater, Equal]),
+            ("formatMaximum", "<=", &[Less, Equal]),
+            ("formatExclusiveMinimum", ">", &[Greater]),
+            ("formatExclusiveMaximum", "<", &[Less]),
+        ];
+        for (key, sign, allowed) in limits {
+            let Some(limit) = map.get(key) else { continue };
+            let format = map.get("format").and_then(Value::as_str);
+            let (Some(format), Some(limit)) = (format, limit.as_str()) else {
+                return Err(format!("\"{key}\" needs a \"format\" and a string"));
+            };
+            if let Value::String(text) = instance
+                && formats::compare(format, text, limit).is_some_and(|o| !allowed.contains(&o))
+            {
+                self.fail(path, format!("should be {sign} {limit}"));
+            }
+        }
+        Ok(())
+    }
+
+    fn unevaluated_items(
+        &mut self,
+        map: &Map<String, Value>,
+        base: &str,
+        root: &Rc<Value>,
+        list: &[Value],
+        path: &str,
+        seen: &mut Seen,
+    ) -> Result<(), String> {
+        let Some(schema) = map.get("unevaluatedItems") else {
+            return Ok(());
+        };
+        if !seen.all_items && list.len() > seen.items {
+            if schema == &Value::Bool(false) {
+                let message = format!("must NOT have more than {} items", seen.items);
+                self.fail(path, message);
+            } else {
+                for (i, item) in list.iter().enumerate().skip(seen.items) {
+                    self.check(schema, base, root, item, &format!("{path}/{i}"))?;
+                }
+            }
+        }
+        seen.all_items = true;
+        Ok(())
+    }
+
+    fn unevaluated_properties(
+        &mut self,
+        map: &Map<String, Value>,
+        base: &str,
+        root: &Rc<Value>,
+        object: &Map<String, Value>,
+        path: &str,
+        seen: &mut Seen,
+    ) -> Result<(), String> {
+        let Some(schema) = map.get("unevaluatedProperties") else {
+            return Ok(());
+        };
+        for (key, value) in object {
+            if seen.all_properties || seen.properties.contains(key) {
+                continue;
+            }
+            if schema == &Value::Bool(false) {
+                self.fail(path, "must NOT have unevaluated properties");
+            } else {
+                let at = format!("{path}/{}", escaped(key));
+                self.check(schema, base, root, value, &at)?;
+            }
+        }
+        seen.all_properties = true;
         Ok(())
     }
 
@@ -655,7 +697,10 @@ impl<'a> Evaluator<'a> {
         root: &Rc<Value>,
         list: &[Value],
         path: &str,
+        seen: &mut Seen,
     ) -> Result<(), String> {
+        // As in Ajv, `items` and `contains` leave nothing unevaluated.
+        seen.all_items |= map.contains_key("items") || map.contains_key("contains");
         self.size(map, list.len(), ["maxItems", "minItems"], "items", path);
         if map.get("uniqueItems") == Some(&Value::Bool(true))
             && let Some((j, i)) = identical(map, list)
@@ -667,6 +712,7 @@ impl<'a> Evaluator<'a> {
         }
         let first = map.get("prefixItems").and_then(Value::as_array);
         let prefixed = first.map_or(0, Vec::len);
+        seen.items = seen.items.max(prefixed);
         for (i, (schema, item)) in first.into_iter().flatten().zip(list).enumerate() {
             self.check(schema, base, root, item, &format!("{path}/{i}"))?;
         }
@@ -687,8 +733,8 @@ impl<'a> Evaluator<'a> {
             let before = self.errors.len();
             let mut count = 0;
             for (i, item) in list.iter().enumerate() {
-                count +=
-                    u64::from(self.try_schema(wanted, base, root, item, &format!("{path}/{i}"))?);
+                let at = format!("{path}/{i}");
+                count += u64::from(self.try_schema(wanted, base, root, item, &at)?.is_some());
                 if max.is_none() && count >= min {
                     break;
                 }
@@ -706,6 +752,7 @@ impl<'a> Evaluator<'a> {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn object(
         &mut self,
         map: &Map<String, Value>,
@@ -714,6 +761,7 @@ impl<'a> Evaluator<'a> {
         instance: &Value,
         object: &Map<String, Value>,
         path: &str,
+        seen: &mut Seen,
     ) -> Result<(), String> {
         self.size(
             map,
@@ -733,42 +781,42 @@ impl<'a> Evaluator<'a> {
                 self.fail(path, format!("must have required property '{key}'"));
             }
         }
-        for (present, needed) in map
-            .get("dependentRequired")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        for (keyword, value) in ["dependentRequired", "dependentSchemas", "dependencies"]
+            .iter()
+            .filter_map(|k| map.get(*k).map(|v| (*k, v)))
         {
-            if !object.contains_key(present) {
-                continue;
-            }
-            for key in needed
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                if !object.contains_key(key) {
-                    self.fail(
-                        path,
-                        format!("must have property {key} when property {present} is present"),
-                    );
+            for (present, needed) in value.as_object().into_iter().flatten() {
+                if !object.contains_key(present) {
+                    continue;
                 }
-            }
-        }
-        for (present, schema) in map
-            .get("dependentSchemas")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
-            if object.contains_key(present) {
-                self.check(schema, base, root, instance, path)?;
+                // `dependencies`, from older drafts, holds either of the other two.
+                match needed {
+                    Value::Array(list) if keyword != "dependentSchemas" => {
+                        let names: Vec<&str> = list.iter().filter_map(Value::as_str).collect();
+                        let noun = if names.len() == 1 {
+                            "property"
+                        } else {
+                            "properties"
+                        };
+                        for _ in names.iter().filter(|key| !object.contains_key(**key)) {
+                            let message = format!(
+                                "must have {noun} {} when property {present} is present",
+                                names.join(", ")
+                            );
+                            self.fail(path, message);
+                        }
+                    }
+                    schema if keyword != "dependentRequired" => {
+                        seen.add(self.check(schema, base, root, instance, path)?);
+                    }
+                    _ => {}
+                }
             }
         }
         if let Some(names) = map.get("propertyNames") {
             for key in object.keys() {
-                if !self.try_schema(names, base, root, &Value::String(key.clone()), path)? {
+                let name = Value::String(key.clone());
+                if self.try_schema(names, base, root, &name, path)?.is_none() {
                     self.fail(path, "property name must be valid");
                 }
             }
@@ -782,6 +830,15 @@ impl<'a> Evaluator<'a> {
             .get("patternProperties")
             .and_then(Value::as_object)
             .unwrap_or(&none);
+        seen.all_properties |= map.contains_key("additionalProperties");
+        seen.properties.extend(properties.keys().cloned());
+        for key in object.keys() {
+            for pattern in patterns.keys() {
+                if matches(pattern, key)? {
+                    seen.properties.insert(key.clone());
+                }
+            }
+        }
         if let Some(others) = map.get("additionalProperties") {
             for (key, value) in object {
                 let mut named = properties.contains_key(key);

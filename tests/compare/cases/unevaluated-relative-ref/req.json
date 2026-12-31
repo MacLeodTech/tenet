@@ -1,0 +1,11 @@
+{
+ "properties": {
+  "a": {}
+ },
+ "allOf": [
+  {
+   "$ref": "common.json"
+  }
+ ],
+ "unevaluatedProperties": false
+}

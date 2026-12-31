@@ -23,17 +23,18 @@ fn each(list: &Value, ok: impl Fn(&Value) -> bool) -> bool {
     }
 }
 
+fn control(control: &Value) -> bool {
+    let requirements = &control["requirements"];
+    !control.is_null()
+        && (!truthy(requirements) || each(requirements, |r| r.is_object() || r.is_array()))
+}
+
 fn controls(holder: &Value) -> bool {
-    let controls = &holder["controls"];
-    !truthy(controls)
-        || controls.as_object().is_none_or(|map| {
-            map.values().all(|control| {
-                let requirements = &control["requirements"];
-                !control.is_null()
-                    && (!truthy(requirements)
-                        || each(requirements, |r| r.is_object() || r.is_array()))
-            })
-        })
+    match &holder["controls"] {
+        Value::Object(map) => map.values().all(control),
+        Value::Array(list) => list.iter().all(control),
+        _ => true,
+    }
 }
 
 fn node(node: &Value) -> bool {
@@ -45,7 +46,8 @@ fn relationship(relationship: &Value) -> bool {
     let kind = &relationship["relationship-type"];
     let connects = &kind["connects"];
     !kind.is_null()
-        && (!truthy(connects)
+        && (truthy(&kind["interacts"])
+            || !truthy(connects)
             || !connects["source"].is_null() && !connects["destination"].is_null())
         && controls(relationship)
 }

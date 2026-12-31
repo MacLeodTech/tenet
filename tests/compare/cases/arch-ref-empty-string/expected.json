@@ -1,0 +1,11 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "architecture-has-no-empty-string-properties",
+   "severity": "error",
+   "path": "/metadata/x/e",
+   "message": "All properties must be set to a nonempty value."
+  }
+ ]
+}

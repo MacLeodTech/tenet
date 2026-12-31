@@ -1,0 +1,47 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/p0",
+   "message": "must match pattern \"\\bé\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/p1",
+   "message": "must match pattern \"a\\Bé\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/p2",
+   "message": "must match pattern \"a.b\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/p3",
+   "message": "must match pattern \"a.b\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/p4",
+   "message": "must match pattern \"^\\s$\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/p5",
+   "message": "must match pattern \"^\\w$\""
+  },
+  {
+   "code": "control-requirement-validation",
+   "severity": "error",
+   "path": "/nodes/a/controls/c/requirements/0/config/p6",
+   "message": "must match pattern \"^\\d$\""
+  }
+ ]
+}

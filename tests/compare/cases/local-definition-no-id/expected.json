@@ -1,0 +1,11 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "interface-definition-unresolved",
+   "severity": "warning",
+   "path": "/nodes/a/interfaces/i",
+   "message": "Could not load interface definition from 'def.json': Not a valid absolute URL: def.json. The interface config was not validated."
+  }
+ ]
+}

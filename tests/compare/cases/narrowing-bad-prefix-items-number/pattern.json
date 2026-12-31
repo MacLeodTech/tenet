@@ -1,0 +1,12 @@
+{
+ "type": "object",
+ "properties": {
+  "nodes": {
+   "type": "array",
+   "prefixItems": 3
+  },
+  "relationships": {
+   "type": "array"
+  }
+ }
+}

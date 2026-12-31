@@ -1,0 +1,29 @@
+{
+ "type": "object",
+ "properties": {
+  "nodes": {
+   "type": "array"
+  },
+  "relationships": {
+   "type": "array",
+   "prefixItems": [
+    {
+     "properties": {
+      "unique-id": {
+       "const": "pick"
+      },
+      "relationship-type": {
+       "properties": {
+        "options": {
+         "prefixItems": {
+          "oneOf": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

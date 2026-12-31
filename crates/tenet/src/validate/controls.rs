@@ -34,7 +34,17 @@ pub fn check(
         report.json_schema.push(warning);
     }
     for (prefix, holder) in holders(arch) {
-        for (id, control) in holder["controls"].as_object().into_iter().flatten() {
+        // CALM walks a list of controls as it does a map of them.
+        let controls: Vec<(String, &Value)> = match &holder["controls"] {
+            Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), v)).collect(),
+            Value::Array(list) => list
+                .iter()
+                .enumerate()
+                .map(|(i, v)| (i.to_string(), v))
+                .collect(),
+            _ => Vec::new(),
+        };
+        for (id, control) in controls {
             for (i, detail) in control["requirements"]
                 .as_array()
                 .into_iter()
@@ -84,7 +94,7 @@ fn requirement(
             },
         }
     } else {
-        match docs.load(url) {
+        match docs.load_schema(url) {
             Ok(found) => (*found).clone(),
             Err(e) => {
                 fail(format!(
@@ -95,24 +105,23 @@ fn requirement(
         }
     };
 
-    // A `config-url` wins over a `config` beside it.
+    // A `config-url` wins over a `config` beside it, and must lead to something.
     let config = if let Some(reference) = detail.get("config-url") {
-        if !truthy(reference) {
-            return Ok(());
-        }
-        match reference.as_str().map(|r| docs.load(r)) {
-            Some(Ok(found)) => (*found).clone(),
-            Some(Err(e)) => {
+        let name = super::walk::text(reference);
+        let loaded = match reference.as_str() {
+            Some(url) => docs.load(url).map(|found| (*found).clone()),
+            None => Err(format!("Not a valid absolute URL: {name}")),
+        };
+        match loaded {
+            Ok(found) if truthy(&found) => found,
+            Ok(_) => {
                 fail(format!(
-                    "Could not load config from '{}': {e}",
-                    reference.as_str().unwrap_or("")
+                    "Could not load config from '{name}': Not a valid absolute URL: {name}"
                 ));
                 return Ok(());
             }
-            None => {
-                fail(format!(
-                    "Could not load config from '{reference}': not a URL"
-                ));
+            Err(e) => {
+                fail(format!("Could not load config from '{name}': {e}"));
                 return Ok(());
             }
         }

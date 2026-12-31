@@ -29,7 +29,7 @@ pub fn check(arch: &Value, docs: &Documents, report: &mut Report) {
             }
             let path = format!("/nodes/{n}/interfaces/{i}");
             let url = super::walk::text(&interface["definition-url"]);
-            let definition = match docs.load(&url) {
+            let definition = match docs.load_schema(&url) {
                 Ok(definition) => definition,
                 Err(e) => {
                     unresolved(

@@ -1,0 +1,130 @@
+{
+ "properties": {
+  "email-0": {
+   "format": "email"
+  },
+  "email-1": {
+   "format": "email"
+  },
+  "email-2": {
+   "format": "email"
+  },
+  "email-3": {
+   "format": "email"
+  },
+  "email-4": {
+   "format": "email"
+  },
+  "url-0": {
+   "format": "url"
+  },
+  "url-1": {
+   "format": "url"
+  },
+  "url-2": {
+   "format": "url"
+  },
+  "url-3": {
+   "format": "url"
+  },
+  "url-4": {
+   "format": "url"
+  },
+  "iso-time-0": {
+   "format": "iso-time"
+  },
+  "iso-time-1": {
+   "format": "iso-time"
+  },
+  "iso-date-time-0": {
+   "format": "iso-date-time"
+  },
+  "iso-date-time-1": {
+   "format": "iso-date-time"
+  },
+  "byte-0": {
+   "format": "byte"
+  },
+  "byte-1": {
+   "format": "byte"
+  },
+  "int32-0": {
+   "format": "int32"
+  },
+  "int32-1": {
+   "format": "int32"
+  },
+  "int64-0": {
+   "format": "int64"
+  },
+  "json-pointer-uri-fragment-0": {
+   "format": "json-pointer-uri-fragment"
+  },
+  "json-pointer-uri-fragment-1": {
+   "format": "json-pointer-uri-fragment"
+  },
+  "date-0": {
+   "format": "date"
+  },
+  "date-1": {
+   "format": "date"
+  },
+  "date-time-0": {
+   "format": "date-time"
+  },
+  "date-time-1": {
+   "format": "date-time"
+  },
+  "time-0": {
+   "format": "time"
+  },
+  "uuid-0": {
+   "format": "uuid"
+  },
+  "hostname-0": {
+   "format": "hostname"
+  },
+  "hostname-1": {
+   "format": "hostname"
+  },
+  "ipv4-0": {
+   "format": "ipv4"
+  },
+  "ipv4-1": {
+   "format": "ipv4"
+  },
+  "ipv6-0": {
+   "format": "ipv6"
+  },
+  "uri-0": {
+   "format": "uri"
+  },
+  "uri-1": {
+   "format": "uri"
+  },
+  "uri-reference-0": {
+   "format": "uri-reference"
+  },
+  "uri-template-0": {
+   "format": "uri-template"
+  },
+  "duration-0": {
+   "format": "duration"
+  },
+  "duration-1": {
+   "format": "duration"
+  },
+  "json-pointer-0": {
+   "format": "json-pointer"
+  },
+  "relative-json-pointer-0": {
+   "format": "relative-json-pointer"
+  },
+  "regex-0": {
+   "format": "regex"
+  },
+  "regex-1": {
+   "format": "regex"
+  }
+ }
+}

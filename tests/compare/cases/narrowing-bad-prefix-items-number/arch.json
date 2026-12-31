@@ -1,0 +1,18 @@
+{
+ "nodes": [
+  {
+   "unique-id": "a",
+   "node-type": "service",
+   "name": "a",
+   "description": "d"
+  }
+ ],
+ "relationships": [
+  {
+   "unique-id": "pick",
+   "relationship-type": {
+    "options": []
+   }
+  }
+ ]
+}

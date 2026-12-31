@@ -1,0 +1,11 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "invalid-ref",
+   "severity": "error",
+   "path": "/metadata/x/$ref",
+   "message": "'#/nope' does not exist"
+  }
+ ]
+}

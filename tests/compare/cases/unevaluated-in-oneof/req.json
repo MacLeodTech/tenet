@@ -1,0 +1,22 @@
+{
+ "oneOf": [
+  {
+   "properties": {
+    "a": {}
+   },
+   "required": [
+    "a"
+   ],
+   "unevaluatedProperties": false
+  },
+  {
+   "properties": {
+    "b": {}
+   },
+   "required": [
+    "b"
+   ],
+   "unevaluatedProperties": false
+  }
+ ]
+}

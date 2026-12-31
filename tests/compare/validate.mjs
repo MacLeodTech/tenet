@@ -15,7 +15,7 @@ const CALM = join(ROOT, 'tenet/node_modules/@finos/calm-cli/dist/index.js');
 const TENET = join(ROOT, 'target/release/tenet' + (process.platform === 'win32' ? '.exe' : ''));
 const run = promisify(execFile);
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
-const {values} = parseArgs({options: {only: {type: 'string'}, show: {type: 'string', default: '10'}}});
+const {values} = parseArgs({options: {only: {type: 'string'}, show: {type: 'string', default: '10'}, record: {type: 'boolean'}}});
 
 const work = mkdtempSync(join(tmpdir(), 'tenet-compare-'));
 const home = join(work, 'home');
@@ -142,13 +142,21 @@ async function compare({name, dir, architecture, pattern}, index) {
   else mkdirSync(at);
   writeFileSync(join(at, 'arch.json'), JSON.stringify(architecture, null, 2));
   if (pattern) writeFileSync(join(at, 'pattern.json'), JSON.stringify(pattern, null, 2));
-  writeFileSync(join(at, 'url-map.json'), JSON.stringify(mapFor(name)));
+  const own = join(at, 'url-map.json');
+  const added = dir && existsSync(own) ? Object.entries(read(own)).map(([url, path]) => [url, resolve(at, path)]) : [];
+  writeFileSync(own, JSON.stringify({...mapFor(name), ...Object.fromEntries(added)}));
   const [calm, tenet] = await Promise.all([
     outcome(process.execPath, [CALM, 'validate', '-a', 'arch.json', '-u', 'url-map.json', ...(pattern ? ['-p', 'pattern.json'] : []),
       '--strict', '-f', 'json', '-o', 'calm.json'], at, join(at, 'calm.json')),
     outcome(TENET, ['validate', '--arch', 'arch.json', '--url-map', 'url-map.json', ...(pattern ? ['--pattern', 'pattern.json'] : []),
       '--strict', '--format', 'json'], at),
   ]);
+  // The folder a case ran in is in some messages.
+  for (const outputs of [calm.outputs, tenet.outputs]) outputs?.forEach((o, i) => outputs[i] = o.replaceAll(at, '<dir>'));
+  if (values.record && dir) {
+    const said = {code: calm.code, outputs: calm.outputs?.map(o => JSON.parse(o)) ?? null};
+    writeFileSync(join(dir, 'expected.json'), JSON.stringify(said, null, 1) + '\n');
+  }
   return {name, calm, tenet};
 }
 
@@ -173,12 +181,16 @@ await Promise.all(Array.from({length: availableParallelism()}, async () => {
   for (let i = at++; i < list.length; i = at++) results[i] = await compare(list[i], i);
 }));
 
-/** Differences that are meant. */
-const MEANT = {
-  // A quote mark in an ID breaks a query inside calm, which then gives no report. tenet gives one.
-  'case quote-in-id': 'only one gave a report',
-};
-const differing = results.map(r => ({...r, kind: difference(r)})).filter(r => r.kind && MEANT[r.name] !== r.kind);
+/** Differences that are meant, with the exit code tenet gives. */
+const MEANT = read(join(ROOT, 'tests/compare/meant.json'));
+/** Whether a difference is one of those meant. */
+function meant({name, calm, tenet}) {
+  const entry = MEANT[name.replace(/^case /, '')];
+  if (!entry?.wording) return entry?.exit === tenet.code;
+  const places = run => run.outputs?.map(o => JSON.parse(o)).map(o => `${o.code} ${o.severity} ${o.path}`).sort();
+  return calm.code === tenet.code && String(places(calm)) === String(places(tenet));
+}
+const differing = results.map(r => ({...r, kind: difference(r)})).filter(r => r.kind && !meant(r));
 const count = kind => differing.filter(r => r.kind === kind).length;
 for (const r of differing.slice(0, Number(values.show))) {
   const only = (from, other) => (from.outputs ?? []).filter(o => !(other.outputs ?? []).includes(o));

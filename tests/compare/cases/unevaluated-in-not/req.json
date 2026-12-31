@@ -1,0 +1,9 @@
+{
+ "not": {
+  "type": "object",
+  "properties": {
+   "a": {}
+  },
+  "unevaluatedProperties": false
+ }
+}

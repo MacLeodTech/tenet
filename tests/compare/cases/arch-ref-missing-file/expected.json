@@ -1,0 +1,11 @@
+{
+ "code": 1,
+ "outputs": [
+  {
+   "code": "invalid-ref",
+   "severity": "error",
+   "path": "/metadata/x/$ref",
+   "message": "UNKNOWN: ENOENT: no such file or directory, open '<dir>/gone.json'"
+  }
+ ]
+}

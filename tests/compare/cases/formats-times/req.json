@@ -1,0 +1,34 @@
+{
+ "properties": {
+  "time-0": {
+   "format": "time"
+  },
+  "time-1": {
+   "format": "time"
+  },
+  "time-2": {
+   "format": "time"
+  },
+  "time-3": {
+   "format": "time"
+  },
+  "time-4": {
+   "format": "time"
+  },
+  "date-time-0": {
+   "format": "date-time"
+  },
+  "date-time-1": {
+   "format": "date-time"
+  },
+  "date-time-2": {
+   "format": "date-time"
+  },
+  "iso-time-0": {
+   "format": "iso-time"
+  },
+  "iso-time-1": {
+   "format": "iso-time"
+  }
+ }
+}
