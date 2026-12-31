@@ -3,6 +3,7 @@
 //! and names the control, so nothing is judged by a guess.
 
 mod code;
+mod compose;
 pub mod findings;
 mod model;
 pub mod repo;
@@ -209,9 +210,9 @@ struct Run<'a> {
 
 /// What a control's sources could not judge: the message of the check, and why.
 #[derive(Default)]
-struct Judged {
-    any: bool,
-    skipped: Vec<(Value, String)>,
+pub(crate) struct Judged {
+    pub(crate) any: bool,
+    pub(crate) skipped: Vec<(Value, String)>,
     unsaid: Vec<(Value, String)>,
 }
 
@@ -275,9 +276,22 @@ impl<'a> Run<'a> {
                 repo::require_pattern(&mut self.out, &self.options.repo, about, check)?;
             }
             "forbid-file" => repo::forbid_file(&mut self.out, &self.options.repo, about, check)?,
-            "compose-socket-holders" | "compose-images-pinned" | "compose-not-published" => {
-                return Err(format!("{kind} is not ported yet"));
-            }
+            "compose-socket-holders" | "compose-images-pinned" => compose::services(
+                &mut self.out,
+                &self.options.repo,
+                self.options.compose.as_deref(),
+                self.nodes,
+                about,
+                check,
+            )?,
+            "compose-not-published" => compose::not_published(
+                &mut self.out,
+                judged,
+                &self.options.repo,
+                self.options.compose.as_deref(),
+                self.nodes,
+                about,
+            )?,
             other => {
                 let said = Value::from(format!("unknown check type '{other}'"));
                 self.out.add(
