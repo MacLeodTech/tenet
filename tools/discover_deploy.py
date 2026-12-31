@@ -52,9 +52,14 @@ def items(node):
     return node.value if isinstance(node, yaml.SequenceNode) else []
 
 
+def image_name(image):
+    """The last name of an image, without its registry, tag and digest."""
+    return image.split("@")[0].lower().split("/")[-1].split(":")[0]
+
+
 def kind_of(image):
     names = image.split("@")[0].lower().split("/")
-    names[-1] = names[-1].split(":")[0]
+    names[-1] = image_name(image)
     return "database" if STORES.intersection(names[-2:]) else "service"
 
 
@@ -132,6 +137,7 @@ def compose(repo, files):
                     parts[project, name] = part
                     part.ids.add(("compose", project, name))
                     if image and kind_of(image) == "database": part.type = "database"
+                    if image and build is None: part.image = image_name(image)
                     if image and part.type == "database": part.family = part.family or family(image)
                     if root: part.root, part.build = root, dockerfile
                     part.hosts.update(filter(None, (text(at(service, k)) for k in ("container_name", "hostname"))))
@@ -177,7 +183,8 @@ def dockerfiles(repo, files):
             found.unread += [(other, f"another build of {file}") for other, _ in others]
             name = program if program and len(programs) > 1 else posixpath.basename(root) if root != "." else "app"
             found.parts.append(Part(unique(name, posixpath.dirname(root), keys), "service", file, line, "dockerfile",
-                                    root=root, name=name, build=file))
+                                    root=root, name=name, build=file,
+                                    image=(program or posixpath.basename(root if root != "." else repo.resolve().name)).lower()))
     return found
 
 

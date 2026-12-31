@@ -6,7 +6,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 
-TEST_FOLDERS = {"test", "tests", "fixtures", "__tests__", "testdata", "e2e", "conformance", "examples", "node_modules", "vendor"}
+# Folders whose files are not read, each with what is said of it.
+SKIPPED_FOLDERS = {**dict.fromkeys(("test", "tests", "fixtures", "__tests__", "testdata", "e2e", "conformance"), "test folder"),
+                   "examples": "example folder", "node_modules": "third-party code", "vendor": "third-party code",
+                   ".devcontainer": "development container"}
 # a test kept beside the code it tests: links.test.ts, links.spec.jsx, store_test.go, test_client.py
 TEST_FILE = re.compile(r"(\.(test|spec)\.[cm]?[jt]sx?|_test\.(go|py)|(^|/)test_[^/]*\.py)$")
 
@@ -29,6 +32,7 @@ class Part:
     ids: set = field(default_factory=set)     # where it is declared: (compose, folder, name), (kubernetes, namespace, name, kind)
     module: str = ""                          # the Terraform module or folder that declares it
     chart: str = ""                           # the Helm chart or subchart it was rendered from
+    image: str = ""                           # the name of the image it runs without building, or of the one it builds
 
     def __post_init__(self):
         self.name = self.name or self.key
@@ -63,8 +67,9 @@ def chosen(found, files, wanted):
     """The files a reader takes, in order; tests are named instead."""
     for file in sorted(files):
         if not wanted(file): continue
-        if TEST_FOLDERS.intersection(file.split("/")[:-1]):
-            found.unread.append((file, "test folder"))
+        skipped = next((SKIPPED_FOLDERS[f] for f in file.split("/")[:-1] if f in SKIPPED_FOLDERS), None)
+        if skipped:
+            found.unread.append((file, skipped))
         elif TEST_FILE.search(file):
             found.unread.append((file, "test file"))
         else:
@@ -140,6 +145,9 @@ def same(parts, part):
     if part.build:
         for p in parts:
             if p.build and built(p.build) == built(part.build): return p
+        # Compose can run by name the image that a Dockerfile elsewhere in the repository builds.
+        for p in parts:
+            if part.image and p.image == part.image and not p.build and p.type != "database": return p
     elif part.root:
         for has in (lambda p: p.build and (posixpath.dirname(p.build) or ".") == part.root, lambda p: p.root == part.root):
             here = [p for p in parts if has(p)]
