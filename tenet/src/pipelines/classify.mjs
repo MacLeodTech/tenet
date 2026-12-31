@@ -322,6 +322,8 @@ const OPENERS = ['if', 'while', 'until', 'for', 'case'];
 const CLOSERS = ['fi', 'done', 'esac'];
 const TESTS = ['if', 'while', 'until', 'elif'];
 const DEPTH = 50;
+/** How many scripts and Makefiles one may lead to another. */
+const DEEPEST = 3;
 
 const exitCode = words => words[1]?.toLowerCase() === '/b' ? words[2] : words[1];
 /** An exit that is sure to report a failure; "after" says it follows "||", where the status is a failure. */
@@ -383,13 +385,13 @@ function chains(commands) {
  * Every command of a script, saying whether it may not run and whether its failure may pass unnoticed. What is
  * not understood (functions, traps, early exits, unknown `set`) leaves the commands conditional, so never met.
  */
-function fromScript(script, {pipefail = false, lastOnly = false}, also) {
+function fromScript(script, {pipefail = false, lastOnly = false}, also, from = null) {
   const commands = tokenize(script);
   const info = chains(commands);
   const last = info.at(-1)?.statement;
   const found = [];
   const groups = [];
-  let errexit = !lastOnly, off = false, strict = pipefail, depth = 0, exited = false, murky = false;
+  let errexit = !lastOnly, off = false, strict = pipefail, depth = 0, exited = false, murky = false, moved = false;
 
   commands.forEach((part, i) => {
     const {statement, andBefore, orBefore, andAfter, rescue} = info[i];
@@ -448,7 +450,19 @@ function fromScript(script, {pipefail = false, lastOnly = false}, also) {
     const condition = inBlock || exited || orBefore || (andBefore && !final);
     const add = (kind, failing, empty = false) => found.push({kind, mayFail: failing, condition: condition || empty, line: part.line});
     const runs = tool(parsed);
-    for (const kind of ofCommand(runs)) add(kind, mayFail || quiet(runs, kind), mayBeEmpty(runs, kind));
+    // After a change of folder, a file named here may be another one.
+    if (['cd', 'pushd'].includes(parsed.name)) moved = true;
+    const inner = from && !moved && from.seen.length < DEEPEST && from.budget.left > 0 ? from.expand(runs, from.dir) : null;
+    let shown = [];
+    if (inner && !from.seen.includes(inner.key)) {
+      from.budget.left--;
+      shown = fromScript(inner.script, {lastOnly: inner.lastOnly}, also, {...from, dir: inner.dir, seen: [...from.seen, inner.key]});
+    }
+    // What the file shows of a kind is believed over what the command is called.
+    for (const kind of ofCommand(runs))
+      if (!shown.some(f => f.kind === kind)) add(kind, mayFail || quiet(runs, kind), mayBeEmpty(runs, kind));
+    for (const f of shown)
+      found.push({kind: f.kind, mayFail: f.mayFail || mayFail, condition: f.condition || condition, line: part.line});
     for (const [kind, matches] of Object.entries(also))
       if (named(parsed, matches)) add(kind, mayFail);
   });
@@ -469,7 +483,9 @@ export function occurrencesOf(step, also = {}) {
     for (const [kind, matches] of Object.entries(also))
       if (matches.some(m => m === name || m === bare)) found.push({kind, mayFail: false});
   }
-  if (step.run) for (const f of fromScript(step.run, step, also)) found.push(f);
+  const dir = step.dir === undefined ? '' : step.dir;
+  const read = step.expand && dir !== null ? {expand: step.expand, dir, seen: [], budget: {left: 50}} : null;
+  if (step.run) for (const f of fromScript(step.run, step, also, read)) found.push(f);
   return found.map(f => ({condition: false, line: 0, ...f, mayFail: f.mayFail || Boolean(step.mayFail)}));
 }
 

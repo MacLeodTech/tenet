@@ -1295,7 +1295,8 @@ sets:
 Publishing is deploying: creating or uploading to a GitHub release, pushing an image (also under a condition) and
 publishing an npm, Rust or Python package are all held to these rules.
 
-A step is known by its action, task, template or command, never by its name. A command told to pass when there is
+A step is known by its action, task, template or command, never by its name. For `make <target>` and a shell script, the commands inside are
+judged, as long as the file is in the repository and the step has not changed folder with `cd`. A command told to pass when there is
 nothing to run (`--if-present`, `--passWithNoTests`) is not verified.
 
 ### The answers

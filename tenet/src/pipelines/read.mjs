@@ -1,4 +1,5 @@
 // Finds the pipeline files of a repository and reads them into one model. See docs/15-yaml-and-preview.md.
+import {expander} from './expand.mjs';
 import {readAzure} from './azure.mjs';
 import {readGithub} from './github.mjs';
 import {readGitlab} from './gitlab.mjs';
@@ -43,5 +44,8 @@ export function readPipelines(repo) {
   if (azure.length) take(readAzure(repo, azure));
   if (listYaml(repo, '.').files.includes('./.gitlab-ci.yml')) take(readGitlab(repo, ['.gitlab-ci.yml']));
   for (const pipeline of pipelines) limit(pipeline, unread);
+  // Out of sight of whatever lists or compares steps: it is how one is judged, not something it says.
+  const expand = expander(repo);
+  for (const step of pipelines.flatMap(p => p.jobs).flatMap(j => j.steps)) Object.defineProperty(step, 'expand', {value: expand});
   return {pipelines, unread: unread.all()};
 }

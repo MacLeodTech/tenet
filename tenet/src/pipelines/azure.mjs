@@ -1,7 +1,7 @@
 // Azure DevOps: stages, jobs and steps, with the templates of the same repository in their places.
 import {posix} from 'node:path';
 import {azureWhen} from './conditions.mjs';
-import {entries, falsy, isObject, list, MAX_JOBS, notes, open, text, truthy} from './yaml.mjs';
+import {entries, falsy, folderOf, isObject, list, MAX_JOBS, notes, open, text, truthy} from './yaml.mjs';
 
 const MAX_TEMPLATES = 500;
 const STRATEGIES = ['runOnce', 'rolling', 'canary'];
@@ -97,7 +97,8 @@ function stepsOf(context, job, entry) {
     const maybe = step.conditional || (raw.enabled !== undefined && !truthy(raw.enabled));
     const inputs = isObject(raw.inputs) ? raw.inputs : {};
     const script = [raw.script, raw.bash, raw.pwsh, raw.powershell, inputs.script, inputs.inlineScript].map(text).find(s => s !== null);
-    job.steps.push({file: step.file, line: step.line, uses: null, task: text(raw.task), inputs, run: script ?? null,
+    const dir = folderOf(raw.workingDirectory ?? inputs.workingDirectory);
+    job.steps.push({...dir !== '' && {dir}, file: step.file, line: step.line, uses: null, task: text(raw.task), inputs, run: script ?? null,
       ...when(raw, maybe), mayFail: lenient(raw.continueOnError), manual: false,
       // Azure's scripts report the last command only.
       pipefail: false, lastOnly: true});
