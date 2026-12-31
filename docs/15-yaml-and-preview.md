@@ -1283,7 +1283,7 @@ sets:
 - `level`: `error` fails, `warn` reports, `show` only records.
 - `also` lists your own commands, actions or tasks that count as that step.
 - `environments` lists the names that are production, in place of `production`, `prod`, `prd` and `live` (alone or in a
-  name such as `prod-eu`), `github-pages`, and GitLab's `deployment_tier: production`. A deploy that names no
+  name such as `prod-eu`, `prod1` or `ProdEU`), `github-pages`, and GitLab's `deployment_tier: production`. A deploy that names no
   environment, or names one with a variable, is held to the rules.
 - A project with such standards also gets these rules in `tenet check`.
 - With no pipeline rules, `tenet pipeline` warns about missing tests and dependency scans.
@@ -1292,7 +1292,8 @@ sets:
   not deploy waives it with `scope: design` in place of `element`.
 - **Upgrade tenet everywhere before adding the first rule: an older version refuses a standards folder that has one.**
 
-A step is known by its action, task, template or command, never by its name.
+A step is known by its action, task, template or command, never by its name. A command told to pass when there is
+nothing to run (`--if-present`, `--passWithNoTests`) is not verified.
 
 ### The answers
 

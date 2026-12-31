@@ -208,7 +208,7 @@ function flatten(stages) {
   }));
 }
 
-/** The pipelines of the given files. A file in .azure-pipelines that another one uses is part of that one. */
+/** The pipelines of the given files. A file that another one uses is part of that one. */
 export function readAzure(repo, files) {
   const unread = notes();
   const build = file => {
@@ -233,10 +233,10 @@ export function readAzure(repo, files) {
     }
   };
   const built = files.map(file => ({file, ...build(file)})).filter(b => b.pipeline);
-  const inFolder = b => b.file.startsWith('.azure-pipelines/');
-  const roots = built.filter(b => !inFolder(b));
+  // Azure starts from azure-pipelines.yml, whatever else names it.
+  const roots = built.filter(b => /^azure-pipelines\.ya?ml$/i.test(b.file));
   const taken = new Set(roots.flatMap(b => [...b.used]));
-  const rest = built.filter(b => inFolder(b) && !taken.has(b.file));
+  const rest = built.filter(b => !roots.includes(b) && !taken.has(b.file));
   const referenced = new Set(rest.flatMap(b => [...b.used].filter(f => f !== b.file)));
   const listed = rest.filter(b => !referenced.has(b.file));
   const covered = new Set(listed.flatMap(b => [...b.used]));

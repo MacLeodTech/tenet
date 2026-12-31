@@ -9,6 +9,8 @@ const PRODUCTION = /(?<![a-z0-9])(production|prod|prd|live)(?![a-z0-9])/i;
 const NOT_PRODUCTION = /(?<![a-z0-9])(non|pre)[-_ ]?(production|prod|prd|live)|^review\//i;
 // The environment GitHub Pages publishes from: what is there is public.
 const PAGES = 'github-pages';
+/** A name with its parts apart, so that `prod1` and `ProdEU` read as `prod 1` and `Prod EU`. */
+const spaced = name => name.replace(/([a-z])([A-Z0-9])/g, '$1 $2');
 const EXPRESSION = /\$\{\{|\$\(|\$\{?[A-Za-z_]/;
 
 export function pipelineRules(standards, setNames) {
@@ -35,7 +37,7 @@ function held(job, rule) {
   if (name === null) return {note: 'no environment is named, so it is held to the production rules'};
   const matches = rule.environments.some(list => list
     ? list.some(e => e.toLowerCase() === name.toLowerCase())
-    : job.tier === 'production' || name === PAGES || (PRODUCTION.test(name) && !NOT_PRODUCTION.test(name)));
+    : job.tier === 'production' || name === PAGES || (PRODUCTION.test(spaced(name)) && !NOT_PRODUCTION.test(spaced(name))));
   if (matches) return {note: null};
   // An expression can name production whatever else it names.
   return EXPRESSION.test(name) && !/^review\//i.test(name) && job.tier === null
@@ -186,7 +188,7 @@ export function judge(pipelines, rules, unread = []) {
   for (const rule of errors.filter(r => !applied.has(r.kind))) findings.push(finding('warning', null, rule.kind,
     `${rule.kind} before production is not verified: no deploy to production was found${said(rule)}`, null, true));
   const warned = wanted.filter(r => r.level === 'warn');
-  if (!applied.size && !errors.length && warned.length) findings.push(finding('warning', null, warned[0].kind,
+  if (!applied.size && !errors.length && warned.length) findings.push(finding('warning', null, 'deploy',
     `no deploy to production was found, so the pipeline rules were not applied`, null, false));
   return {rows, findings};
 }
