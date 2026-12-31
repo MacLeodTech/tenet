@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync,
   writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {delimiter, join, relative, resolve, sep} from 'node:path';
+import {delimiter, join, resolve, sep, win32} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const MARK = 'tenet-installer';
@@ -46,16 +46,17 @@ function move(from, to, rename) {
   }
 }
 
-function shimText({root, binDir, node, platform}) {
+export function shimText({root, binDir, node, platform}) {
   if (platform !== 'win32') {
     const quote = text => `'${text.replaceAll("'", `'\\''`)}'`;
     return `#!/bin/sh\n# ${MARK}\nnode=${quote(node)}\n[ -x "$node" ] || node=node\nexec "$node" ${quote(join(root, 'launch.mjs'))} "$@"\n`;
   }
   // Paths under the install are written relative to the script: cmd does not read UTF-8 names reliably.
   const from = path => {
-    const rel = relative(root, path);
-    return rel.startsWith('..') || resolve(path) !== resolve(root, rel)
-      ? path.replaceAll('%', '%%') : `%~dp0..${sep}${rel.replaceAll('%', '%%')}`;
+    const rel = win32.relative(root, path);
+    // From one drive to another there is no relative path, and `relative` gives the whole one back.
+    return rel.startsWith('..') || win32.isAbsolute(rel)
+      ? path.replaceAll('%', '%%') : `%~dp0..${win32.sep}${rel.replaceAll('%', '%%')}`;
   };
   return ['@echo off', `rem ${MARK}`, 'setlocal', `set "NODE_EXE=${from(node)}"`, 'if not exist "%NODE_EXE%" set "NODE_EXE=node"',
     `"%NODE_EXE%" "${from(join(root, 'launch.mjs'))}" %*`, ''].join('\r\n');
@@ -106,6 +107,8 @@ export function install({from, root, binDir, node: given, platform, rename = ren
   }
   if (again) remove(old);
   writeFileSync(join(root, 'launch.mjs'), LAUNCH);
+  // For uninstall, which may run when the Node on PATH is no longer this one.
+  writeFileSync(join(root, 'node-path'), `${node}\n`);
   writeFileSync(join(root, 'current.new'), `${version}\n`);
   renameSync(join(root, 'current.new'), join(root, 'current'));
   mkdirSync(binDir, {recursive: true});
@@ -134,6 +137,7 @@ export function uninstall({root, binDir, platform, running = process.execPath}) 
   if (existsSync(launch) && ours(launch)) {
     remove(launch);
     remove(join(root, 'current'));
+    remove(join(root, 'node-path'));
     for (const folder of ['versions', 'node']) {
       const path = join(root, folder);
       if (!existsSync(path)) continue;

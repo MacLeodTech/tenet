@@ -28,14 +28,14 @@ good_node() {
   echo "$v" | awk -F. '{ exit !($1 == 26 ? ($2 > 15 || ($2 == 15 && $3 >= 1)) : $1 >= 24) }'
 }
 
-# The Node to use, if one is already here: the one on PATH, else the private copy.
+# The Node to use, if one is already here: the one on PATH, the private copy, else the one tenet was installed with.
 find_node() {
   node=$(command -v node || true)
   if [ -n "$node" ] && good_node "$node"; then return 0; fi
   for node in "$root"/node/node-v*/bin/node; do
     if [ -x "$node" ] && good_node "$node"; then return 0; fi
   done
-  return 1
+  node=$(cat "$root/node-path" 2>/dev/null) && [ -x "$node" ] && good_node "$node"
 }
 
 get_node() {

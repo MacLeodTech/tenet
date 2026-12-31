@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync} from 'node:fs';
 import {basename, delimiter, dirname, join} from 'node:path';
 import {temp, unpacked, version} from './dist.mjs';
-import {install, uninstall} from '../../installer/install.mjs';
+import {install, shimText, uninstall} from '../../installer/install.mjs';
 
 const win = process.platform === 'win32';
 const from = unpacked();
@@ -194,4 +194,12 @@ test('a Node in a folder fnm made for one session is recorded where it really is
   const done = install({from, ...place(), node});
   assert.equal(done.editor[0], realpathSync(node));
   assert.ok(!readFileSync(done.shim, 'utf8').includes('fnm_multishells'));
+});
+
+// Path rules are Windows' own here, so this holds on any system the tests run on.
+test('the Windows command names a Node on another drive by its full path', () => {
+  const root = 'D:\\tools\\tenet';
+  const line = node => shimText({root, binDir: `${root}\\bin`, node, platform: 'win32'}).split('\r\n').find(l => l.startsWith('set "NODE_EXE='));
+  assert.equal(line('C:\\node\\node.exe'), 'set "NODE_EXE=C:\\node\\node.exe"');
+  assert.equal(line(`${root}\\node\\v24\\node.exe`), 'set "NODE_EXE=%~dp0..\\node\\v24\\node.exe"');
 });

@@ -33,12 +33,18 @@ function Invoke-TenetInstaller([bool]$Remove) {
     try { [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($stream)) -replace '-', '' }
     finally { $stream.Dispose() }
   }
-  # The Node to use, if one is already here: the one on PATH, else the private copy.
+  # The Node to use, if one is already here: the one on PATH, the private copy, else the one tenet was installed with.
   function Find-Node {
     $found = Get-Command node -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($found -and (Test-Node $found.Source)) { return $found.Source }
-    Get-ChildItem -Path (Join-Path $root 'node\node-v*\node.exe') -ErrorAction SilentlyContinue |
+    $private = Get-ChildItem -Path (Join-Path $root 'node\node-v*\node.exe') -ErrorAction SilentlyContinue |
       Where-Object { Test-Node $_.FullName } | Select-Object -First 1 -ExpandProperty FullName
+    if ($private) { return $private }
+    $record = Join-Path $root 'node-path'
+    if (Test-Path -LiteralPath $record) {
+      $recorded = (Get-Content -LiteralPath $record -Raw -Encoding UTF8).Trim()
+      if ((Test-Path -LiteralPath $recorded) -and (Test-Node $recorded)) { return $recorded }
+    }
   }
   # The user's PATH, read and written unexpanded so that entries such as %USERPROFILE%\bin stay as they are.
   function Set-UserPath([bool]$Present) {
