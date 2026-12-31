@@ -1,0 +1,8 @@
+title: One part
+nodes:
+  "10": {type: service}
+  b: {type: service}
+  "2": {type: database, controls: [SEC-TLS-01]}
+connects:
+  - b -> 2: TLS
+  - 10 -> b

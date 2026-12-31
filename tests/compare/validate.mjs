@@ -9,6 +9,7 @@ import {availableParallelism, tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs, promisify} from 'node:util';
+import {random} from './random.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const CALM = join(ROOT, 'tenet/node_modules/@finos/calm-cli/dist/index.js');
@@ -27,16 +28,6 @@ const CONTROLS = urlMap('controls/url-map.json');
 // The workshop's documents add their own controls, and their own version of a shared schema.
 const WORKSHOP = {...CONTROLS, ...urlMap('models/governance/url-map.json')};
 const mapFor = name => name.includes('models/') ? WORKSHOP : CONTROLS;
-
-/** A seeded random number, so that every run makes the same broken copies. */
-function random(seed) {
-  return () => {
-    seed = seed + 0x6D2B79F5 | 0;
-    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-}
 
 function* slots(value, path = []) {
   if (!value || typeof value !== 'object') return;

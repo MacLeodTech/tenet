@@ -1,5 +1,7 @@
 //! Every case under `tests/compare/cases` that records what `calm validate` said must give
 //! the same here. `node tests/compare/validate.mjs --only case --record` writes the records.
+mod common;
+
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -111,4 +113,65 @@ fn every_recorded_case_gives_what_calm_gave() {
         wrong.len(),
         wrong.join("\n")
     );
+}
+
+/// The designs `tests/compare/design.mjs --record` kept, each with a fingerprint of what the
+/// current code gave for it. When one differs, run that script to see how.
+#[test]
+fn designs_are_read_as_the_current_code_reads_them() {
+    use sha2::{Digest, Sha256};
+    use tenet::design::{js, load};
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let record = std::fs::read_to_string(repo.join("tests/compare/designs.json")).unwrap();
+    let cases: Vec<Value> = serde_json::from_str(&record).unwrap();
+    assert!(cases.len() > 60, "{}", cases.len());
+
+    // A copy, so that nothing is written beside the originals.
+    let work = common::scratch();
+    for folder in ["examples", "standards", "controls", "templates"] {
+        copy(&repo.join(folder), &work.join(folder));
+    }
+    let mut differ = Vec::new();
+    for case in &cases {
+        let file = work.join(case["file"].as_str().unwrap());
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, case["text"].as_str().unwrap()).unwrap();
+        let (line, _) = load::line(&file, &load::Options::default());
+        let mut report: Value = serde_json::from_str(&line).unwrap();
+        portable(&mut report, work.to_str().unwrap());
+        // Read again, the order of keys is kept and numbers are written as before.
+        let report = js::stringify(&report);
+        let found: String = Sha256::digest(&report)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        if case["expected"] != found.as_str() {
+            differ.push(format!("{}: {report:.300}", case["name"]));
+        }
+    }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
+}
+
+/// The folder of the run written as `<work>`, with `/` between the parts of its paths.
+fn portable(value: &mut Value, work: &str) {
+    match value {
+        Value::String(text) if text.contains(work) => {
+            *text = text.replace(work, "<work>").replace('\\', "/");
+        }
+        Value::Array(items) => items.iter_mut().for_each(|v| portable(v, work)),
+        Value::Object(map) => map.values_mut().for_each(|v| portable(v, work)),
+        _ => {}
+    }
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &to.join(entry.file_name()));
+        } else {
+            std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+        }
+    }
 }

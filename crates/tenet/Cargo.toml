@@ -7,6 +7,10 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+icu_collator = "2.4.1"
 percent-encoding = "2"
 regress = "0.12.0"
+ryu-js = "1.0.4"
+saphyr-parser = "0.5.0"
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11.3"
