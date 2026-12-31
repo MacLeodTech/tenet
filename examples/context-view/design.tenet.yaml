@@ -1,0 +1,41 @@
+title: Bookshop orders
+context:
+  banner: Proposed, not approved
+blocks: {source: ./blocks}
+
+environments:
+  staging: {}
+  prod: {name: Production, production: true}
+zones:
+  dmz: {}
+  app: {}
+
+controls: [SEC-ZONE-01]
+
+nodes:
+  shopper: {type: actor, name: Shoppers, zone: internet}
+  staff:   {type: actor, name: Support staff, zone: internet}
+  signin:  {type: service, name: Sign-in service, zone: external, status: retained, runtime: {external: true}}
+  couriers: {type: system, name: Courier tracking, zone: external, status: planned, runtime: {external: true}}
+  payments: {type: service, name: Payment provider, zone: external, status: retained, runtime: {external: true}}
+  warehouse: {type: system, name: Old warehouse, zone: external, status: retiring, runtime: {external: true}}
+  stock:    {type: system, name: New warehouse, zone: external, status: transitional, runtime: {external: true}}
+  wall:     {type: network, name: Edge firewall, guards: [internet, dmz]}
+  monitoring: {type: system, name: Monitoring, zone: app, environment: prod, area: supporting, status: retained}
+  desk:       {type: system, name: Service desk, zone: external, area: supporting, status: out-of-scope}
+
+  orders-staging: {use: orders, environment: staging}
+  orders-prod:    {use: orders, environment: prod}
+
+connects:
+  - shopper -> orders-prod: {protocol: HTTPS, says: Browses and buys}
+  - staff -> orders-prod: {protocol: HTTPS, says: Looks up orders}
+  - signin -> orders-prod: {protocol: HTTPS, says: Sends who signed in}
+  - orders-prod.api -> payments: {protocol: HTTPS, says: Takes payment}
+  - orders-prod.api -> warehouse: {protocol: SFTP, says: Sends pick lists every night}
+  - orders-prod.api -> stock: {protocol: HTTPS, says: Sends pick lists as orders arrive}
+  - orders-prod.api -> couriers: {protocol: HTTPS, says: Books a delivery}
+  - orders-prod.api -> monitoring: {protocol: HTTPS, says: Sends logs and alerts}
+  - staff -> desk: {protocol: HTTPS, says: Reports problems}
+  # Wrong on purpose: staging reads the production database.
+  - orders-staging.api -> orders-prod.db: TLS

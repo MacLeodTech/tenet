@@ -253,6 +253,49 @@ SEC-ZONE-01, so review what goes through a hub.
 The rules judge the design. No firewall's own rules are read, so the crossing list marks every real firewall "to
 validate", also where the design rules are met. Route tables, network peering and service mesh policy are not read.
 
+## The context view
+
+The one page a review board reads first: who uses the solution, what it talks to, and what is new or going away.
+A design asks for it with `context` ([example](../examples/context-view/)), and `render`, `check` and `watch` then
+write `<name>.context.svg`.
+
+```yaml
+context:                          # asks for the picture; {} is enough
+  banner: Proposed, not approved
+nodes:
+  support:    {type: actor, name: Support staff}
+  orders:     {type: system, name: Order system, notes: [Web shop, Order service]}
+  warehouse:  {type: system, name: Old warehouse, status: retiring, runtime: {external: true}}
+  monitoring: {type: system, name: Monitoring, area: supporting}
+connects:
+  - orders -> warehouse: {protocol: HTTPS, says: Sends pick lists}
+```
+
+| Key | On | Values |
+|---|---|---|
+| `status` | part, connection | `new`, `retained`, `retiring`, `planned`, `transitional`, `out-of-scope` |
+| `area` | part | `people`, `inbound`, `solution`, `outbound`, `supporting` |
+| `notes` | part | Short lines inside the box |
+| `says` | connection | What the key under the picture says of it |
+
+**Boxes.** There is one for each part no other holds. Copies of one block that each name a different environment are
+one box; parts you write by hand are never merged. Firewalls are not drawn.
+
+**Places.** People are on top. The solution is in the middle. An outside system (`runtime.external`, or zone
+`internet` or `external`) is on the left when it calls the solution, else on the right. `supporting` goes along the
+bottom, and only when you write it. `area` overrides the others. An outside system's first call into the solution
+moves it from right to left.
+
+**Status.** Each has its own outline and its word, so it reads without colour; red only ever means a failed check. A
+box says what is inside it, such as "inside: 1 new, 1 retiring". A line with no status of its own takes `retiring`,
+`planned`, `transitional` or `new` from either end.
+
+**Lines.** The connections between two boxes are one numbered line, numbered in the order written, and the key gives
+each one's `says` or protocol.
+
+The page outlines a box with a failed check, counts the errors and the items still to validate, and names the zone
+picture. In `tenet diff`, a changed `status` needs the board; `says`, `notes`, `area` and `context` are only noted.
+
 ## Compare with the approved design
 
 When a review board approves a design, later changes can be named and sent back to it.
