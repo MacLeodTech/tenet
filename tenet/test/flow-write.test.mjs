@@ -114,3 +114,13 @@ test('each style asked for has its own picture, and one dropped is removed', () 
   run('render');
   assert.deepEqual(made(), ['d.flow-steps.order.svg', 'd.flows.md']);
 });
+
+test('the zones style has its own picture too', () => {
+  const zoned = `flow-style: [context, steps, zones]\nenvironments:\n  prod: {}\nzones:\n  app: {}\nnodes:\n  a: {type: service, zone: app, environment: prod}\n  b: {type: service, zone: app, environment: prod}\nconnects:\n  - a -> b: HTTPS\nflows:\n  go:\n    steps:\n      - a -> b: Goes\n`;
+  const {file, run, made} = folder(zoned);
+  run('render');
+  assert.deepEqual(made(), ['d.flow-steps.go.svg', 'd.flow-zones.go.svg', 'd.flow.go.svg', 'd.flows.md']);
+  writeFileSync(file, zoned.replace('[context, steps, zones]', 'context'));
+  run('render');
+  assert.deepEqual(made(), ['d.flow.go.svg', 'd.flows.md']);
+});

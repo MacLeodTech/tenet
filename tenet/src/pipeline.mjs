@@ -22,7 +22,7 @@ export function outputsFor(file) {
   const stem = basename(file).replace(/(\.tenet)?\.ya?ml$/i, '');
   const beside = suffix => join(dirname(file), `${stem}${suffix}`);
   return {svg: beside('.svg'), compareSvg: beside('.compare.svg'), diffSvg: beside('.diff.svg'), previewSvg: beside('.preview.svg'), json: beside('.architecture.json'),
-    crossings: beside('.crossings.md'), changes: beside('.changes.md'), changesSvg: beside('.changes.zones.svg'), zonesSvg: beside('.zones.svg'), contextSvg: beside('.context.svg'), flowSvg: beside('.flow.svg'), flowStepsSvg: beside('.flow-steps.svg'), flowsMd: beside('.flows.md'),
+    crossings: beside('.crossings.md'), changes: beside('.changes.md'), changesSvg: beside('.changes.zones.svg'), zonesSvg: beside('.zones.svg'), contextSvg: beside('.context.svg'), flowSvg: beside('.flow.svg'), flowStepsSvg: beside('.flow-steps.svg'), flowZonesSvg: beside('.flow-zones.svg'), flowsMd: beside('.flows.md'),
     addresses: beside('.addresses.yaml'), found: beside('.addresses.found.yaml'), firewallMd: beside('.firewall.md'), firewallCsv: beside('.firewall.csv'), firewallCheck: beside('.firewall-check.md')};
 }
 

@@ -50,14 +50,14 @@ export function boxesOf(arch, journey, label) {
 }
 
 /** Numbers as written on a line, three or more in a row as a range. */
-function ranges(numbers) {
+export function ranges(numbers) {
   const sorted = [...new Set(numbers)].sort((a, b) => a - b), runs = [];
   for (const n of sorted) if (runs.length && runs.at(-1).at(-1) === n - 1) runs.at(-1).push(n);
     else runs.push([n]);
   return runs.map(run => run.length > 2 ? `${run[0]}–${run.at(-1)}` : run.join(', ')).join(', ');
 }
 
-const worst = steps => steps.some(s => s.result === 'failed') ? 'failed' : steps.some(s => s.result === 'to validate') ? 'unsure' : null;
+export const worst = steps => steps.some(s => s.result === 'failed') ? 'failed' : steps.some(s => s.result === 'to validate') ? 'unsure' : null;
 
 /** What a picture of a journey must not hide, and which of its parts are outlined as broken. */
 export function marksOf(model, journey, shown) {
@@ -77,6 +77,15 @@ export function marksOf(model, journey, shown) {
   return {warnings, failed: id => failing.has(id) || broken.has(id)};
 }
 
+/** Each step in words, for under a picture that only numbers them. */
+export function keyOf(model, journey) {
+  const part = id => id === null ? '?' : model.label(id) ?? id;
+  return journey.steps.map(s => ({n: s.n, colour: s.result === 'failed' ? RED : s.result === 'to validate' ? AMBER : undefined,
+    rows: [{text: `${part(s.from)} → ${part(s.to)}: ${s.says}`},
+      {colour: GREY, text: [s.protocol || 'no protocol stated', ...s.firewalls.length ? [`passes ${s.firewalls.join(', ')}`] : [],
+        ...STATUSES.includes(s.status) ? [s.status.replaceAll('-', ' ')] : [], ...s.result ? [SIGNS[s.result]] : []].join(' · ')}]}));
+}
+
 export function flowContext(arch, model, journey) {
   const boxes = boxesOf(arch, journey, model.label);
   const shown = new Set(boxes.map(b => b.id));
@@ -90,11 +99,7 @@ export function flowContext(arch, model, journey) {
   }
 
   const {failed, warnings} = marksOf(model, journey, shown);
-  const part = id => id === null ? '?' : model.label(id) ?? id;
-  const key = journey.steps.map(s => ({n: s.n, colour: s.result === 'failed' ? RED : s.result === 'to validate' ? AMBER : undefined,
-    rows: [{text: `${part(s.from)} → ${part(s.to)}: ${s.says}`},
-      {colour: GREY, text: [s.protocol || 'no protocol stated', ...s.firewalls.length ? [`passes ${s.firewalls.join(', ')}`] : [],
-        ...STATUSES.includes(s.status) ? [s.status.replaceAll('-', ' ')] : [], ...s.result ? [SIGNS[s.result]] : []].join(' · ')}]}));
+  const key = keyOf(model, journey);
 
   const picture = {title: journey.name, banner: null, warnings, key,
     boxes: boxes.map(b => ({...b, failed: failed(b.id)})),

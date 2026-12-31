@@ -98,7 +98,7 @@ function labelOf(line) {
 }
 
 /** A place on each line for its label, on no box and no other label. */
-function placeLabels(drawn, boxes) {
+export function placeLabels(drawn, boxes) {
   // Labels already placed, by the square of the page they are in, so that only near ones are looked at.
   const taken = new Map(), SQUARE = 20;
   const squares = (p, {width, height}) => {
@@ -218,7 +218,7 @@ export const circle = (x, y, n, colour = INK) => `<circle cx="${round(x)}" cy="$
   text(x, y + 3.5, String(n), 10, 'text-anchor="middle" font-weight="bold" fill="#FFFFFF"');
 
 /** The label on a line: a circle for one number, a pill for several. */
-const badge = ({at, rows, width, height}, colour) => width === 18 && height === 18 ? circle(at.x, at.y, rows[0], colour)
+export const badge = ({at, rows, width, height}, colour) => width === 18 && height === 18 ? circle(at.x, at.y, rows[0], colour)
   : `<rect x="${round(at.x - width / 2)}" y="${round(at.y - height / 2)}" width="${width}" height="${height}" rx="9" fill="${colour}"/>` +
     rows.map((row, i) => text(at.x, at.y - height / 2 + 12.5 + i * 13, row, 10, 'text-anchor="middle" font-weight="bold" fill="#FFFFFF"')).join('');
 
