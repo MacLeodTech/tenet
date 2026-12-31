@@ -109,6 +109,26 @@ function lineAt({doc, lines, aliases, keys}, path) {
   return lines.linePos(offset).line;
 }
 
+/** The text of a file of the repository, or null when there is none to read. Never one outside it. */
+export function readText(repo, path) {
+  const found = inside(repo, join(path));
+  if (found.why) return null;
+  try {
+    const file = openSync(found.real, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    try {
+      const stat = fstatSync(file);
+      return stat.isFile() && stat.size <= LIMIT ? readFileSync(file, 'utf8') : null;
+    } finally {
+      closeSync(file);
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** The folder a step runs in: "" for the repository's own, null when the files do not name it. */
+export const folderOf = v => v === undefined ? '' : typeof v === 'string' && !/\$[({]/.test(v) ? v : null;
+
 /**
  * `path` is a repository path with "/". `seen` is the files that led here, so a file that includes itself,
  * however far round, is read once.

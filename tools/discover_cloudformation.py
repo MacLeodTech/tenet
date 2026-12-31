@@ -51,6 +51,10 @@ TARGET_GROUP = "AWS::ElasticLoadBalancingV2::TargetGroup"
 # What sends a load balancer's traffic to target groups. A rule names its listener, which names the load balancer.
 ROUTES = {"AWS::ElasticLoadBalancingV2::Listener": ("LoadBalancerArn", "DefaultActions"),
           "AWS::ElasticLoadBalancingV2::ListenerRule": ("ListenerArn", "Actions")}
+# Where a compute resource says which role it runs as, and the resources that add to what a role may do.
+ROLE_OF = ("Role", "TaskRoleArn", "ExecutionRoleArn")
+POLICIES = ("AWS::IAM::Policy", "AWS::IAM::ManagedPolicy")
+IMPORT = "import:"   # before the name another stack exports; no logical id has a colon
 # ${Name} and ${Name.Attribute} in Fn::Sub; ${!Name} is a literal, and AWS::Region and the like name no resource.
 VARIABLE = re.compile(r"\$\{\s*([A-Za-z0-9]+)(?:\.[^}]*)?\s*\}")
 
@@ -84,8 +88,11 @@ def references(node):
         function, value = node.tag, node
         if isinstance(node, yaml.MappingNode) and len(node.value) == 1:
             key, inner = node.value[0]
-            if key.value in ("Ref", "Fn::GetAtt", "Fn::Sub"): function, value = "!" + key.value.removeprefix("Fn::"), inner
-        if function == "!Ref" and text(value) is not None:
+            if key.value in ("Ref", "Fn::GetAtt", "Fn::Sub", "Fn::ImportValue"):
+                function, value = "!" + key.value.removeprefix("Fn::"), inner
+        if function == "!ImportValue" and text(value) is not None:
+            result.append(IMPORT + value.value)
+        elif function == "!Ref" and text(value) is not None:
             result.append(value.value)
         elif function == "!GetAtt":
             first = text(value) if text(value) is not None else next(map(text, items(value)), None)
@@ -113,8 +120,27 @@ def words(name):
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "-", name).lower()
 
 
-def template(found, file, declared, keys):
-    """The parts of one template, and the references between them."""
+def statements(document):
+    """What the Allow statements of a policy document name as their resources."""
+    node = at(document, "Statement")
+    for statement in items(node) or [node]:
+        if text(at(statement, "Effect")) == "Allow": yield from references(at(statement, "Resource"))
+
+
+def permitted(declared, role):
+    """The logical ids a role is given access to, by its own policies and by those that name it."""
+    node = declared[role][1]
+    result = [n for policy in items(at(node, "Properties", "Policies")) for n in statements(at(policy, "PolicyDocument"))]
+    attached = set(references(at(node, "Properties", "ManagedPolicyArns")))
+    for logical, (_, other, kind) in declared.items():
+        if kind in POLICIES and (logical in attached or role in references(at(other, "Properties", "Roles"))):
+            result += statements(at(other, "Properties", "PolicyDocument"))
+    return result
+
+
+def template(found, file, declared, keys, exports):
+    """The parts of one template. What it exports is added to `exports`, and the function returned adds the references
+    between parts, once every template's exports are known."""
     stem = posixpath.basename(file).split(".")[0]
     parts = {}   # logical id -> Part
     for logical, (line, node, kind) in declared.items():
@@ -130,6 +156,9 @@ def template(found, file, declared, keys):
 
     def meant(logical):
         """The part a reference to this resource reaches, or None."""
+        if logical.startswith(IMPORT):
+            given = exports.get(logical.removeprefix(IMPORT), [])
+            return given[0] if len(given) == 1 else None
         seen = set()
         while logical in declared and logical not in seen:
             seen.add(logical)
@@ -138,43 +167,63 @@ def template(found, file, declared, keys):
             if kind not in STANDS_FOR: return None
             logical = next(iter(references(at(node, "Properties", STANDS_FOR[kind]))), None)
 
-    def link(source, target, line):
+    def link(source, target, line, rule="cloudformation reference"):
         if source and target and source is not target:
-            found.links.append(Link(source.key, target.key, "TCP", file, line, "cloudformation reference", "guess"))
+            found.links.append(Link(source.key, target.key, "TCP", file, line, rule, "guess"))
 
-    groups = {logical for logical, (_, _, kind) in declared.items() if kind == TARGET_GROUP}
-    # What is behind each target group: what it lists, and each part that names it, such as an ECS service.
-    behind = {group: [meant(n) for n in references(at(declared[group][1], "Properties", "Targets"))] for group in groups}
-    for logical, part in parts.items():
-        for group in groups.intersection(references(at(declared[logical][1], "Properties"))): behind[group].append(part)
+    def connect():
 
-    for logical, (line, node, kind) in declared.items():
-        if kind in ROUTES:
-            start, actions = (references(at(node, "Properties", name)) for name in ROUTES[kind])
-            listener = declared.get(next(iter(start), None))
-            if listener and listener[2] in ROUTES: start = references(at(listener[1], "Properties", "LoadBalancerArn"))
-            for source in start:
-                for group in groups.intersection(actions):
-                    for target in behind[group]: link(meant(source), target, line)
-        if kind in JOINS:
-            start, end = (references(at(node, "Properties", name)) for name in JOINS[kind])
-            for source in start:
-                for target in end: link(meant(source), meant(target), line)
-        part = parts.get(logical)
-        if not part: continue
-        depends = at(node, "DependsOn")
-        properties = entries(at(node, "Properties"))
-        # A serverless function's events name what calls it, when that is a gateway.
-        for other in references(properties.pop("Events", (0, None))[1]):
-            target = meant(other)
-            calls = target and declared[other][2].removeprefix("AWS::").startswith(GATEWAYS)
-            link(*((target, part) if calls else (part, target)), line)
-        named_here = [n for _, value in properties.values() for n in references(value)]
-        named_here += [n.value for n in items(depends) or [depends] if text(n)]
-        for other in list(named_here):
-            if other in declared and declared[other][2] in RUN_FROM:
-                named_here += references(at(declared[other][1], "Properties"))
-        for other in named_here: link(part, meant(other), line)
+        groups = {logical for logical, (_, _, kind) in declared.items() if kind == TARGET_GROUP}
+        # What is behind each target group: what it lists, and each part that names it, such as an ECS service.
+        behind = {group: [meant(n) for n in references(at(declared[group][1], "Properties", "Targets"))] for group in groups}
+        for logical, part in parts.items():
+            for group in groups.intersection(references(at(declared[logical][1], "Properties"))): behind[group].append(part)
+
+        for logical, (line, node, kind) in declared.items():
+            if kind in ROUTES:
+                start, actions = (references(at(node, "Properties", name)) for name in ROUTES[kind])
+                listener = declared.get(next(iter(start), None))
+                if listener and listener[2] in ROUTES: start = references(at(listener[1], "Properties", "LoadBalancerArn"))
+                for source in start:
+                    for group in groups.intersection(actions):
+                        for target in behind[group]: link(meant(source), target, line)
+            if kind in JOINS:
+                start, end = (references(at(node, "Properties", name)) for name in JOINS[kind])
+                for source in start:
+                    for target in end: link(meant(source), meant(target), line)
+            part = parts.get(logical)
+            if not part: continue
+            depends = at(node, "DependsOn")
+            properties = entries(at(node, "Properties"))
+            # A serverless function's events name what calls it, when that is a gateway.
+            for other in references(properties.pop("Events", (0, None))[1]):
+                target = meant(other)
+                calls = target and other in declared and declared[other][2].removeprefix("AWS::").startswith(GATEWAYS)
+                link(*((target, part) if calls else (part, target)), line)
+            named_here = [n for _, value in properties.values() for n in references(value)]
+            named_here += [n.value for n in items(depends) or [depends] if text(n)]
+            for other in list(named_here):
+                if other in declared and declared[other][2] in RUN_FROM:
+                    named_here += references(at(declared[other][1], "Properties"))
+            for other in named_here: link(part, meant(other), line)
+            if kind not in SERVICES: continue
+            runs = [node, *(declared[n][1] for n in named_here if n in declared and declared[n][2] in RUN_FROM)]
+            roles = dict.fromkeys(n for one in runs for name in ROLE_OF for n in references(at(one, "Properties", name))
+                                  if n in declared and declared[n][2] == "AWS::IAM::Role")
+            for other in dict.fromkeys(n for role in roles for n in permitted(declared, role)):
+                link(part, meant(other), line, "cloudformation permission")
+
+    return connect
+
+
+def exported(found, file, top, declared, exports):
+    """Adds {name: [part]} for each output exported under a name written out."""
+    here = {i[2]: p for p in found.parts for i in p.ids if i[0] == "cloudformation" and i[1] == file}
+    for _, output in entries(at(top, "Outputs")).values():
+        name = at(output, "Export", "Name")
+        if text(name) is None or name.tag != "tag:yaml.org,2002:str": continue
+        value = next((here[n] for n in references(at(output, "Value")) if n in here), None)
+        exports.setdefault(name.value, []).append(value)
 
 
 def cloudformation(repo, files, given=()):
@@ -182,6 +231,7 @@ def cloudformation(repo, files, given=()):
 
     `given` are templates named on the command line, such as CDK output, which Git does not track."""
     found, templates, keys, done = Found(), set(), set(), set()
+    exports, waiting = {}, []
     for file in chosen(found, files, TEMPLATE.search):
         with reading(found, file):
             raw = (repo / file).read_text(encoding="utf-8-sig", errors="replace")
@@ -194,7 +244,7 @@ def cloudformation(repo, files, given=()):
             if declared is None: continue
             templates.add(file)
             done.add((repo / file).resolve())
-            template(found, file, declared, keys)
+            waiting.append((file, template(found, file, declared, keys, exports), top, declared))
     for path in given:
         if path.resolve() in done: continue
         done.add(path.resolve())
@@ -204,5 +254,11 @@ def cloudformation(repo, files, given=()):
             raise InputError(f"{path.name}: cannot be read ({error.strerror})") from None
         declared = resources(top) if top is not None else None
         if declared is None: raise InputError(f"{path.name}: not a CloudFormation template")
-        template(found, path.name, declared, keys)
+        waiting.append((path.name, template(found, path.name, declared, keys, exports), top, declared))
+    for file, _, top, declared in waiting:
+        with reading(found, file):
+            exported(found, file, top, declared, exports)
+    for file, connect, _, _ in waiting:
+        with reading(found, file):
+            connect()
     return found, templates

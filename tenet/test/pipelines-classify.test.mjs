@@ -30,7 +30,7 @@ test('actions and templates', () => {
 
 test('Azure tasks', () => {
   for (const [task, inputs, kinds] of [
-    ['Docker@2', {command: 'build'}, ['build']], ['Docker@2', {}, ['build']], ['Docker@2', {command: 'login'}, []],
+    ['Docker@2', {command: 'build'}, ['build']], ['Docker@2', {}, ['build', 'deploy']], ['Docker@2', {command: 'login'}, []],
     ['VSTest@2', {}, ['tests']], ['DotNetCoreCLI@2', {command: 'test'}, ['tests']], ['DotNetCoreCLI@2', {command: 'publish'}, ['build']],
     ['DotNetCoreCLI@2', {command: 'restore'}, []],
     ['SonarQubeAnalyze@5', {}, ['code-scan?']], ['AdvancedSecurity-Codeql-Analyze@1', {}, ['code-scan']],

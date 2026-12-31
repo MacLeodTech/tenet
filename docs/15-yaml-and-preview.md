@@ -1091,6 +1091,10 @@ them with `cdk synth`, then give each one with `--cloudformation` (repeat it for
   that size; give it with `--cloudformation`.
 - `compare` does not read CloudFormation.
 
+**References it follows into other files:** a workload's ConfigMap (when the namespace has exactly one of that name),
+a linked ARM template that is in the repository (nothing is downloaded), what one CloudFormation stack imports from
+another, and what a function's IAM role may access (both guesses).
+
 **With the `tenet-discover` skill**, Claude Code runs the command, reads the files it listed, and claims what it
 missed. Each claim quotes a line, and `tenet discover --add` drops any whose quote is not there.
 
@@ -1292,7 +1296,11 @@ sets:
   not deploy waives it with `scope: design` in place of `element`.
 - **Upgrade tenet everywhere before adding the first rule: an older version refuses a standards folder that has one.**
 
-A step is known by its action, task, template or command, never by its name. A command told to pass when there is
+Publishing is deploying: creating or uploading to a GitHub release, pushing an image (also under a condition) and
+publishing an npm, Rust or Python package are all held to these rules.
+
+A step is known by its action, task, template or command, never by its name. For `make <target>` and a shell script, the commands inside are
+judged, as long as the file is in the repository and the step has not changed folder with `cd`. A command told to pass when there is
 nothing to run (`--if-present`, `--passWithNoTests`) is not verified.
 
 ### The answers

@@ -5,7 +5,7 @@ import posixpath, re
 
 import yaml
 
-from discover_deploy import COMPOSE, WORKLOADS, at, containers, entries, items, namespace_of, text
+from discover_deploy import COMPOSE, WORKLOADS, at, containers, documents, entries, items, namespace_of, text
 from discover_model import Found, Link, Names, address, chosen, elsewhere, protocol, reading
 
 SETTINGS = re.compile(r"\.(json|ya?ml|toml|ini|cfg|conf|properties)$")
@@ -81,6 +81,33 @@ def workload_settings(doc, maps={}):
                 value = held(named).get(text(at(named, "key")))
             found.append((text(at(variable, "name")) or "", value))
     return [(whose, key, value.value, value.start_mark.line + 1) for key, value in found if text(value) is not None]
+
+
+def config_maps(repo, files):
+    """{(namespace, name): (file, {key: node})} of the ConfigMaps in these files. A name defined twice, as two overlays
+    do, is left out: which one is deployed cannot be told."""
+    maps = {}
+    for file in chosen(Found(), files, lambda f: f.endswith((".yaml", ".yml"))):
+        try:
+            docs = documents(repo, file) or ()
+        except OSError:
+            continue
+        for doc in docs:
+            if text(at(doc, "kind")) != "ConfigMap": continue
+            key = namespace_of(doc), text(at(doc, "metadata", "name"))
+            maps[key] = None if key in maps else (file, {k: v for k, (_, v) in entries(at(doc, "data")).items()})
+    return {key: held for key, held in maps.items() if held}
+
+
+def mapped(repo, file, maps):
+    """[(file of the map, setting)] that the workloads of `file` take from a ConfigMap."""
+    result = []
+    for doc in documents(repo, file) or ():
+        if text(at(doc, "kind")) not in WORKLOADS: continue
+        written = set(workload_settings(doc))
+        for key, (source, values_) in maps.items():
+            result += [(source, s) for s in workload_settings(doc, {key: values_}) if s not in written]
+    return result
 
 
 def settings(repo, file, found):
@@ -200,10 +227,13 @@ def config(repo, files, parts, given=()):
                                     file, line, rule, "fact" if target and sure and (whose or certain) else "guess"))
 
     wanted = lambda f: SETTINGS.search(f) and not NOT_SETTINGS.search(f)
+    maps = config_maps(repo, files)
     for file in chosen(found, files, wanted):
         with reading(found, file):
             holders, certain = owners(file)
             for setting in settings(repo, file, found): connect(file, setting, holders, certain)
+            if maps and file.endswith((".yaml", ".yml")) and not COMPOSE.search(file):
+                for source, setting in mapped(repo, file, maps): connect(source, setting)
     for file, setting in given:
         with reading(found, file):
             connect(file, setting)

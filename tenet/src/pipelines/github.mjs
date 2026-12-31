@@ -1,7 +1,7 @@
 // GitHub Actions, and Forgejo and Gitea, which write workflows the same way.
 import {posix} from 'node:path';
 import {githubWhen} from './conditions.mjs';
-import {entries, falsy, isObject, list, MAX_JOBS, MAX_STEPS, notes, open, text, words} from './yaml.mjs';
+import {entries, falsy, folderOf, isObject, list, MAX_JOBS, MAX_STEPS, notes, open, text, words} from './yaml.mjs';
 
 const expression = v => typeof v === 'string' && v.includes('${{');
 // Anything but a plain no may let a failure through.
@@ -20,7 +20,12 @@ function shellOf(step, job, data) {
     lastOnly: !['bash', 'sh'].includes(shell) && !/\s-\w*e/.test(shell)};
 }
 
-const stepOf = (step, file, line, job, data) => ({
+function placeOf(step, job, data) {
+  const dir = folderOf(step['working-directory'] ?? job.defaults?.run?.['working-directory'] ?? data.defaults?.run?.['working-directory']);
+  return dir === '' ? {} : {dir};
+}
+
+const stepOf = (step, file, line, job, data) => ({...placeOf(step, job, data),
   file, line, uses: text(step.uses), task: null, inputs: isObject(step.with) ? step.with : {}, run: text(step.run),
   ...githubWhen(step.if), mayFail: lenient(step['continue-on-error']), manual: false, ...shellOf(step, job, data),
 });

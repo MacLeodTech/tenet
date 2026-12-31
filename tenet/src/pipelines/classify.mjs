@@ -19,6 +19,8 @@ const ACTIONS = [
   [/^actions\/attest-build-provenance$/, 'signing'],
   [/^trstringer\/manual-approval$/, 'approval'],
   [/^(azure\/webapps-deploy|azure\/k8s-deploy|(.*\/)?amazon-ecs-deploy-task-definition|(.*\/)?deploy-cloudrun|actions\/deploy-pages)$/, 'deploy'],
+  // What is published is what people run, so publishing is a deploy.
+  [/^(softprops\/action-gh-release|ncipollo\/release-action|pypa\/gh-action-pypi-publish|js-devtools\/npm-publish)$/, 'deploy'],
 ];
 /** Actions of the same families that only set a tool up. */
 const INSTALLS = /^snyk\/actions\/setup$|^sonarsource\/.*install/;
@@ -39,6 +41,9 @@ const TASKS = [
   ['azurermwebappdeployment', 'deploy'],
   ['kubernetesmanifest', 'deploy', i => String(i.action ?? 'deploy').toLowerCase() === 'deploy'],
   ['helmdeploy', 'deploy', i => ['upgrade', 'install'].includes(command(i, ''))],
+  ['docker', 'deploy', i => ['push', 'buildandpush'].includes(command(i, 'buildAndPush'))],
+  ['npm', 'deploy', i => command(i, 'install') === 'publish'],
+  ['githubrelease', 'deploy'],
 ];
 
 function ofAction(uses, inputs) {
@@ -53,7 +58,10 @@ function ofAction(uses, inputs) {
   // A Sonar scan passes whatever it finds unless it waits for the quality gate.
   const quiet = no(inputs['fail-build']) || yes(inputs.soft_fail) || yes(inputs['warn-only']) || no(inputs['fail-on-denial']) ||
     (name === 'sonarsource/sonarqube-scan-action' && !String(inputs.args).includes('qualitygate.wait=true'));
-  return ACTIONS.filter(([pattern]) => pattern.test(name)).map(([, kind]) => ({kind, mayFail: quiet}));
+  const found = ACTIONS.filter(([pattern]) => pattern.test(name)).map(([, kind]) => ({kind, mayFail: quiet}));
+  // Asked to push, or asked by something the files cannot settle.
+  if (name === 'docker/build-push-action' && inputs.push !== undefined && !no(inputs.push)) found.push({kind: 'deploy', mayFail: quiet});
+  return found;
 }
 
 const argsOf = v => String(v ?? '').slice(0, 2000).split(/\s+/).filter(Boolean);
@@ -219,6 +227,7 @@ function ofCommand({name, args}) {
       add('build', /^build($|:)/.test(script));
       add('tests', script.startsWith('test'));
       add('dependency-scan', a === 'audit' || (a === 'npm' && b === 'audit'));
+      add('deploy', a === 'publish' || (a === 'npm' && b === 'publish'));
       break;
     case 'mvn': {
       const skipped = args.some(x => /^-D(skipTests|maven\.test\.skip)(=true)?$/.test(x));
@@ -231,13 +240,20 @@ function ofCommand({name, args}) {
       add('tests', any('build', 'test', 'check') && !args.some((x, i) => x === '-x' && args[i + 1] === 'test'));
       break;
     case 'go': add('build', a === 'build'); add('tests', a === 'test' && !args.includes('-list')); break;
-    case 'cargo': add('build', a === 'build'); add('tests', a === 'test' && !args.includes('--no-run')); add('dependency-scan', a === 'audit'); break;
+    case 'cargo': add('build', a === 'build'); add('tests', a === 'test' && !args.includes('--no-run')); add('dependency-scan', a === 'audit'); add('deploy', a === 'publish'); break;
     case 'dotnet': add('build', a === 'build' || a === 'publish'); add('tests', a === 'test'); break;
-    case 'docker': add('build', a === 'build' || (a === 'buildx' && b === 'build')); break;
+    case 'docker':
+      add('build', a === 'build' || (a === 'buildx' && b === 'build'));
+      add('deploy', a === 'push' || (a === 'compose' && b === 'push') || (a === 'buildx' && args.includes('--push')));
+      break;
+    case 'gh': add('deploy', a === 'release' && (b === 'create' || b === 'upload')); break;
+    case 'twine': add('deploy', a === 'upload'); break;
+    case 'poetry': case 'uv': add('deploy', a === 'publish'); break;
     case 'make': add('build', any('build')); add('tests', any('test', 'check')); break;
     case 'python': case 'python3': {
       const module = args[args.indexOf('-m') + 1];
       add('tests', args.includes('-m') && (module === 'pytest' || module === 'unittest'));
+      add('deploy', args.includes('-m') && module === 'twine' && args.includes('upload'));
       break;
     }
     case 'node': add('tests', args.includes('--test')); break;
@@ -257,7 +273,7 @@ function ofCommand({name, args}) {
     case 'syft': add('sbom'); break;
     case 'cosign': add('signing', a === 'sign'); break;
     case 'kubectl': add('deploy', a === 'apply'); break;
-    case 'helm': add('deploy', a === 'upgrade' || a === 'install'); break;
+    case 'helm': add('deploy', a === 'upgrade' || a === 'install' || a === 'push'); break;
     case 'terraform': case 'tofu': add('deploy', a === 'apply'); break;
     case 'az':
       add('deploy', (a === 'webapp' && b === 'deploy') || (a === 'functionapp' && b === 'deployment') ||
@@ -306,6 +322,8 @@ const OPENERS = ['if', 'while', 'until', 'for', 'case'];
 const CLOSERS = ['fi', 'done', 'esac'];
 const TESTS = ['if', 'while', 'until', 'elif'];
 const DEPTH = 50;
+/** How many scripts and Makefiles one may lead to another. */
+const DEEPEST = 3;
 
 const exitCode = words => words[1]?.toLowerCase() === '/b' ? words[2] : words[1];
 /** An exit that is sure to report a failure; "after" says it follows "||", where the status is a failure. */
@@ -367,13 +385,13 @@ function chains(commands) {
  * Every command of a script, saying whether it may not run and whether its failure may pass unnoticed. What is
  * not understood (functions, traps, early exits, unknown `set`) leaves the commands conditional, so never met.
  */
-function fromScript(script, {pipefail = false, lastOnly = false}, also) {
+function fromScript(script, {pipefail = false, lastOnly = false}, also, from = null) {
   const commands = tokenize(script);
   const info = chains(commands);
   const last = info.at(-1)?.statement;
   const found = [];
   const groups = [];
-  let errexit = !lastOnly, off = false, strict = pipefail, depth = 0, exited = false, murky = false;
+  let errexit = !lastOnly, off = false, strict = pipefail, depth = 0, exited = false, murky = false, moved = false;
 
   commands.forEach((part, i) => {
     const {statement, andBefore, orBefore, andAfter, rescue} = info[i];
@@ -432,7 +450,19 @@ function fromScript(script, {pipefail = false, lastOnly = false}, also) {
     const condition = inBlock || exited || orBefore || (andBefore && !final);
     const add = (kind, failing, empty = false) => found.push({kind, mayFail: failing, condition: condition || empty, line: part.line});
     const runs = tool(parsed);
-    for (const kind of ofCommand(runs)) add(kind, mayFail || quiet(runs, kind), mayBeEmpty(runs, kind));
+    // After a change of folder, a file named here may be another one.
+    if (['cd', 'pushd'].includes(parsed.name)) moved = true;
+    const inner = from && !moved && from.seen.length < DEEPEST && from.budget.left > 0 ? from.expand(runs, from.dir) : null;
+    let shown = [];
+    if (inner && !from.seen.includes(inner.key)) {
+      from.budget.left--;
+      shown = fromScript(inner.script, {lastOnly: inner.lastOnly}, also, {...from, dir: inner.dir, seen: [...from.seen, inner.key]});
+    }
+    // What the file shows of a kind is believed over what the command is called.
+    for (const kind of ofCommand(runs))
+      if (!shown.some(f => f.kind === kind)) add(kind, mayFail || quiet(runs, kind), mayBeEmpty(runs, kind));
+    for (const f of shown)
+      found.push({kind: f.kind, mayFail: f.mayFail || mayFail, condition: f.condition || condition, line: part.line});
     for (const [kind, matches] of Object.entries(also))
       if (named(parsed, matches)) add(kind, mayFail);
   });
@@ -453,7 +483,9 @@ export function occurrencesOf(step, also = {}) {
     for (const [kind, matches] of Object.entries(also))
       if (matches.some(m => m === name || m === bare)) found.push({kind, mayFail: false});
   }
-  if (step.run) for (const f of fromScript(step.run, step, also)) found.push(f);
+  const dir = step.dir === undefined ? '' : step.dir;
+  const read = step.expand && dir !== null ? {expand: step.expand, dir, seen: [], budget: {left: 50}} : null;
+  if (step.run) for (const f of fromScript(step.run, step, also, read)) found.push(f);
   return found.map(f => ({condition: false, line: 0, ...f, mayFail: f.mayFail || Boolean(step.mayFail)}));
 }
 
