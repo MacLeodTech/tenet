@@ -268,12 +268,15 @@ impl Reader {
                     return refused("nothing to repeat");
                 }
                 atom.width = atom.width.zip(fixed).and_then(|(w, n)| w.checked_mul(n));
-                atom.out = format!("(?:{}){quantifier}", atom.out);
-                if self.eat('?') {
-                    atom.out.push('?');
-                } else if self.eat('+') {
-                    atom.out.push('+');
-                }
+                let lazy = self.eat('?');
+                atom.out = if !lazy && self.eat('+') {
+                    // As Python does it, which is more than one atomic group round the whole:
+                    // each pass gives nothing back, and neither does the repeat.
+                    format!("(?>(?:(?>{})){quantifier})", atom.out)
+                } else {
+                    let lazy = if lazy { "?" } else { "" };
+                    format!("(?:{}){quantifier}{lazy}", atom.out)
+                };
                 self.skip()?;
                 if self.quantifier()?.is_some() {
                     return refused("multiple repeat");

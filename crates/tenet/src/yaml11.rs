@@ -45,6 +45,9 @@ impl<'t> Reader<'t> {
     fn next(&mut self) -> Result<(Event<'t>, Span), Error> {
         match self.parser.next_event() {
             Some(Ok(event)) => Ok(event),
+            Some(Err(error)) if error.info() == "recursion limit exceeded" => {
+                Err(too_deep(error.marker().line()))
+            }
             Some(Err(error)) => Err(at(error.marker().line())),
             None => Ok((Event::StreamEnd, Span::default())),
         }
@@ -53,7 +56,7 @@ impl<'t> Reader<'t> {
     fn count(&mut self, weight: u64, line: usize) -> Result<(), Error> {
         self.values = self.values.saturating_add(weight);
         if self.values > VALUES {
-            return Err(at(line));
+            return Err(too_many(line));
         }
         Ok(())
     }
@@ -61,7 +64,7 @@ impl<'t> Reader<'t> {
     fn node(&mut self, event: Event<'t>, span: Span, depth: usize) -> Result<Node, Error> {
         let line = span.start.line();
         if depth > DEPTH {
-            return Err(at(line));
+            return Err(too_deep(line));
         }
         let (id, node) = match event {
             Event::Scalar(text, style, id, tag) => {
@@ -187,6 +190,37 @@ fn collection(
         .ok_or_else(|| unknown(tag, line))
 }
 
+/// A file PyYAML reads and this does not.
+fn not_read(line: usize, why: &str) -> Error {
+    Error {
+        line: Some(line),
+        tag: None,
+        why: Some(why.into()),
+    }
+}
+
+fn too_many(line: usize) -> Error {
+    not_read(
+        line,
+        "its aliases stand for more than a million values, which are not read,",
+    )
+}
+
+/// A whole number PyYAML reads and nothing here can hold, rather than one it cannot read.
+fn large(text: &str, line: usize) -> Error {
+    let body = unsigned(text).replace('_', "");
+    let digits = ["0b", "0x"].iter().find_map(|p| body.strip_prefix(p));
+    if digits.unwrap_or(&body).is_empty() {
+        at(line)
+    } else {
+        not_read(line, "holds a whole number too large to read")
+    }
+}
+
+fn too_deep(line: usize) -> Error {
+    not_read(line, "is nested too deeply to read")
+}
+
 fn unknown(tag: &Tag, line: usize) -> Error {
     Error {
         why: None,
@@ -231,8 +265,10 @@ fn scalar(
         "no" | "No" | "NO" | "false" | "False" | "FALSE" | "off" | "Off" | "OFF" => {
             Value::Bool(false)
         }
-        _ if is_float(text) => float(text).ok_or_else(|| at(line))?,
-        _ if is_integer(text) => integer(text).ok_or_else(|| at(line))?,
+        _ if is_float(text) => {
+            float(text).ok_or_else(|| not_read(line, "holds .inf or .nan, which is not read,"))?
+        }
+        _ if is_integer(text) => integer(text).ok_or_else(|| large(text, line))?,
         // A date that does not exist stops Python too.
         _ if is_timestamp(text) => timestamp(text).ok_or_else(|| at(line))?,
         _ => string(),

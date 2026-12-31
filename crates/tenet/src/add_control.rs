@@ -80,14 +80,51 @@ fn example(asked: &Asked) -> Result<String, String> {
     ))
 }
 
+/// Whole numbers too long to be held, and `-0`, each replaced by a text that stands for it, and
+/// what Python writes for them. The text must already be known to be valid JSON.
+fn set_aside(text: &str) -> (String, Vec<String>) {
+    let (mut out, mut numbers) = (String::new(), Vec::new());
+    let (mut in_text, mut escaped) = (false, false);
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let mut length = c.len_utf8();
+        if in_text {
+            in_text = escaped || c != '"';
+            escaped = !escaped && c == '\\';
+        } else if c == '"' {
+            in_text = true;
+        } else if c == '-' || c.is_ascii_digit() {
+            length = rest
+                .find(|c: char| !c.is_ascii_digit() && !"-+.eE".contains(c))
+                .unwrap_or(rest.len());
+            let number = &rest[..length];
+            let changes = !number.contains(['.', 'e', 'E'])
+                && (number == "-0"
+                    || number.parse::<i64>().is_err() && number.parse::<u64>().is_err());
+            if changes {
+                out.push_str(&format!("\"\\ue000number {}\"", numbers.len()));
+                numbers.push(if number == "-0" { "0" } else { number }.to_string());
+                rest = &rest[length..];
+                continue;
+            }
+        }
+        out.push_str(&rest[..length]);
+        rest = &rest[length..];
+    }
+    (out, numbers)
+}
+
 /// Writes the architecture again with the control on the element, and says what was added.
 pub fn add(asked: &Asked) -> Result<String, String> {
     let snippet: Value = serde_json::from_str(&example(asked)?)
         .map_err(|e| format!("the example is not valid JSON: {e}"))?;
     let shown = asked.arch;
     let text = std::fs::read_to_string(shown).map_err(|e| format!("{shown}: {e}"))?;
-    let mut design: Value =
-        serde_json::from_str(&text).map_err(|e| format!("{shown} is not valid JSON: {e}"))?;
+    let invalid = |e: serde_json::Error| format!("{shown} is not valid JSON: {e}");
+    serde_json::from_str::<Value>(&text).map_err(invalid)?;
+    // Read again with the numbers that would change set aside, to be put back as written.
+    let (text, numbers) = set_aside(&text);
+    let mut design: Value = serde_json::from_str(&text).map_err(invalid)?;
     let lists = ["nodes", "relationships"];
     let found = lists.iter().find_map(|list| {
         let at = design[*list]
@@ -136,6 +173,9 @@ pub fn add(asked: &Asked) -> Result<String, String> {
         .ok_or_else(wrong)?
         .push(snippet);
     let mut written = py::dumps(&design, Some(2)) + "\n";
+    for (i, number) in numbers.iter().enumerate() {
+        written = written.replacen(&format!("\"\\ue000number {i}\""), number, 1);
+    }
     // Python writes the line ends of the system.
     if cfg!(windows) {
         written = written.replace('\n', "\r\n");

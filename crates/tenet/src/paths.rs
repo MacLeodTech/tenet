@@ -30,16 +30,15 @@ struct Graph<'a> {
 }
 
 impl<'a> Graph<'a> {
-    fn walk(&self, asked: &Asked, path: &mut Vec<&'a str>, out: &mut Paths) -> Result<(), String> {
-        let at = path.last().copied().unwrap_or_default();
-        if at == asked.to {
+    fn walk(&self, asked: &Asked, out: &mut Paths) -> Result<(), String> {
+        simple_paths(&self.edges, &asked.from, &asked.to, &mut |path| {
             out.total += 1;
             if out.total > MOST_PATHS {
                 return Err("there are too many paths to go through".into());
             }
             let mut passed = Vec::new();
             if !asked.types.is_empty() {
-                for id in path.iter() {
+                for id in path {
                     let node = self.nodes.iter().rev().find(|n| n.0 == *id);
                     passed.push(node.ok_or_else(|| format!("'{id}' is not a node"))?.1);
                 }
@@ -50,17 +49,92 @@ impl<'a> Graph<'a> {
                 out.missing
                     .push(path.iter().map(|id| id.to_string()).collect());
             }
-            return Ok(());
+            Ok(())
+        })
+    }
+}
+
+type Found<'f, T> = dyn FnMut(&[T]) -> Result<(), String> + 'f;
+
+struct Walk<T> {
+    names: Vec<T>,
+    to: usize,
+    next: Vec<Vec<usize>>,
+    before: Vec<Vec<usize>>,
+    path: Vec<T>,
+    on_path: Vec<bool>,
+}
+
+impl<T: PartialEq + Clone> Walk<T> {
+    /// The parts not on the path from which the end can still be reached.
+    fn live(&self) -> Vec<bool> {
+        let mut live = vec![false; self.names.len()];
+        let mut to_visit = vec![self.to];
+        live[self.to] = !self.on_path[self.to];
+        while let Some(at) = to_visit.pop() {
+            for &from in &self.before[at] {
+                if !live[from] && !self.on_path[from] {
+                    live[from] = true;
+                    to_visit.push(from);
+                }
+            }
         }
-        for &(from, to) in &self.edges {
-            if from == at && !path.contains(&to) {
-                path.push(to);
-                self.walk(asked, path, out)?;
-                path.pop();
+        live
+    }
+
+    fn from(&mut self, at: usize, found: &mut Found<T>) -> Result<(), String> {
+        if at == self.to {
+            return found(&self.path);
+        }
+        // Without this, parts that lead nowhere are walked in every order.
+        let live = self.live();
+        for i in 0..self.next[at].len() {
+            let next = self.next[at][i];
+            if live[next] {
+                self.on_path[next] = true;
+                self.path.push(self.names[next].clone());
+                self.from(next, found)?;
+                self.path.pop();
+                self.on_path[next] = false;
             }
         }
         Ok(())
     }
+}
+
+/// Every path from `from` to `to` that passes no part twice, in the order of the edges.
+pub fn simple_paths<T: PartialEq + Clone>(
+    edges: &[(T, T)],
+    from: &T,
+    to: &T,
+    found: &mut Found<T>,
+) -> Result<(), String> {
+    let mut names = vec![from.clone()];
+    let place = |name: &T, names: &mut Vec<T>| {
+        names.iter().position(|n| n == name).unwrap_or_else(|| {
+            names.push(name.clone());
+            names.len() - 1
+        })
+    };
+    let to = place(to, &mut names);
+    let pairs: Vec<(usize, usize)> = edges
+        .iter()
+        .map(|(a, b)| (place(a, &mut names), place(b, &mut names)))
+        .collect();
+    let mut walk = Walk {
+        to,
+        next: vec![Vec::new(); names.len()],
+        before: vec![Vec::new(); names.len()],
+        path: vec![from.clone()],
+        on_path: vec![false; names.len()],
+        names,
+    };
+    for (a, b) in pairs {
+        walk.next[a].push(b);
+        walk.before[b].push(a);
+    }
+    walk.on_path[0] = true;
+    walk.from(0, found)
 }
 
 fn graph(arch: &Value) -> Result<Graph<'_>, String> {
@@ -106,8 +180,6 @@ pub fn find(arch: &Value, asked: &Asked) -> Result<Paths, Failed> {
         total: 0,
         missing: Vec::new(),
     };
-    graph
-        .walk(asked, &mut vec![asked.from], &mut out)
-        .map_err(Failed::Design)?;
+    graph.walk(asked, &mut out).map_err(Failed::Design)?;
     Ok(out)
 }

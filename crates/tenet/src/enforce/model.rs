@@ -2,6 +2,7 @@
 
 use super::findings::{Element, Findings, Subject};
 use super::{key, list, texts};
+use crate::paths;
 use crate::py::{self, listed, truthy};
 use serde_json::{Value, json};
 
@@ -10,38 +11,21 @@ fn graph_paths(arch: &Value, from: &Value, to: &Value) -> Result<Vec<Vec<Value>>
     let mut edges = Vec::new();
     for relationship in list(arch, "relationships")? {
         let connects = &key(relationship, "relationship-type")?["connects"];
-        if !connects.is_null() {
+        if py::truthy(connects) {
             let end = |side: &str| key(key(connects, side)?, "node");
-            edges.push((end("source")?, end("destination")?));
+            edges.push((end("source")?.clone(), end("destination")?.clone()));
         }
-    }
-    fn walk(
-        edges: &[(&Value, &Value)],
-        to: &Value,
-        path: &mut Vec<Value>,
-        out: &mut Vec<Vec<Value>>,
-    ) -> Result<(), String> {
-        let at = path.last().cloned().unwrap_or_default();
-        if at == *to {
-            out.push(path.clone());
-            // Every path of a dense design is more than can be gone through.
-            return if out.len() > 100_000 {
-                Err("there are too many paths to go through".into())
-            } else {
-                Ok(())
-            };
-        }
-        for (_, next) in edges.iter().filter(|(source, _)| **source == at) {
-            if !path.contains(next) {
-                path.push((*next).clone());
-                walk(edges, to, path, out)?;
-                path.pop();
-            }
-        }
-        Ok(())
     }
     let mut out = Vec::new();
-    walk(&edges, to, &mut vec![from.clone()], &mut out)?;
+    paths::simple_paths(&edges, from, to, &mut |path| {
+        out.push(path.to_vec());
+        // Every path of a dense design is more than can be gone through.
+        if out.len() > 100_000 {
+            Err("there are too many paths to go through".into())
+        } else {
+            Ok(())
+        }
+    })?;
     Ok(out)
 }
 

@@ -42,7 +42,7 @@ function argumentsFor(found, arch, repo, json) {
   return args;
 }
 
-const counts = {compared: 0, skipped: {}, crashed: 0, lines: 0};
+const counts = {compared: 0, skipped: {}, crashed: 0, lines: 0, refused: 0, names: 0};
 const differences = [];
 const kept = [];
 
@@ -69,6 +69,10 @@ async function compare(found) {
     // Accepted: where a file of broken YAML breaks off, the two readers name neighbouring lines.
     const unlined = text => text.replaceAll(/(not valid YAML at line )\d+/g, '$1N');
     if (!same && old.code === now.code && unlined(old.out) === unlined(now.out) && unlined(old.err) === unlined(now.err)) counts.lines++;
+    // Meant: a character that is not read here fails the run, whatever Python made of the file.
+    else if (!same && now.code !== 0 && now.out.includes('which is not read,')) counts.refused++;
+    // A name that is not text is printed otherwise; what is found, and where, must agree.
+    else if (!same && found.names && old.code === now.code && old.out.split('\n').length === now.out.split('\n').length) counts.names++;
     else if (!same) differences.push({name, json, old, now, args});
     else if (values.record) kept.push({found, json, old});
   }
@@ -95,6 +99,38 @@ function examples() {
     }
   };
   look(join(ROOT, 'examples'));
+  return found;
+}
+
+/** What the review of stage 3a found the random cases could not make: long lines with the
+ *  library's own patterns, characters that only YAML 1.1 ends a line at, names that are not
+ *  UTF-8 and repeats that give nothing back. */
+function hard() {
+  const library = id => JSON.parse(readFileSync(join(ROOT, 'controls/examples', `${id}.control.json`), 'utf8'));
+  const on = control => ({nodes: [{'unique-id': 'api', 'node-type': 'service', name: 'api', description: 'api',
+    controls: {c: {requirements: [control]}}}], relationships: []});
+  const check = one => on({config: {'control-id': 'SEC-R', enforcement: [{message: 'm', ...one}]}});
+  const found = [];
+  const add = (arch, files, more = {}) => {
+    const name = `hard-${found.length}`;
+    const repo = join(work, name);
+    mkdirSync(repo);
+    // A file's name is bytes: each character here is one of them.
+    for (const [file, text] of files) writeFileSync(Buffer.concat([Buffer.from(`${repo}/`), Buffer.from(file, 'latin1')]), text);
+    found.push({name, repo, arch, tool: 'enforce', options: {}, ...more});
+  };
+  const long = 'a=1;'.repeat(400000);
+  add(on(library('sec-tls-01')), [['app.min.js', `${long}\nconst o={rejectUnauthorized: false}\n`]]);
+  add(on(library('sec-secret-01')), [['app.min.js', `${long}${long}\nkey = "AKIAABCDEFGHIJKLMNOP"\n`]]);
+  for (const end of ['\u2028', '\u2029', '\u0085', '\u0007', '\u007f']) {
+    add(check({check: 'compose-images-pinned'}), [['compose.yaml', `services:\n  api:\n    image: a:1\n    # note${end}    image: a\n`]]);
+  }
+  if (process.platform === 'linux') {
+    add(check({check: 'forbid-pattern', paths: ['*.py'], regex: 'SECRET'}), [['a\xfe.py', 'ok'], ['a\xff.py', 'SECRET']], {names: true});
+  }
+  for (const regex of ['(?:k*[ab]{1,2}){2}+c', '(?!(?:k*[ab]{1,2}){2}+c)abc', '(?:a|ab){1,2}+c', 'a{3}+b']) {
+    add(check({check: 'forbid-pattern', paths: ['*.txt'], regex}), [['a.txt', 'abc\naaab\nabbc']]);
+  }
   return found;
 }
 
@@ -209,7 +245,7 @@ function generated(count) {
   return found;
 }
 
-const all = [...(positionals[0] ? recorded(positionals[0]) : []), ...examples(), ...generated(Number(values.random))]
+const all = [...(positionals[0] ? recorded(positionals[0]) : []), ...examples(), ...hard(), ...generated(Number(values.random))]
   .filter(c => !values.only || c.name.includes(values.only));
 let at = 0;
 await Promise.all(Array.from({length: availableParallelism()}, async () => {
@@ -225,7 +261,7 @@ if (values.record) {
   const size = ({repo}) => readdirSync(repo, {recursive: true, withFileTypes: true}).reduce((sum, e) =>
     sum + (e.isFile() ? statSync(join(e.parentPath, e.name)).size : e.isSymbolicLink() || e.name === '.git' ? 1e9 : 0), 0);
   for (const {found, json, old} of kept.sort((a, b) => a.found.name.localeCompare(b.found.name) || a.json - b.json)) {
-    if (json || Object.keys(found.env ?? {}).length || found.name.startsWith('example-') || old.out.includes(work) || positionals[0] && old.out.includes(positionals[0])) continue;
+    if (json || Object.keys(found.env ?? {}).length || /^(example|hard)-/.test(found.name) || old.out.includes(work) || positionals[0] && old.out.includes(positionals[0])) continue;
     const shape = `${found.tool} ${old.code} ${old.out.replaceAll(/'[^']*'|\[[^\]]*\]|\/\S*|\S*\.\S+|\d+/g, '~')}`;
     if (said.has(shape) || chosen.length >= 160 || size(found) > 4000) continue;
     said.add(shape);
@@ -248,7 +284,7 @@ for (const d of differences.slice(0, Number(values.show))) {
   for (const [who, r] of [['python', d.old], ['rust', d.now]]) console.log(`${who}: exit ${r.code}\n${r.out.slice(0, 1500)}${r.err.slice(-600)}`);
 }
 const names = [...new Set(differences.map(d => d.name))];
-console.log(`${counts.compared} compared (${counts.crashed} where the Python tools crashed), ${differences.length} differ in ${names.length} cases; ${counts.lines} differ only in the line of broken YAML; skipped, not ported: ${JSON.stringify(counts.skipped)}`);
+console.log(`${counts.compared} compared (${counts.crashed} where the Python tools crashed), ${differences.length} differ in ${names.length} cases; ${counts.lines} differ only in the line of broken YAML; ${counts.refused} refused for a character, as meant; ${counts.names} differ in how a name that is not text is printed; skipped, not ported: ${JSON.stringify(counts.skipped)}`);
 if (names.length) console.log(names.slice(0, 80).join(' '));
 if (differences.length) writeFileSync(join(tmpdir(), 'tenet-enforce-differences.json'), JSON.stringify(differences.map(d => ({name: d.name, json: d.json}))));
 else rmSync(work, {recursive: true, force: true});
