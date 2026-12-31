@@ -1,3 +1,6 @@
+// Each test file uses its own part of this.
+#![allow(dead_code)]
+
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};

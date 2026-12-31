@@ -4,7 +4,9 @@ mod controls;
 pub mod documents;
 mod model;
 mod paths;
+mod rules;
 pub mod schema;
+mod walk;
 
 use documents::{CORE, Documents};
 use serde_json::{Value, json};
@@ -104,6 +106,7 @@ pub fn own_pattern(arch: &Value, folder: &Path, docs: &Documents) -> Result<Opti
 /// `Err` is a document CALM stops on, without a report.
 pub fn validate(arch: &Value, pattern: Option<&Value>, docs: &Documents) -> Result<Report, String> {
     let mut report = Report::default();
+    rules::architecture(arch, &mut report.rules);
     match pattern {
         Some(pattern) => match schema::errors(pattern, arch, docs) {
             Ok(found) => report
