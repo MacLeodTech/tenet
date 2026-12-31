@@ -149,5 +149,9 @@ fn a_linked_file_that_never_ends_is_refused() {
     let mut a = arch();
     a["nodes"][0]["details"] = json!({"detailed-architecture": "/dev/zero"});
     let run = validate(&a, &[]);
-    assert!(run.text.contains("is not a regular file"), "{}", run.text);
+    assert!(
+        run.text.contains("is outside the project folder"),
+        "{}",
+        run.text
+    );
 }

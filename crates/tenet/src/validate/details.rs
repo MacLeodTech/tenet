@@ -1,6 +1,6 @@
 //! A node may link to an architecture of its own inside, which is checked in the same way.
 
-use super::documents::Documents;
+use super::documents::{Documents, refused};
 use super::model::truthy;
 use super::{Output, Report};
 use serde_json::Value;
@@ -76,9 +76,9 @@ fn linked(
     };
     links.checked.insert(url.to_string());
 
-    // One that cannot be loaded is passed over, as CALM does; a network path stops it.
+    // One that cannot be loaded is passed over, as CALM does; one turned away stops it.
     let load = |reference: &Value| match reference.as_str().map(|r| docs.load(r)) {
-        Some(Err(e)) if e.starts_with("A reference cannot be a network path") => Err(e),
+        Some(Err(e)) if refused(&e) => Err(e),
         found => Ok(found.and_then(Result::ok)),
     };
     let pattern = match load(&node["details"]["required-pattern"])? {

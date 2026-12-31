@@ -1,6 +1,6 @@
 //! The settings of each interface, checked against the definition it names.
 
-use super::documents::Documents;
+use super::documents::{Documents, refused};
 use super::{Output, Report, Severity, schema};
 use serde_json::Value;
 
@@ -32,11 +32,13 @@ pub fn check(arch: &Value, docs: &Documents, report: &mut Report) {
             let definition = match docs.load_schema(&url) {
                 Ok(definition) => definition,
                 Err(e) => {
-                    unresolved(
-                        report,
-                        &path,
-                        format!("Could not load interface definition from '{url}': {e}"),
-                    );
+                    let message = format!("Could not load interface definition from '{url}': {e}");
+                    if refused(&e) {
+                        let code = "interface-definition-unresolved";
+                        report.json_schema.push(Output::error(code, message, &path));
+                    } else {
+                        unresolved(report, &path, message);
+                    }
                     continue;
                 }
             };

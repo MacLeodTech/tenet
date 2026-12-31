@@ -71,9 +71,25 @@ const BUILT_IN: &[&str] = &[
 /// What an architecture that names no version is held to: the newest CALM bundles.
 pub const CORE: &str = "https://calm.finos.org/release/1.4/meta/core.json";
 
+/// The Git repository holding a file, or without one the folder the file is in.
+pub fn project_of(file: &Path) -> Option<PathBuf> {
+    let folder = file.canonicalize().ok()?.parent()?.to_path_buf();
+    let repository = folder.ancestors().find(|f| f.join(".git").exists());
+    Some(repository.unwrap_or(&folder).to_path_buf())
+}
+
+/// Whether a reference was turned away, which is never passed over as a missing file may be.
+pub fn refused(error: &str) -> bool {
+    error.starts_with("A reference cannot be a network path") || error.contains(OUTSIDE)
+}
+
+const OUTSIDE: &str = "is outside the project folder";
+
 pub struct Documents {
     /// Where a relative file reference is looked for first.
     base: PathBuf,
+    /// The folders a document may link into.
+    projects: Vec<PathBuf>,
     mapped: HashMap<String, PathBuf>,
     loaded: RefCell<HashMap<String, Rc<Value>>>,
 }
@@ -118,7 +134,11 @@ fn has_scheme(reference: &str) -> bool {
 
 impl Documents {
     /// `url_map` is a file of URL to path, each path relative to that file's folder.
-    pub fn new(url_map: Option<&Path>, base: &Path) -> Result<Self, String> {
+    pub fn new(
+        url_map: Option<&Path>,
+        base: &Path,
+        projects: Vec<PathBuf>,
+    ) -> Result<Self, String> {
         let mut loaded = HashMap::new();
         for text in BUILT_IN {
             let value: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
@@ -148,6 +168,7 @@ impl Documents {
         }
         Ok(Documents {
             base: base.to_path_buf(),
+            projects,
             mapped,
             loaded: RefCell::new(loaded),
         })
@@ -186,17 +207,32 @@ impl Documents {
             ));
         } else {
             let based = self.base.join(reference);
-            read(if based.exists() {
+            let path = if based.exists() {
                 &based
             } else {
                 Path::new(reference)
-            })?
+            };
+            self.within(path, reference)?;
+            read(path)?
         };
         let value = Rc::new(value);
         self.loaded
             .borrow_mut()
             .insert(reference.to_string(), value.clone());
         Ok(value)
+    }
+
+    /// Refuses a file of no project, following symbolic links to where it really is.
+    fn within(&self, path: &Path, reference: &str) -> Result<(), String> {
+        // One that is not there is left to the reading to report.
+        let Ok(real) = path.canonicalize() else {
+            return Ok(());
+        };
+        if self.projects.iter().any(|p| real.starts_with(p)) {
+            Ok(())
+        } else {
+            Err(format!("{reference} {OUTSIDE}"))
+        }
     }
 
     /// Makes the schemas inside a document that carry their own `$id` loadable by it.

@@ -1,4 +1,4 @@
-use crate::validate::{self, documents::Documents};
+use crate::validate::{self, documents, documents::Documents};
 use serde_json::Value;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -104,7 +104,13 @@ fn report(options: &Options) -> Result<validate::Report, String> {
         .pattern
         .as_deref()
         .map_or_else(|| PathBuf::from("."), folder);
-    let docs = Documents::new(options.url_map.as_deref(), &base)?;
+    // What the command line names brings its own project with it.
+    let files = [Some(arch_file), options.pattern.as_deref()];
+    let projects = files
+        .into_iter()
+        .flatten()
+        .filter_map(documents::project_of);
+    let docs = Documents::new(options.url_map.as_deref(), &base, projects.collect())?;
     let pattern = match &options.pattern {
         Some(file) => Some(read(file)?),
         None => validate::own_pattern(&arch, &folder(arch_file), &docs)?,
