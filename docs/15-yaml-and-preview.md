@@ -1292,6 +1292,9 @@ sets:
   not deploy waives it with `scope: design` in place of `element`.
 - **Upgrade tenet everywhere before adding the first rule: an older version refuses a standards folder that has one.**
 
+Publishing is deploying: creating or uploading to a GitHub release, pushing an image (also under a condition) and
+publishing an npm, Rust or Python package are all held to these rules.
+
 A step is known by its action, task, template or command, never by its name. A command told to pass when there is
 nothing to run (`--if-present`, `--passWithNoTests`) is not verified.
 
