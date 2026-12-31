@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {contextModel} from '../src/context.mjs';
 import {libraryFor} from '../src/pipeline.mjs';
 import {convert} from '../src/yaml-to-calm.mjs';
 
@@ -99,4 +100,141 @@ nodes:
 test('a wrong value in a block is an error', async () => {
   await assert.rejects(converted('context: {}\nblocks: {source: ./blocks}\nnodes:\n  app: {use: app}\n',
     {app: APP.replace('notes: [Front end]', 'status: old')}), /status.*'app.web'/);
+});
+
+// What goes on the page.
+
+async function modelled(text, {findings = [], blocks = {}} = {}) {
+  const {arch, meta} = await converted(text, blocks);
+  return contextModel(arch, findings, meta.blocks);
+}
+const box = (model, id) => model.boxes.find(b => b.id === id);
+const ids = model => model.boxes.map(b => b.id);
+
+const ZONED = `title: Shop
+context: {}
+blocks: {source: ./blocks}
+environments:
+  staging: {}
+  prod: {production: true}
+zones:
+  dmz: {}
+  app: {}
+nodes:
+  buyer: {type: actor, zone: internet}
+  bank: {type: service, zone: external}
+  feed: {type: service, zone: external}
+  wall: {type: network, guards: [dmz, app], status: retiring}
+  mon: {type: system, zone: app, environment: prod, area: supporting}
+  shop-staging: {use: shop, environment: staging}
+  shop-prod: {use: shop, environment: prod, parts: {db: {status: new}}}
+connects:
+  - buyer -> shop-staging: HTTPS
+  - buyer -> shop-prod: HTTPS
+  - shop-prod.api -> bank: {protocol: HTTPS, says: Takes payment}
+  - feed -> shop-prod.api: SFTP
+  - shop-prod.api -> shop-prod.db: TLS
+`;
+const SHOP = `title: Web shop
+expose: web
+nodes:
+  web: {type: webclient, zone: dmz}
+  api: {type: service, zone: app}
+  db: {type: database, zone: app}
+connects:
+  - web -> api: HTTPS
+`;
+const zoned = (text = ZONED, more = {}) => modelled(text, {blocks: {shop: SHOP}, ...more});
+
+test('copies of one block in different environments are one box, and firewalls none', async () => {
+  const model = await zoned();
+  assert.deepEqual(ids(model), ['buyer', 'bank', 'feed', 'mon', 'shop-staging']);
+  assert.equal(box(model, 'shop-staging').name, 'Web shop');
+});
+
+test('two uses of a block in one environment stay two boxes', async () => {
+  const model = await zoned(ZONED.replace('environment: staging}', 'environment: prod}'));
+  assert.deepEqual(ids(model).filter(id => id.startsWith('shop')), ['shop-staging', 'shop-prod']);
+});
+
+test('each box has its area', async () => {
+  const model = await zoned();
+  assert.deepEqual(Object.fromEntries(model.boxes.map(b => [b.id, b.area])),
+    {buyer: 'people', bank: 'outbound', feed: 'inbound', mon: 'supporting', 'shop-staging': 'solution'});
+});
+
+test('a box of outside parts is outside', async () => {
+  const model = await modelled(`context: {}
+nodes:
+  saas: {type: system, contains: [a]}
+  a: {type: service, runtime: {external: true}}
+  ours: {type: service}
+connects:
+  - ours -> a
+`);
+  assert.equal(box(model, 'saas').area, 'outbound');
+});
+
+test('merged uses with different areas are an error', async () => {
+  const text = ZONED.replace('environment: staging}', 'environment: staging, area: solution}')
+    .replace('environment: prod, parts', 'environment: prod, area: supporting, parts');
+  await assert.rejects(zoned(text), /one box.*different "area"/);
+});
+
+test('parts that hold each other are an error, not left off the page', async () => {
+  await assert.rejects(modelled('context: {}\nnodes:\n  a: {type: system, contains: [b]}\n  b: {type: system, contains: [a]}\n'), /hold each other/);
+});
+
+test('a box says what is inside it, counting a part once across environments', async () => {
+  const both = ZONED.replace('environment: staging}', 'environment: staging, parts: {db: {status: new}, web: {status: retiring}}}');
+  const model = await zoned(both);
+  assert.equal(box(model, 'shop-staging').status, null);
+  assert.deepEqual(box(model, 'shop-staging').inside, [['new', 1], ['retiring', 1]]);
+  assert.deepEqual(model.walls, [['retiring', 1]]);
+});
+
+test('a line takes its own status, else the first that either end has', async () => {
+  const model = await modelled(`context: {}
+nodes:
+  a: {type: service, status: new}
+  b: {type: service, status: retiring}
+  c: {type: service}
+  d: {type: service, status: new}
+connects:
+  - a -> b
+  - a -> c
+  - a -> d: {status: retained}
+  - c -> d: {protocol: HTTPS}
+  - d -> c: {protocol: HTTPS, status: planned}
+`);
+  assert.deepEqual(model.lines.map(l => l.status), ['retiring', 'new', 'retained', null]);
+});
+
+test('one numbered line for each pair of boxes, each text once in the key', async () => {
+  const model = await modelled(`context: {}
+nodes:
+  a: {type: service}
+  s: {type: system, contains: [b, c]}
+  b: {type: service}
+  c: {type: service}
+connects:
+  - a -> b: HTTPS
+  - a -> c: HTTPS
+  - c -> a: {says: Calls back}
+  - b -> c: TLS
+  - a -> s
+`);
+  assert.equal(model.lines.length, 1);
+  const [line] = model.lines;
+  assert.deepEqual([line.n, line.from, line.to, line.heads], [1, 'a', 's', {from: true, to: true}]);
+  assert.deepEqual(line.entries.map(e => [e.says, e.from, e.to]), [['HTTPS', 'a', 's'], ['Calls back', 's', 'a'], ['connects', 'a', 's']]);
+});
+
+test('a failed control outlines the boxes it is in, and every error is counted', async () => {
+  const text = 'context: {}\nnodes:\n  s: {type: system, contains: [a, b]}\n  a: {type: service}\n  b: {type: service}\n' +
+    '  c: {type: service}\n  d: {type: service}\nconnects:\n  - a -> b\n  - c -> d\n';
+  const model = await modelled(text, {findings: [{severity: 'error', element: 'r-a-b'}, {severity: 'error', element: 'r-c-d'},
+    {severity: 'warning', unverified: true, element: null}, {severity: 'error', element: null}]});
+  assert.deepEqual(model.boxes.filter(b => b.failed).map(b => b.id), ['s', 'c', 'd']);
+  assert.deepEqual([model.errors, model.unverified], [3, 1]);
 });

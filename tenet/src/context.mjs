@@ -5,6 +5,8 @@
 export const STATUSES = ['new', 'retained', 'retiring', 'planned', 'transitional', 'out-of-scope'];
 export const AREAS = ['people', 'inbound', 'solution', 'outbound', 'supporting'];
 
+import {zonesOf} from './zones.mjs';
+
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = v => typeof v === 'string' && v.trim() !== '';
 
@@ -43,4 +45,148 @@ export function checkContext(data, fail) {
   });
   [data.relationships ?? []].flat().forEach((relationship, i) =>
     connection(relationship, `'${relationship?.['unique-id']}'`, ['relationships', i]));
+}
+
+const idOf = node => node['unique-id'];
+const holderOf = r => r['relationship-type']?.['composed-of'] ?? r['relationship-type']?.['deployed-in'];
+const endsOf = r => {
+  const {connects, interacts} = r['relationship-type'] ?? {};
+  if (connects) return [[connects.source?.node, connects.destination?.node]];
+  return interacts ? [interacts.nodes ?? []].flat().map(node => [interacts.actor, node]) : [];
+};
+const runtimeOf = node => [node.metadata ?? []].flat().find(m => isObject(m?.runtime))?.runtime ?? {};
+const external = node => runtimeOf(node).external === true || node.zone === 'internet' || node.zone === 'external';
+
+/**
+ * The page's boxes: one for each part no other holds, with the copies of one block in different environments as one.
+ * Firewalls are left out. `blocks` is node id to block name, and `fail` reports at a part.
+ */
+export function groupBoxes(arch, blocks, fail) {
+  const walls = new Set(zonesOf(arch)?.firewalls.map(f => f.id));
+  const nodes = new Map(arch.nodes.map(n => [idOf(n), n]));
+  const children = new Map(), held = new Set();
+  for (const r of arch.relationships ?? []) {
+    const holder = holderOf(r);
+    if (!holder) continue;
+    for (const member of [holder.nodes ?? []].flat()) if (nodes.has(member)) {
+      // A part held twice is shown by the first to hold it.
+      if (held.has(member)) continue;
+      held.add(member);
+      children.set(holder.container, [...children.get(holder.container) ?? [], member]);
+    }
+  }
+  const seen = new Set();
+  const under = id => (children.get(id) ?? []).flatMap(child => {
+    if (seen.has(child)) return [];
+    seen.add(child);
+    return [nodes.get(child), ...under(child)];
+  });
+  const tops = arch.nodes.filter(n => !held.has(idOf(n)) && !walls.has(idOf(n)))
+    .map(node => ({node, members: under(idOf(node))}));
+  const lost = arch.nodes.find(n => held.has(idOf(n)) && !seen.has(idOf(n)));
+  if (lost) fail(`'${idOf(lost)}' is in parts that hold each other, so it has no box on the context view`, idOf(lost));
+
+  // Where a use of a block runs: the one environment its parts name.
+  const useOf = top => {
+    const block = blocks.get(idOf(top.node));
+    const places = [...new Set(top.members.map(m => m.environment).filter(e => e !== undefined))];
+    return block && top.members.length && places.length === 1 ? {block, environment: places[0]} : null;
+  };
+  const uses = new Map();
+  for (const top of tops) {
+    const use = useOf(top);
+    if (use) uses.set(use.block, [...uses.get(use.block) ?? [], {top, environment: use.environment}]);
+  }
+  const merged = new Map();
+  for (const [block, list] of uses)
+    // Two in one environment are two things, such as two databases from one block.
+    if (new Set(list.map(u => u.environment)).size === list.length)
+      for (const {top} of list) merged.set(top, {block, tops: list.map(u => u.top)});
+
+  return tops.flatMap(top => {
+    const group = merged.get(top) ?? {tops: [top]};
+    if (group.tops[0] !== top) return [];
+    const holders = group.tops.map(t => t.node);
+    const areas = [...new Set(holders.map(n => n.area).filter(a => a !== undefined))];
+    if (areas.length > 1) fail(`the uses of block '${group.block}' are one box on the context view, so they cannot name different "area"s`,
+      idOf(holders.find(n => n.area === areas[1])));
+    const names = [...new Set(holders.map(n => n.name))];
+    return [{id: idOf(holders[0]), name: names.length === 1 ? names[0] : group.block, area: areas[0], holders,
+      members: group.tops.flatMap(t => t.members), uses: group.tops}];
+  });
+}
+
+/** How many parts have each status, in the order of STATUSES, or null. */
+const counted = statuses => {
+  const counts = STATUSES.map(status => [status, statuses.filter(s => s === status).length]).filter(([, n]) => n);
+  return counts.length ? counts : null;
+};
+
+/** The first of these that either end has is the line's. */
+const CARRIED = ['retiring', 'planned', 'transitional', 'new'];
+
+/** What the context view shows of a design, with nothing placed yet. */
+export function contextModel(arch, findings, blocks = new Map()) {
+  const groups = groupBoxes(arch, blocks, message => { throw new Error(message); });
+  const boxOf = new Map();
+  for (const group of groups) for (const node of [...group.holders, ...group.members]) boxOf.set(idOf(node), group);
+
+  const outside = group => group.holders.every(external)
+    || (group.members.length > 0 && group.members.every(m => external(m)));
+  const person = group => group.holders.every(n => n['node-type'] === 'actor');
+  const connections = (arch.relationships ?? []).flatMap(r => endsOf(r).map(([from, to]) =>
+    ({r, from: boxOf.get(from), to: boxOf.get(to), ends: [from, to]}))).filter(c => c.from && c.to);
+  const areaOf = group => group.area ?? (person(group) ? 'people' : !outside(group) ? 'solution'
+    : connections.some(c => c.from === group && c.to !== group && !outside(c.to) && !person(c.to)) ? 'inbound' : 'outbound');
+
+  // A part and whatever holds it: a connection to a part of something retiring is retiring too.
+  const statusesOf = id => {
+    const group = boxOf.get(id);
+    return [...group.holders, ...group.members].filter(n => idOf(n) === id).concat(group.holders).map(n => n.status);
+  };
+
+  const failing = new Set(findings.filter(f => f.severity === 'error').map(f => f.element));
+  const failed = new Set();
+  for (const r of arch.relationships ?? []) if (failing.has(idOf(r))) {
+    const holder = holderOf(r);
+    for (const end of holder ? [holder.container] : endsOf(r).flat()) if (boxOf.has(end)) failed.add(boxOf.get(end));
+  }
+
+  const boxes = groups.map(group => {
+    const statuses = [...new Set(group.holders.map(n => n.status))];
+    const status = statuses.length === 1 ? statuses[0] ?? null : null;
+    // A part of one block is one part, however many environments it is in.
+    const parts = new Set();
+    for (const use of group.uses) {
+      if (use.node.status !== undefined && use.node.status !== status) parts.add(JSON.stringify(['', use.node.status]));
+      for (const member of use.members) if (member.status !== undefined && member.status !== status) {
+        const id = idOf(member), prefix = `${idOf(use.node)}.`;
+        parts.add(JSON.stringify([id.startsWith(prefix) ? id.slice(prefix.length) : id, member.status]));
+      }
+    }
+    return {id: group.id, name: group.name, type: group.holders[0]['node-type'], area: areaOf(group), external: outside(group),
+      status, inside: counted([...parts].map(p => JSON.parse(p)[1])),
+      notes: [...new Set(group.holders.flatMap(n => n.notes ?? []))],
+      failed: failed.has(group) || [...group.holders, ...group.members].some(n => failing.has(idOf(n)))};
+  });
+
+  const lines = new Map();
+  for (const {r, from, to, ends} of connections) {
+    if (from === to) continue;
+    const key = JSON.stringify([from.id, to.id].sort());
+    const line = lines.get(key) ?? {n: lines.size + 1, from: from.id, to: to.id, heads: {from: false, to: false}, all: [], entries: []};
+    lines.set(key, line);
+    line.heads[line.from === from.id ? 'to' : 'from'] = true;
+    const carried = ends.flatMap(statusesOf);
+    const status = r.status ?? CARRIED.find(s => carried.includes(s)) ?? null;
+    line.all.push(status);
+    const entry = {says: r.says ?? r.protocol ?? 'connects', from: from.id, to: to.id, status};
+    if (!line.entries.some(e => JSON.stringify(e) === JSON.stringify(entry))) line.entries.push(entry);
+  }
+
+  const walls = new Set(zonesOf(arch)?.firewalls.map(f => f.id));
+  return {title: arch.title ?? 'Context', banner: arch.context?.banner ?? null, boxes,
+    lines: [...lines.values()].map(({all, ...line}) => ({...line, status: all.every(s => s === all[0]) ? all[0] : null})),
+    walls: counted(arch.nodes.filter(n => walls.has(idOf(n))).map(n => n.status)),
+    errors: findings.filter(f => f.severity === 'error').length, unverified: findings.filter(f => f.unverified).length};
 }
