@@ -43,6 +43,16 @@ const ID = /^[a-z][a-z0-9-]*$/;
 const REFERENCE = /(?<=[:=]\s*)(?:(?:var|local|module|data)\.[\w.[\]"-]+|process\.env\.\w+|os\.environ\[[^\]]+\]|\$\{[\w.]+\})(?=[\s,;]*$)/;
 const RESERVED = ['system', 'user', 'true', 'false', 'null', 'yes', 'no', 'on', 'off'];
 
+/** The text of the `count` lines from `line` of a file. */
+const linesAt = (repo, file, line, count) => readFileSync(join(repo, file), 'utf8').split(/\r?\n/).slice(line - 1, line - 1 + count);
+
+/**
+ * Whether what an earlier claim quoted is still there. The record keeps a digest of those lines, not their text. A
+ * claim from a record without one is kept.
+ */
+const still = (repo, readable, c) => readable.has(c.file) &&
+  (!c.seen || sha256(linesAt(repo, c.file, c.line, c.lines).join('\n')) === c.seen);
+
 /**
  * The agent's claims whose evidence holds: the quoted text is on that line of a file it could read, and it shows
  * nothing secret. Text the agent wrote is cleaned before it is shown.
@@ -80,6 +90,10 @@ function checked(additions, ids, repo, files, hidden) {
   };
   const accepted = [];
   const rejected = [];
+  const proof = c => {
+    const count = c.quote.trim().split('\n').length;
+    return {file: c.file, line: c.line, lines: count, seen: sha256(linesAt(repo, c.file, c.line, count).join('\n'))};
+  };
   // Parts first: a link may name one added beside it, but not one that was refused.
   const isPart = ([, c]) => c?.kind === 'part';
   const claims = [...add.entries()];
@@ -88,8 +102,8 @@ function checked(additions, ids, repo, files, hidden) {
     if (!why && c.kind === 'part') known.add(c.id);
     if (why) rejected.push(`add[${i}] ${clean(String(c?.file ?? ''))}:${Number(c?.line) || '?'}: ${why}`);
     // Only these fields go on: nothing else the agent wrote reaches the design.
-    else accepted.push(c.kind === 'part' ? {kind: 'part', id: c.id, type: c.type, file: c.file, line: c.line}
-      : {kind: 'link', from: c.from, to: c.to, protocol: c.protocol, file: c.file, line: c.line});
+    else accepted.push(c.kind === 'part' ? {kind: 'part', id: c.id, type: c.type, ...proof(c)}
+      : {kind: 'link', from: c.from, to: c.to, protocol: c.protocol, ...proof(c)});
   }
   const doubts = doubt.filter(d => !unproven(d) && ids.includes(d.id))
     .map(d => `${d.id}: ${clean(String(d.reason))} (${d.file}:${d.line})`);
@@ -129,7 +143,9 @@ export async function discover({repo = '.', tfshow, manifests, arm, cloudformati
   const taken = !add && [out, evidence, outputsFor(out).svg, outputsFor(out).json].find(existsSync);
   if (taken) throw new Error(`${taken} already exists; move it, or name another design with --out in another folder`);
   const {shown, hidden} = await scanFiles(repo);
-  const claims = record?.claims ?? [];
+  const readable = new Set(shown.files);
+  const claims = (record?.claims ?? []).filter(c => still(repo, readable, c));
+  const stale = (record?.claims ?? []).filter(c => !claims.includes(c));
   let report;
   if (add) {
     report = checked(add, record.items.filter(i => i.kind === 'part').map(i => i.id), repo, shown.files, hidden);
@@ -150,6 +166,7 @@ export async function discover({repo = '.', tfshow, manifests, arm, cloudformati
   console.log(`Where each came from: ${evidence}`);
   if (report) {
     console.log(`Dropped ${report.rejected.length} of ${report.total} claims, ${report.lost} doubts.`);
+    for (const c of stale) console.log(terminal(`Dropped an earlier claim: ${c.file}:${c.line} no longer says what it did`));
     for (const line of report.rejected) console.log(`  ${terminal(line)}`);
     if (report.doubts.length) console.log(`Doubted, and left in for you to decide:\n${report.doubts.map(d => `  ${terminal(d)}`).join('\n')}`);
   }
