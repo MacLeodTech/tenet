@@ -101,7 +101,7 @@ pub fn excluded(rel: &str, exclude: &[&str]) -> Result<bool, String> {
 
 /// The folders Git ignores by name, each ending in `/`: build output and installed packages.
 /// Nothing in them is committed. Empty outside a Git repository.
-fn ignored_folders(repo: &Path) -> Vec<String> {
+fn ignored_folders(repo: &Path) -> Vec<PathBuf> {
     let listed = crate::git::output(
         repo,
         &[
@@ -130,8 +130,21 @@ fn ignored_folders(repo: &Path) -> Vec<String> {
         .unwrap_or_default()
         .split(|b| *b == 0)
         .filter(|n| !n.is_empty())
-        .map(|n| String::from_utf8_lossy(n).into_owned())
+        .map(path_of)
         .collect()
+}
+
+/// A path as Git writes it, its bytes kept where the system's names are bytes.
+fn path_of(name: &[u8]) -> PathBuf {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        std::ffi::OsStr::from_bytes(name).into()
+    }
+    #[cfg(not(unix))]
+    {
+        String::from_utf8_lossy(name).into_owned().into()
+    }
 }
 
 fn first_six(items: &[String]) -> (String, String) {
@@ -145,7 +158,7 @@ fn first_six(items: &[String]) -> (String, String) {
 }
 
 /// The ignored folders a search with these patterns leaves out, and what to say of them.
-fn left_to_git(repo: &Path, patterns: &[&str]) -> (Vec<String>, Vec<String>) {
+fn left_to_git(repo: &Path, patterns: &[&str]) -> (Vec<PathBuf>, Vec<String>) {
     if !patterns.iter().any(|p| p.starts_with("**/")) {
         return Default::default();
     }
@@ -155,7 +168,7 @@ fn left_to_git(repo: &Path, patterns: &[&str]) -> (Vec<String>, Vec<String>) {
     }
     let names: Vec<String> = folders
         .iter()
-        .map(|f| f.trim_end_matches('/').to_string())
+        .map(|f| f.to_string_lossy().trim_end_matches('/').to_string())
         .collect();
     let (shown, more) = first_six(&names);
     let said = format!("folders Git ignores were not searched: {shown}{more}");
@@ -167,18 +180,19 @@ pub fn found(
     repo: &Path,
     patterns: &[&str],
     exclude: &[&str],
-    ignored: &[String],
+    ignored: &[PathBuf],
 ) -> Result<Files, String> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for pattern in patterns {
         for path in files::glob(repo, pattern)? {
             let rel = relative(repo, &path);
-            if pattern.starts_with("**/") && ignored.iter().any(|f| rel.starts_with(f)) {
+            let inside = path.strip_prefix(repo).unwrap_or(&path);
+            if pattern.starts_with("**/") && ignored.iter().any(|f| inside.starts_with(f)) {
                 continue;
             }
-            if path.is_file() && !seen.contains(&rel) && !excluded(&rel, exclude)? {
-                seen.insert(rel.clone());
+            if path.is_file() && !seen.contains(&path) && !excluded(&rel, exclude)? {
+                seen.insert(path.clone());
                 out.push((rel, path));
             }
         }
@@ -210,16 +224,17 @@ fn holds_source(
     folder: &Path,
     extensions: &[&str],
     exclude: &[&str],
-    already: &HashSet<String>,
+    already: &HashSet<PathBuf>,
 ) -> Result<bool, String> {
     let (mut held, mut failed, mut wrong) = (false, false, None);
     files::walk(
         folder,
         &mut |top, dirs, names| {
             for name in names {
-                let rel = relative(repo, &top.join(&name));
+                let path = top.join(&name);
+                let rel = relative(repo, &path);
                 if extensions.contains(&suffix(Path::new(&name)).as_str())
-                    && !already.contains(&rel)
+                    && !already.contains(&path)
                 {
                     match excluded(&rel, exclude) {
                         Ok(out) => held |= !out,
@@ -252,7 +267,7 @@ pub fn source_files(
     repo: &Path,
     extensions: &[&str],
     exclude: &[&str],
-    already: &HashSet<String>,
+    already: &HashSet<PathBuf>,
 ) -> Result<Source, String> {
     let (mut files_found, mut left_out) = (Vec::new(), Vec::new());
     let mut unreadable = Vec::new();
@@ -302,7 +317,7 @@ pub fn source_files(
             }
             if !test_file(&name) {
                 files_found.push((rel, path));
-            } else if !already.contains(&rel) {
+            } else if !already.contains(&path) {
                 left_out.push(("test", rel));
             }
         }
@@ -355,12 +370,21 @@ fn unsearched(left_out: &LeftOut) -> Option<String> {
     (!parts.is_empty()).then(|| format!("source that was not searched: {}", parts.join("; ")))
 }
 
+/// After this many lines of one file, a pattern is not tried on the rest.
+const MOST_GIVEN_UP: usize = 3;
+
+pub fn gave_up(rel: &str) -> String {
+    format!("the pattern took too long on {rel}, so it was not searched to the end")
+}
+
 /// What a `forbid-pattern` check found.
 pub struct Search {
     /// Where the pattern is, as (file, line).
     hits: Vec<(String, usize)>,
     /// Why parts of the code went unread.
     unread: Vec<String>,
+    /// The files the pattern could not be tried on to the end.
+    gave_up: Vec<String>,
     /// Whether anything at all was read.
     anything: bool,
     /// What was left out on purpose.
@@ -378,11 +402,11 @@ fn search(repo: &Path, check: &Value) -> Result<Search, String> {
     let mut unread = Vec::new();
     let mut left_out = Vec::new();
     if !extensions.is_empty() {
-        let already: HashSet<String> = to_read.iter().map(|(rel, _)| rel.clone()).collect();
+        let already: HashSet<PathBuf> = to_read.iter().map(|(_, path)| path.clone()).collect();
         let source = source_files(repo, &extensions, &exclude, &already)?;
         // A Compose or config file that matched is not the code having been read.
         let code = |rel: &String| extensions.contains(&suffix(Path::new(rel)).as_str());
-        if source.files.is_empty() && !already.iter().any(code) {
+        if source.files.is_empty() && !to_read.iter().any(|(rel, _)| code(rel)) {
             unread.push("no source files to search".to_string());
         }
         unread.extend(
@@ -396,22 +420,31 @@ fn search(repo: &Path, check: &Value) -> Result<Search, String> {
             source
                 .files
                 .into_iter()
-                .filter(|(rel, _)| !already.contains(rel)),
+                .filter(|(_, path)| !already.contains(path)),
         );
     }
     let mut hits = Vec::new();
+    let mut gave_up = Vec::new();
     for (rel, path) in &to_read {
         let Ok(content) = py::read_text(path) else {
             unread.push(format!("cannot read {rel}"));
             continue;
         };
+        let mut failed = 0;
         for (line, content) in py::lines(&content).enumerate() {
             match pattern.search(content) {
                 Ok(true) => hits.push((rel.clone(), line + 1)),
                 Ok(false) => {}
                 Err(_) => {
-                    unread.push(format!("the pattern took too long on {rel}"));
-                    break;
+                    if failed == 0 {
+                        gave_up.push(rel.clone());
+                    }
+                    failed += 1;
+                    // The run has failed already; a pattern that never ends is not tried on
+                    // every line.
+                    if failed == MOST_GIVEN_UP {
+                        break;
+                    }
                 }
             }
         }
@@ -428,6 +461,7 @@ fn search(repo: &Path, check: &Value) -> Result<Search, String> {
     Ok(Search {
         hits,
         unread,
+        gave_up,
         anything: !to_read.is_empty(),
         noted,
     })
@@ -460,6 +494,10 @@ pub fn forbid_pattern(
     for reason in &result.unread {
         out.skipped(about, reason);
     }
+    // Python would have had an answer, so this is a failed run and not a check left open.
+    for rel in &result.gave_up {
+        out.add_at(about, &gave_up(rel), rel, None);
+    }
     for (rel, line) in &result.hits {
         out.add_at(about, &format!("{rel}:{line}"), rel, Some(*line));
     }
@@ -487,6 +525,7 @@ pub fn require_pattern(
     // such a link would meet it by are said.
     let mut outside = Vec::new();
     let mut unread = Vec::new();
+    let mut too_long = Vec::new();
     for (rel, path) in &found {
         let Ok(content) = py::read_text(path) else {
             unread.push(format!("cannot read {rel}"));
@@ -496,10 +535,13 @@ pub fn require_pattern(
             Ok(true) if inside(path) => return Ok(()),
             Ok(true) => outside.push(format!("{rel} links outside the repository")),
             Ok(false) => {}
-            Err(_) => unread.push(format!("the pattern took too long on {rel}")),
+            Err(_) => too_long.push(rel),
         }
     }
-    if outside.is_empty() && unread.is_empty() {
+    for rel in &too_long {
+        out.add_at(about, &gave_up(rel), rel, None);
+    }
+    if outside.is_empty() && unread.is_empty() && too_long.is_empty() {
         out.add(
             about,
             &format!("no match for /{regex}/ in {}", py::repr(&check["paths"])),

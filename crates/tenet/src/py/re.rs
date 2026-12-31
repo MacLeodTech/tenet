@@ -14,30 +14,59 @@ const NOT_SPACE: &str = r"[^\s\x{1c}-\x{1f}]";
 const DOTTED_I: [char; 4] = ['i', 'I', '\u{130}', '\u{131}'];
 const DEEPEST: usize = 100;
 
-pub struct Pattern(Regex);
+pub struct Pattern {
+    written: String,
+    regex: Regex,
+}
+
+/// How far a search may go back on itself before it gives up: enough for any pattern that ends,
+/// with more for a longer text, as scanning alone counts towards it.
+const BACKTRACKS: usize = 10_000_000;
+const BACKTRACKS_PER_BYTE: usize = 200;
+
+fn built(written: &str, backtracks: usize) -> Result<Regex, String> {
+    RegexBuilder::new(written)
+        .backtrack_limit(backtracks)
+        .build()
+        .map_err(|e| e.to_string())
+}
 
 impl Pattern {
     pub fn new(pattern: &str) -> Result<Pattern, String> {
         let written = translate(pattern)?;
-        RegexBuilder::new(&written)
-            .backtrack_limit(10_000_000)
-            .build()
-            .map(Pattern)
-            .map_err(|e| e.to_string())
+        let regex = built(&written, BACKTRACKS)?;
+        Ok(Pattern { written, regex })
     }
 
     /// `re.search`. A search that gives up is an error, never "no match".
     pub fn search(&self, text: &str) -> Result<bool, String> {
-        self.0.is_match(text).map_err(|e| e.to_string())
+        self.run(text, |regex| regex.is_match(text))
     }
 
     /// Where each match starts, and what it is.
     pub fn finditer<'t>(&self, text: &'t str) -> Result<Vec<(usize, &'t str)>, String> {
-        self.0
-            .find_iter(text)
-            .map(|m| m.map(|m| (m.start(), m.as_str())))
-            .collect::<Result<_, _>>()
-            .map_err(|e| e.to_string())
+        self.run(text, |regex| {
+            regex
+                .find_iter(text)
+                .map(|m| m.map(|m| (m.start(), m.as_str())))
+                .collect()
+        })
+    }
+
+    /// A search, tried again with more room if the text is long.
+    fn run<T>(
+        &self,
+        text: &str,
+        search: impl Fn(&Regex) -> fancy_regex::Result<T>,
+    ) -> Result<T, String> {
+        search(&self.regex).or_else(|why| {
+            // A short text had all the room a longer try would give it.
+            if text.len() < BACKTRACKS / BACKTRACKS_PER_BYTE / 10 {
+                return Err(why.to_string());
+            }
+            let more = BACKTRACKS.saturating_add(text.len().saturating_mul(BACKTRACKS_PER_BYTE));
+            search(&built(&self.written, more)?).map_err(|_| why.to_string())
+        })
     }
 }
 

@@ -15,12 +15,15 @@ pub struct Error {
     pub line: Option<usize>,
     /// A tag nothing here knows, such as Compose's `!reset`.
     pub tag: Option<String>,
+    /// What is in the text that is not read here, where PyYAML and this would not agree.
+    pub why: Option<String>,
 }
 
 fn at(line: usize) -> Error {
     Error {
         line: Some(line),
         tag: None,
+        why: None,
     }
 }
 
@@ -186,6 +189,7 @@ fn collection(
 
 fn unknown(tag: &Tag, line: usize) -> Error {
     Error {
+        why: None,
         line: Some(line),
         tag: Some(format!("{}{}", tag.handle, tag.suffix)),
     }
@@ -476,7 +480,42 @@ fn timestamp(text: &str) -> Option<Value> {
 }
 
 /// The one document of a file; null for an empty one.
+/// What PyYAML refuses before reading, and what it takes for the end of a line where the parser
+/// here does not: a comment would run on over what Compose reads as the next setting.
+fn unread(text: &str) -> Option<Error> {
+    let refused = |line: usize, why: String| Error {
+        line: Some(line),
+        tag: None,
+        why: Some(why),
+    };
+    for (i, line) in text.split('\n').enumerate() {
+        let line = line.strip_prefix('\u{feff}').unwrap_or(line);
+        if let Some(c) = line.chars().find(|c| {
+            c.is_control() && !matches!(c, '\t' | '\r')
+                || matches!(c, '\u{2028}' | '\u{2029}' | '\u{fffe}' | '\u{ffff}')
+        }) {
+            let why = format!(
+                "holds the character U+{:04X}, which is not read,",
+                u32::from(c)
+            );
+            return Some(refused(i + 1, why));
+        }
+        if let Some(version) = line.strip_prefix("%YAML")
+            && !version.trim_start().starts_with("1.")
+        {
+            return Some(refused(
+                i + 1,
+                "says a YAML version that is not read".into(),
+            ));
+        }
+    }
+    None
+}
+
 pub fn load(text: &str) -> Result<Value, Error> {
+    if let Some(error) = unread(text) {
+        return Err(error);
+    }
     let mut reader = Reader {
         parser: Parser::new_from_str(text.strip_prefix('\u{feff}').unwrap_or(text)),
         anchors: HashMap::new(),

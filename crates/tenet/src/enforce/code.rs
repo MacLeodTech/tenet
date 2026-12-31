@@ -306,8 +306,8 @@ fn first_five(names: &[&str]) -> String {
     format!("{}{more}", names[..names.len().min(5)].join(", "))
 }
 
-fn holds_name(files: &Files, name: &str) -> bool {
-    files.iter().any(|(n, _)| n == name)
+fn holds_path(files: &Files, path: &Path) -> bool {
+    files.iter().any(|(_, p)| p == path)
 }
 
 /// What the part says, once it is known to be usable.
@@ -528,8 +528,8 @@ pub fn part_code(
                 }
             }
         }
-        let mut named: HashSet<String> = if asked.handlers.is_some() {
-            found.iter().map(|(n, _)| n.clone()).collect()
+        let mut named: HashSet<PathBuf> = if asked.handlers.is_some() {
+            found.iter().map(|(_, p)| p.clone()).collect()
         } else {
             HashSet::new()
         };
@@ -545,15 +545,15 @@ pub fn part_code(
         for files in [&found, &left_out, &every, &every_left_out] {
             for (name, path) in files {
                 if !resolve(path).starts_with(&top) {
-                    outside.insert(name.clone());
+                    outside.insert((name.clone(), path.clone()));
                 }
             }
         }
         for files in [&mut found, &mut left_out, &mut every, &mut every_left_out] {
-            files.retain(|(name, _)| !outside.contains(name));
+            files.retain(|(_, path)| !outside.iter().any(|(_, other)| other == path));
         }
-        for name in &outside {
-            named.remove(name);
+        for (name, path) in &outside {
+            named.remove(path);
             out.skipped(
                 about,
                 &format!("{name} links outside the repository, so it was not read"),
@@ -561,12 +561,11 @@ pub fn part_code(
         }
         // None where the pattern could not be tried to its end.
         let holds = |text: &str| wanted.search(text).ok();
-        let gave_up = |name: &str| format!("the pattern took too long on {name}");
         if let Some(routes) = &routes {
             // Elsewhere in the folder, only a file that holds a route is a handler.
             for (have, extra) in [(true, &every), (false, &every_left_out)] {
                 for (name, path) in extra {
-                    if holds_name(&found, name) || holds_name(&left_out, name) {
+                    if holds_path(&found, path) || holds_path(&left_out, path) {
                         continue;
                     }
                     let Ok(content) = py::read_text(path) else {
@@ -687,16 +686,16 @@ pub fn part_code(
                             name,
                             Some(*line),
                         ),
-                        None => out.skipped(about, &gave_up(name)),
+                        None => out.add_at(about, &repo::gave_up(name), name, None),
                     }
                 }
-                if blocks.is_empty() && named.contains(name) {
+                if blocks.is_empty() && named.contains(path) {
                     match holds(&content) {
                         Some(true) => {}
                         Some(false) => {
                             out.add_at(about, &format!("no {sought} in {name}"), name, None);
                         }
-                        None => out.skipped(about, &gave_up(name)),
+                        None => out.add_at(about, &repo::gave_up(name), name, None),
                     }
                 }
             }
@@ -720,7 +719,7 @@ pub fn part_code(
                     Ok(Some(false)) => {
                         out.add_at(about, &format!("no {sought} in {name}"), name, None);
                     }
-                    Ok(None) => out.skipped(about, &gave_up(name)),
+                    Ok(None) => out.add_at(about, &repo::gave_up(name), name, None),
                     Err(_) => out.skipped(about, &format!("cannot read {name}")),
                 }
             }
@@ -734,7 +733,7 @@ pub fn part_code(
                     break;
                 }
                 Ok(Some(false)) => {}
-                Ok(None) => out.skipped(about, &gave_up(name)),
+                Ok(None) => out.add_at(about, &repo::gave_up(name), name, None),
                 Err(_) => {
                     let base = path.file_name().unwrap_or_default().to_string_lossy();
                     out.skipped(about, &format!("cannot read {base}"));

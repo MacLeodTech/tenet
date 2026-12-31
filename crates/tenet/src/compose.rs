@@ -82,6 +82,9 @@ pub fn read(path: &Path) -> Result<(String, String), InputError> {
 pub fn parse_yaml(text: &str, name: &str) -> Result<Value, InputError> {
     yaml11::load(text).map_err(|error| {
         let at = error.line.map(|l| format!(" at line {l}")).unwrap_or_default();
+        if let Some(why) = &error.why {
+            return InputError(format!("{name}: {why}{at}"));
+        }
         // Compose's own tags, for taking a value out when files are merged.
         match error.tag.as_deref() {
             Some(tag @ ("!reset" | "!override")) => InputError(format!(
