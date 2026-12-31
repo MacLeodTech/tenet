@@ -1,9 +1,11 @@
 //! `calm validate`, for an architecture, with or without a pattern.
 
+mod choices;
 mod controls;
 pub mod documents;
 mod model;
 mod paths;
+mod pattern;
 mod rules;
 pub mod schema;
 mod walk;
@@ -106,20 +108,36 @@ pub fn own_pattern(arch: &Value, folder: &Path, docs: &Documents) -> Result<Opti
 /// `Err` is a document CALM stops on, without a report.
 pub fn validate(arch: &Value, pattern: Option<&Value>, docs: &Documents) -> Result<Report, String> {
     let mut report = Report::default();
+    if let Some(pattern) = pattern {
+        pattern::rules(pattern, &mut report.rules);
+    }
     rules::architecture(arch, &mut report.rules);
     match pattern {
-        Some(pattern) => match schema::errors(pattern, arch, docs) {
-            Ok(found) => report
-                .json_schema
-                .extend(found.into_iter().map(from_schema)),
-            Err(message) => {
-                let mut output = Output::error("json-schema", message, "/");
-                output.source = "pattern";
-                report.json_schema.push(output);
-                paths::rewrite(&mut report, arch, Some(pattern));
-                return Ok(report);
+        Some(pattern) => {
+            let narrowed = choices::narrowed(arch, pattern)?;
+            match schema::errors(&narrowed, arch, docs) {
+                Ok(found) => report
+                    .json_schema
+                    .extend(found.into_iter().map(from_schema)),
+                Err(message) => {
+                    let mut output = Output::error("json-schema", message, "/");
+                    output.source = "pattern";
+                    report.json_schema.push(output);
+                    paths::rewrite(&mut report, arch, Some(pattern));
+                    return Ok(report);
+                }
             }
-        },
+            for (at, id) in choices::without_one_answer(arch, pattern) {
+                let path = format!("/relationships/{at}/relationship-type/options");
+                if !report.json_schema.iter().any(|o| o.path == path) {
+                    let message =
+                        format!("The decision [{id}] is a oneOf and needs exactly one answer.");
+                    report
+                        .json_schema
+                        .push(Output::error("json-schema", message, path));
+                }
+            }
+        }
         None => match docs
             .load(CORE)
             .and_then(|core| schema::errors(&core, arch, docs))
