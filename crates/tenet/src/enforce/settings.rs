@@ -1,14 +1,17 @@
 //! `tf-settings`, `tf-encrypted` and `tf-tls`: the listed resources of a plan set as their rules
 //! ask.
 
+use super::buckets::Buckets;
 use super::compose::runtime;
 use super::findings::{NO_PLAN, Subject};
+use super::servers::configured_server;
 use super::terraform::as_asked;
 use super::{Judged, Run, key, list, loaded, text};
 use crate::py::{self, truthy};
+use crate::terraform::follow::Modules;
 use crate::terraform::{Plan, addresses, holds_true, instances, map};
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// What the two checks of one property call it.
 fn property(kind: &str) -> Option<&'static str> {
@@ -386,7 +389,7 @@ pub fn check(
         judged.any |= what.is_none();
     }
     let unknown = plan.unknown()?;
-    let written = plan.written()?;
+    let written_all = plan.written()?;
     let unknown_of = |r: &Value| -> &Value {
         r["address"]
             .as_str()
@@ -397,7 +400,7 @@ pub fn check(
     let untied = mine == managed;
     // A setting held in its own resource is not reliably tied to a server, so all of them count
     // for a part that is such a server, or that names no resource at all.
-    let apart: Vec<&Value> = managed
+    let mut apart: Vec<&Value> = managed
         .iter()
         .copied()
         .filter(|r| {
@@ -410,6 +413,41 @@ pub fn check(
                     })
         })
         .collect();
+    // A server's own setting is for the parts that name that server. A part that names nothing is
+    // not judged by one that another part with this control answers for.
+    let named_part = node
+        .and_then(runtime)
+        .is_some_and(|r| r.contains_key("terraform-address"));
+    let mut server_of: HashMap<&str, &str> = HashMap::new();
+    if apart
+        .iter()
+        .any(|r| r["type"].as_str().and_then(configures).is_some())
+    {
+        let sources = Modules::new(plan, run.options.tf_dir.as_deref())?;
+        for r in &apart {
+            if r["type"].as_str().and_then(configures).is_some()
+                && let Some(server) = configured_server(r, &managed, plan, &sources)?
+                && let Some(address) = r["address"].as_str()
+            {
+                server_of.insert(address, server);
+            }
+        }
+    }
+    let server_of_this = |r: &Value| {
+        r["address"]
+            .as_str()
+            .and_then(|a| server_of.get(a).copied())
+    };
+    apart.retain(|r| {
+        let another = named_part
+            && !mine.contains(r)
+            && server_of_this(r).is_some_and(|s| !mine.iter().any(|m| m["address"] == s))
+            && r["type"]
+                .as_str()
+                .and_then(configures)
+                .is_some_and(|servers| servers.iter().any(|s| kinds.contains(s)));
+        !another
+    });
     let mut found: Vec<(&Value, Applies)> = Vec::new();
     let own = mine.iter().filter(|r| !apart.contains(r));
     for &r in own.chain(&apart) {
@@ -445,7 +483,9 @@ pub fn check(
     }
     judged.any |= what.is_none();
     let nothing_written = HashSet::new();
+    let mut buckets = None;
     for (r, applies) in &found {
+        let before = run.out.violations.len();
         let address = r["address"].as_str().unwrap_or_default();
         for hidden in &applies.hidden {
             run.out.add(
@@ -454,18 +494,45 @@ pub fn check(
             );
         }
         // Instances share their block.
-        let written = written
+        let written = written_all
             .get(&crate::terraform::without_index(address))
             .unwrap_or(&nothing_written);
         let (mut faults, mut notes) = (Vec::new(), Vec::new());
         for set in &applies.sets {
             judge_set(set, what, written, &mut faults, &mut notes)?;
         }
+        let rules = rules_of(r);
+        // Set by policies kept apart from the bucket, so no attribute of it says.
+        if rules
+            .iter()
+            .any(|rule| rule.get("tls-only-policy").is_some_and(truthy))
+        {
+            if buckets.is_none() {
+                buckets = Some(Buckets::new(&managed, plan, &unknown, &written_all)?);
+            }
+            if let Some(buckets) = &buckets {
+                let (more_faults, more_notes) = buckets.judge(r)?;
+                faults.extend(more_faults);
+                notes.extend(more_notes);
+            }
+        }
         for fault in faults {
             run.out.add(about, &format!("{address}: {fault}"));
         }
         for note in notes {
             run.out.skipped(about, &format!("{address}: {note}"));
+        }
+        if server_of_this(r).is_some() {
+            let rules = py::dumps(
+                &Value::Array(rules.iter().map(|r| (*r).clone()).collect()),
+                None,
+            );
+            let key = (about.control.to_string(), address.to_string(), rules);
+            if named_part {
+                run.answered.insert(key);
+            } else {
+                run.unnamed.push((key, before..run.out.violations.len()));
+            }
         }
     }
     Ok(())

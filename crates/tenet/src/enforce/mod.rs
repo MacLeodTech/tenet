@@ -2,11 +2,13 @@
 //! repository. A design is read as that tool reads it; a setting it could not use stops the run
 //! and names the control, so nothing is judged by a guess.
 
+mod buckets;
 mod code;
 pub(crate) mod compose;
 pub mod findings;
 mod model;
 pub mod repo;
+mod servers;
 mod settings;
 mod terraform;
 
@@ -16,6 +18,8 @@ use crate::terraform::Plan;
 use findings::{Element, Findings, NO_PLAN, Subject};
 use serde_json::Value;
 use std::cell::OnceCell;
+use std::collections::HashSet;
+use std::ops::Range;
 use std::path::PathBuf;
 
 /// The deployment input that `--only` compares.
@@ -217,7 +221,14 @@ struct Run<'a> {
     searched: repo::Searched,
     /// The plan, read once.
     plan: OnceCell<Result<Plan, InputError>>,
+    /// Server settings a part that names its server was judged by.
+    answered: HashSet<Setting>,
+    /// What a part that names nothing was told about them, as ranges of the violations.
+    unnamed: Vec<(Setting, Range<usize>)>,
 }
+
+/// A control, the address of a settings resource, and the rules it was judged by.
+type Setting = (String, String, String);
 
 /// The plan, or nothing when there is none to name; what is wrong with the file otherwise.
 fn loaded<'p>(
@@ -382,13 +393,28 @@ pub fn run(arch: &Value, options: &Options) -> Result<Report, String> {
         },
         searched: Default::default(),
         plan: OnceCell::new(),
+        answered: HashSet::new(),
+        unnamed: Vec::new(),
     };
     let mut report = Report::default();
     for control in controls(arch)? {
         run.control(&control, &mut report)
             .map_err(|why| format!("control {}: {why}", py::string(&control.id)))?;
     }
-    report.violations = run.out.violations;
+    // A part that names nothing need not repeat what the server's own parts were told.
+    let mut violations = run.out.violations;
+    let repeated: HashSet<usize> = run
+        .unnamed
+        .iter()
+        .filter(|(setting, _)| run.answered.contains(setting))
+        .flat_map(|(_, range)| range.clone())
+        .collect();
+    let mut at = 0;
+    violations.retain(|_| {
+        at += 1;
+        !repeated.contains(&(at - 1))
+    });
+    report.violations = violations;
     report.unverified = run.out.unverified;
     Ok(report)
 }

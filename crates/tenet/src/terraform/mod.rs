@@ -4,6 +4,7 @@
 pub mod follow;
 pub mod hcl;
 pub mod refs;
+pub mod tied;
 
 use crate::compose::{self, InputError};
 use crate::py::truthy;
