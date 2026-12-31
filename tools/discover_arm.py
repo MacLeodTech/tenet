@@ -2,7 +2,7 @@
 
 Only resource types, names and dependencies are looked at: never `parameters`, `variables`, `outputs` or a resource's
 properties, apart from the template a module carries. No expression is evaluated."""
-import json, re
+import json, posixpath, re
 
 import yaml
 
@@ -118,11 +118,40 @@ def referred(entry):
     return []
 
 
+def linked(file, link, templates):
+    """The template of the repository that a `templateLink` of `file` means, or None. A path beside the linking file is
+    taken, also when an expression puts a base address before it; a full address is somewhere else."""
+    path = text(at(link, "relativePath"))
+    if path is None:
+        uri = text(at(link, "uri")) or ""
+        written = [uri] if not uri.startswith("[") else re.findall(r"'((?:''|[^'])*)'", uri)
+        if any("://" in w for w in written): return None
+        path = next((w for w in written if w.endswith(".json")), None)
+    if not path: return None
+    target = posixpath.normpath(posixpath.join(posixpath.dirname(file), path.lstrip("/")))
+    return target if target in templates else None
+
+
+def links(node):
+    """The `templateLink` nodes of a template, its inline modules included."""
+    waiting, seen = [node], set()
+    while waiting:
+        node = waiting.pop()
+        if node is None or id(node) in seen: continue
+        seen.add(id(node))
+        resources = at(node, "resources")
+        for resource in [v for _, v in entries(resources).values()] or items(resources):
+            if (link := at(resource, "properties", "templateLink")) is not None: yield link
+            waiting.append(at(resource, "properties", "template"))
+
+
 class Template:
     """One file's resources, its modules included."""
 
-    def __init__(self, file, found, keys):
-        self.file, self.found, self.keys, self.waiting = file, found, keys, []
+    def __init__(self, file, found, keys, templates=None, chain=()):
+        self.file, self.found, self.keys = file, found, keys
+        self.templates = templates or {}   # file -> node, of those a link can be followed to
+        self.chain = (*chain, file)
 
     def read(self, node, group=(), condition=False):
         """The parts of these resources, and of the modules among them."""
@@ -139,11 +168,18 @@ class Template:
             unsure = condition or at(resource, "condition") is not None
             if kind == DEPLOYMENTS:
                 inner = at(resource, "properties", "template")
-                if inner is None:
-                    if at(resource, "properties", "templateLink") is not None:
+                if inner is not None:
+                    mine = self.read(inner, (*group, label or "module"), unsure)
+                else:
+                    link = at(resource, "properties", "templateLink")
+                    if link is None: continue
+                    target = linked(self.file, link, self.templates)
+                    if target is None:
                         self.found.unread.append((self.file, "a linked template is not followed"))
-                    continue
-                mine = self.read(inner, (*group, label or "module"), unsure)
+                        continue
+                    if target in self.chain: continue   # a ring
+                    other = Template(target, self.found, self.keys, self.templates, self.chain)
+                    mine = other.read(self.templates[target], (*group, label or "module"), unsure)
             elif kind in TYPES:
                 part_type, called = TYPES[kind]
                 label = label or (group[-1] if group else called)
@@ -197,10 +233,27 @@ def arm(repo, files, given):
             raise InputError(f"{given.name}: not an ARM template, such as `az bicep build` writes") from None
         return found
     templates = {file for file, deploys in template_files(repo, files).items() if deploys}
+    nodes = {}
     for file in chosen(found, files, lambda f: f in templates or f.endswith(".bicep")):
         if file.endswith(".bicep"):
             found.unread.append((file, BICEP))
             continue
         with reading(found, file):
-            Template(file, found, keys).read(parsed((repo / file).read_text(encoding="utf-8-sig")))
+            nodes[file] = parsed((repo / file).read_text(encoding="utf-8-sig"))
+    targets = {}
+    for file, node in nodes.items():
+        with reading(found, file):
+            targets[file] = [t for link in links(node) if (t := linked(file, link, nodes))]
+    # A linked template is read where it is linked, not again on its own; those in a ring are started from one of them.
+    done = set()
+    def reached(file):
+        if file in done: return
+        done.add(file)
+        for target in targets.get(file, ()): reached(target)
+    named_by_another = {t for ts in targets.values() for t in ts}
+    for file in sorted(nodes, key=lambda f: f in named_by_another):
+        if file in done: continue
+        reached(file)
+        with reading(found, file):
+            Template(file, found, keys, nodes).read(nodes[file])
     return found

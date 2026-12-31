@@ -1091,6 +1091,10 @@ them with `cdk synth`, then give each one with `--cloudformation` (repeat it for
   that size; give it with `--cloudformation`.
 - `compare` does not read CloudFormation.
 
+**References it follows into other files:** a workload's ConfigMap (when the namespace has exactly one of that name),
+a linked ARM template that is in the repository (nothing is downloaded), what one CloudFormation stack imports from
+another, and what a function's IAM role may access (both guesses).
+
 **With the `tenet-discover` skill**, Claude Code runs the command, reads the files it listed, and claims what it
 missed. Each claim quotes a line, and `tenet discover --add` drops any whose quote is not there.
 

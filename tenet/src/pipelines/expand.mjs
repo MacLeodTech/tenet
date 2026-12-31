@@ -64,7 +64,7 @@ function make(repo, args, dir) {
   const targets = [], given = new Map();
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (/^(-n|-q|-t|--just-print|--question|--touch)$/.test(a)) return null;
+    if (/^(-n|-q|-t|--just-print|--dry-run|--recon|--question|--touch)$/.test(a)) return null;
     if (a === '-C') folder = within(folder, args[++i] ?? '');
     else if (a === '-f') file = args[++i] ?? '';
     else if (a === '-i' || a === '--ignore-errors') ignore = true;
@@ -105,7 +105,8 @@ function script(repo, {name, path, args}, dir) {
   const shell = ['sh', 'bash'].includes(name);
   if (!shell && !path.includes('/')) return null;
   const at = shell ? args.findIndex(a => !a.startsWith('-')) : -1;
-  if (shell && (at < 0 || args.slice(0, at).some(a => /^-\w*c/.test(a)))) return null;
+  // -c takes the script as a word, and -n only reads it.
+  if (shell && (at < 0 || args.slice(0, at).some(a => /^-\w*[cn]/.test(a)))) return null;
   const file = within(dir, shell ? args[at] : path);
   const source = file === null ? null : readText(repo, file);
   if (source === null || source.length > LONGEST) return null;

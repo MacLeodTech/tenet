@@ -55,3 +55,9 @@ test('a ring of targets and scripts ends, and nothing outside the repository is 
   assert.equal(answer('make a', {Makefile: 'a: b\n\t./x.sh\nb: a\n\ttrue\n', 'x.sh': 'make a\n'}), 'not met');
   assert.equal(answer('bash ../../etc/profile', {}), 'not met');
 });
+
+test('a command that only checks or prints runs nothing that is in the file', () => {
+  const files = {Makefile: 'vuln:\n\tgovulncheck ./...\n', 'x.sh': 'govulncheck ./...\n'};
+  assert.equal(answer('bash x.sh', files), 'met');
+  for (const run of ['make --dry-run vuln', 'make -n vuln', 'bash -n x.sh', 'sh -xn x.sh']) assert.equal(answer(run, files), 'not met', run);
+});
