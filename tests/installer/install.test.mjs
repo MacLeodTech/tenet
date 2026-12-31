@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync} from 'node:fs';
-import {delimiter, dirname, join} from 'node:path';
+import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync} from 'node:fs';
+import {basename, delimiter, dirname, join} from 'node:path';
 import {temp, unpacked, version} from './dist.mjs';
 import {install, uninstall} from '../../installer/install.mjs';
 
@@ -183,4 +183,15 @@ test('the running Node is left even when its path is spelled another way', () =>
   symlinkSync(root, alias, 'junction');
   uninstall({root, binDir: join(root, 'bin'), platform: 'win32', running: join(alias, 'node/node-v1/node.exe')});
   assert.ok(existsSync(join(dir, 'node.exe')));
+});
+
+// fnm puts `node` in a folder it makes for each shell and removes later.
+test('a Node in a folder fnm made for one session is recorded where it really is', () => {
+  const shells = join(temp(), 'fnm_multishells');
+  mkdirSync(shells);
+  symlinkSync(dirname(process.execPath), join(shells, '12_34'), 'junction');
+  const node = join(shells, '12_34', basename(process.execPath));
+  const done = install({from, ...place(), node});
+  assert.equal(done.editor[0], realpathSync(node));
+  assert.ok(!readFileSync(done.shim, 'utf8').includes('fnm_multishells'));
 });

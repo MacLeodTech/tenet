@@ -29,3 +29,13 @@ test('everything a person runs is attested', () => {
   const subjects = steps.find(s => s.uses?.startsWith('actions/attest-build-provenance@')).with['subject-path'].split(/\s+/).filter(Boolean);
   assert.deepEqual(subjects.sort(), ['dist/install.ps1', 'dist/install.sh', 'dist/tenet.tar.gz']);
 });
+
+// RUNNER can name the owner's own machines, which a stranger's code must never reach.
+test('a pull request from a fork never runs on the runners the repository names', () => {
+  for (const file of ['test.yml', 'release.yml']) {
+    const jobs = parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')).jobs;
+    for (const [name, job] of Object.entries(jobs))
+      if (String(job['runs-on']).includes('vars.'))
+        assert.match(job['runs-on'], /^\$\{\{ fromJSON\(github\.event\.pull_request\.head\.repo\.fork && '"ubuntu-latest"' \|\| /, `${file} ${name}`);
+  }
+});

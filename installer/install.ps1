@@ -81,6 +81,7 @@ function Invoke-TenetInstaller([bool]$Remove) {
       throw 'the download does not match its checksum: nothing was changed'
     }
 
+    $fetched = $null
     $node = Find-Node
     if (-not $node) {
       $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
@@ -105,6 +106,7 @@ function Invoke-TenetInstaller([bool]$Remove) {
       New-Item -ItemType File -Path (Join-Path (Join-Path $tmp $name) '.tenet-installer') | Out-Null
       Move-Item -LiteralPath (Join-Path $tmp $name) -Destination $target
       $node = Join-Path $target 'node.exe'
+      $fetched = $target
     }
 
     Push-Location -LiteralPath $tmp
@@ -113,7 +115,16 @@ function Invoke-TenetInstaller([bool]$Remove) {
     $installer = (Get-ChildItem -Path (Join-Path $tmp 'tenet-*\installer\install.mjs') | Select-Object -First 1).FullName
     $env:TENET_NODE = $node
     & $node $installer
-    if ($LASTEXITCODE -ne 0) { throw 'install failed' }
+    if ($LASTEXITCODE -ne 0) {
+      # Nothing was installed, so a Node fetched for it goes too: uninstall could not find it.
+      if ($fetched) {
+        Remove-Item -LiteralPath $fetched -Recurse -Force -ErrorAction SilentlyContinue
+        foreach ($dir in (Join-Path $root 'node'), (Join-Path $root 'versions'), $root) {
+          if ((Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir }
+        }
+      }
+      throw 'install failed'
+    }
     if (-not $custom) {
       Set-UserPath $true
       if (($env:Path -split ';') -notcontains $bin) { $env:Path = "$env:Path;$bin" }

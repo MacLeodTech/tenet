@@ -7,8 +7,8 @@ permissions:
   contents: read
 jobs:
   test:
-    # GitHub's runners, unless the repository variable RUNNER names others (JSON).
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    # GitHub's runners, unless the repository variable RUNNER names others (JSON). Never those for a fork.
+    runs-on: ${{ fromJSON(github.event.pull_request.head.repo.fork && '"ubuntu-latest"' || vars.RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 15
     strategy:
       fail-fast: false

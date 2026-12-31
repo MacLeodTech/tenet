@@ -61,8 +61,12 @@ function shimText({root, binDir, node, platform}) {
     `"%NODE_EXE%" "${from(join(root, 'launch.mjs'))}" %*`, ''].join('\r\n');
 }
 
+/** fnm's `node` is in a folder made for one shell and removed later, so what it stands for is recorded. */
+const lasting = path => path.includes('fnm_multishells') ? realpathSync(path) : path;
+
 /** Puts the package in `from` under `root` and points the command at it, once its doctor has passed. */
-export function install({from, root, binDir, node, platform, rename = renameSync}) {
+export function install({from, root, binDir, node: given, platform, rename = renameSync}) {
+  const node = lasting(given);
   const {version} = JSON.parse(readFileSync(join(from, 'tenet/package.json'), 'utf8'));
   const shim = shimPath(binDir, platform);
   if (existsSync(shim) && !ours(shim)) {

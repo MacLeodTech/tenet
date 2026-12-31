@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {cpSync, existsSync, readFileSync, statSync} from 'node:fs';
-import {join} from 'node:path';
+import {cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
 import {builtDist, ROOT, temp, unpacked} from './dist.mjs';
 
 const listing = () => execFileSync('tar', ['-tzf', 'tenet.tar.gz'], {cwd: builtDist(), encoding: 'utf8', maxBuffer: 64e6}).split(/\r?\n/);   // Windows tar ends lines with CRLF
@@ -39,6 +39,8 @@ function run(tenet, example, args) {
 for (const [example, args] of [
   ['azure-web-app', ['check', 'design.tenet.yaml', '--repo', '.']],
   ['terraform', ['draft', '--tfshow', 'plan.json', '--out', 'drafted.tenet.yaml']],
+  ['context-view', ['render', 'design.tenet.yaml']],
+  ['landing-zones', ['rules', 'design.tenet.yaml']],
 ]) {
   test(`the package and the source agree: ${args[0]} on ${example}`, () => {
     const packaged = run(join(unpacked(), 'tenet'), example, args);
@@ -47,3 +49,26 @@ for (const [example, args] of [
     assert.deepEqual(packaged, run(join(ROOT, 'tenet'), example, args));
   });
 }
+
+// Both look at a repository, and between them load most of what the other commands do not.
+test('the package and the source agree: discover and pipeline on a repository', () => {
+  const files = {'compose.yaml': 'services:\n  api: {image: x}\n  db: {image: postgres}\n',
+    '.github/workflows/ci.yml': 'on: push\njobs:\n  ship:\n    environment: production\n    steps:\n      - run: kubectl apply -f k\n'};
+  const done = tenet => {
+    const dir = join(temp(), 'shop');
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, name)), {recursive: true});
+      writeFileSync(join(dir, name), text);
+    }
+    execFileSync('git', ['init', '-q'], {cwd: dir});
+    execFileSync('git', ['add', '-A'], {cwd: dir});
+    const said = [['discover'], ['pipeline']].map(args => {
+      const r = spawnSync(process.execPath, [join(tenet, 'bin/tenet.mjs'), ...args],
+        {cwd: dir, encoding: 'utf8', env: {...process.env, TENET_GITLEAKS: 'off'}});
+      assert.notEqual(r.status, 2, r.stderr);
+      return [r.status, r.stdout.replaceAll(dir, '.'), r.stderr.replaceAll(dir, '.')];
+    });
+    return [said, readFileSync(join(dir, 'draft.tenet.yaml'), 'utf8')];
+  };
+  assert.deepEqual(done(join(unpacked(), 'tenet')), done(join(ROOT, 'tenet')));
+});

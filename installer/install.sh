@@ -83,10 +83,18 @@ main() {
   fetch "$from/tenet.tar.gz.sha256" "$tmp/tenet.tar.gz.sha256"
   [ "$(sha256 "$tmp/tenet.tar.gz")" = "$(cut -d' ' -f1 "$tmp/tenet.tar.gz.sha256")" ] ||
     die "the download does not match its checksum: nothing was changed"
-  find_node || get_node
+  fetched=
+  find_node || { get_node; fetched=$root/node/$name; }
   mkdir "$tmp/package"
   tar -xzf "$tmp/tenet.tar.gz" -C "$tmp/package"
-  TENET_NODE=$node "$node" "$tmp"/package/tenet-*/installer/install.mjs
+  if ! TENET_NODE=$node "$node" "$tmp"/package/tenet-*/installer/install.mjs; then
+    # Nothing was installed, so a Node fetched for it goes too: uninstall could not find it.
+    if [ -n "$fetched" ]; then
+      rm -rf "$fetched"
+      rmdir "$root/node" "$root/versions" "$root" 2>/dev/null || true
+    fi
+    exit 1
+  fi
 }
 
 main "$@"
