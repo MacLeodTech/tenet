@@ -1,6 +1,10 @@
 /** The grid of a zoned design as SVG, and the grid files a design gets. */
 import {drawContext} from './context-draw.mjs';
 import {contextModel} from './context.mjs';
+import {flowContext} from './flow-context.mjs';
+import {flowModel, flowsMarkdown} from './flow-model.mjs';
+import {stylesOf} from './flows.mjs';
+import {markdown} from './text.mjs';
 import {existsSync, readdirSync, readFileSync, rmSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
 import {crossingRows, findingsOf, writeCrossings} from './crossings.mjs';
@@ -273,13 +277,16 @@ const CHANGES = {output: 'changesSvg', infix: '.changes.zones', tag: 'tenet-chan
 const CONTEXT = {output: 'contextSvg', infix: '.context', tag: 'tenet-context', draw: ({model, options}) => drawContext(model, options)};
 /** Written into each grid: whose it is, so a copy or another design's grid is never taken for it. */
 const markerFor = (file, key, kind) => `<!--${kind.tag} ${[stemOf(file), key].map(t => encodeURIComponent(t).replaceAll('-', '%2D')).join(' ')}-->`;
-const fileOf = (file, key, kind) => outputsFor(file)[kind.output].replace(/\.svg$/, key ? `-${key}.svg` : '.svg');
+const fileOf = (file, key, kind) => outputsFor(file)[kind.output].replace(/\.svg$/, key ? `${kind.sep ?? '-'}${key}.svg` : '.svg');
+/** One picture of each journey in each style. A style with no kind here is not drawn. */
+const FLOWS = {context: {output: 'flowSvg', infix: '.flow', sep: '.', tag: 'tenet-flow', draw: ({arch, model, journey}) => flowContext(arch, model, journey).svg}};
 
 /** The grid files of a design that tenet wrote itself. */
 function owned(file, kind) {
-  const folder = dirname(file), prefix = `${stemOf(file)}${kind.infix}`;
+  const folder = dirname(file), prefix = `${stemOf(file)}${kind.infix}`, sep = kind.sep ?? '-';
   return readdirSync(folder, {withFileTypes: true})
-    .filter(entry => entry.isFile() && entry.name.startsWith(prefix) && /^(-.+)?\.svg$/.test(entry.name.slice(prefix.length)))
+    .filter(entry => entry.isFile() && entry.name.startsWith(prefix) && entry.name.endsWith('.svg')
+      && (entry.name === `${prefix}.svg` || entry.name[prefix.length] === sep))
     .map(entry => ({path: join(folder, entry.name), key: entry.name.slice(prefix.length + 1, -'.svg'.length)}))
     .filter(({path, key}) => readFileSync(path, 'utf8').includes(markerFor(file, key, kind)));
 }
@@ -291,13 +298,20 @@ function writeSet(file, kind, wanted) {
   const mine = owned(file, kind);
   const removed = mine.filter(({key}) => !wanted.some(([k]) => k === key)).map(({path}) => path);
   removed.forEach(path => rmSync(path));
-  const written = wanted.map(([key, view]) => {
+  let failed;
+  const written = wanted.flatMap(([key, view]) => {
     const path = fileOf(file, key, kind);
-    if (!isLink(path) && existsSync(path) && !mine.some(m => m.path === path))
-      throw new Error(`${basename(path)} was not written by tenet, so it was left alone; rename it`);
-    writeOwn(path, marked((kind.draw ?? picture)(view), markerFor(file, key, kind)));
-    return path;
+    try {
+      if (!isLink(path) && existsSync(path) && !mine.some(m => m.path === path))
+        throw new Error(`${basename(path)} was not written by tenet, so it was left alone; rename it`);
+      writeOwn(path, marked((kind.draw ?? picture)(view), markerFor(file, key, kind)));
+    } catch (error) {
+      failed ??= error;
+      return [];
+    }
+    return [path];
   });
+  if (failed) throw failed;
   return {written, removed};
 }
 
@@ -308,17 +322,21 @@ function stale(file, kind, lines) {
   }
 }
 
-/** The end of each block's file name: a block in a folder must not take the name of another. */
-function keys(blocks) {
+/** A file name ending for each thing: two never share one, even where only case would tell them apart. */
+function keys(things, nameOf) {
   const taken = new Set();
-  return [...blocks].sort().map(block => {
-    const base = block.replaceAll('/', '-');
+  return things.map(thing => {
+    const base = nameOf(thing);
     let key = base;
     for (let n = 2; taken.has(key.toLowerCase()); n++) key = `${base}-${n}`;
     taken.add(key.toLowerCase());
-    return [key, block];
+    return [key, thing];
   });
 }
+/** A block in a folder is named for the folder and itself. */
+const ofBlocks = blocks => keys([...blocks].sort(), block => block.replaceAll('/', '-'));
+/** A journey of CALM's own list may have any id: keep what can name a file, and not too much of it. */
+const ofJourneys = journeys => keys(journeys, ({id}) => id.replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '-').replace(/^\.+/, '').slice(0, 60) || 'journey');
 
 /** The crossing list and the grids. One that cannot be written does not hold the other back. */
 export function writeReview(file, result) {
@@ -328,7 +346,7 @@ export function writeReview(file, result) {
   } catch (error) {
     failed = error;
   }
-  for (const write of [writeGrids, writeContext]) try {
+  for (const write of [writeGrids, writeContext, writeFlows]) try {
     write(file, result);
   } catch (error) {
     failed ??= error;
@@ -343,13 +361,36 @@ export function writeContext(file, {arch, findings, blocks, ran = true, repoChec
     ? [['', {model: contextModel(arch, findings, blocks), options: {checked: ran, repo: repoChecks, zones}}]] : []);
 }
 
+const listMarker = file => `<!-- tenet-flows ${encodeURIComponent(stemOf(file))} -->`;
+/** Whether the journey list may be written over: not one somebody else wrote. */
+const ourList = (file, path) => isLink(path) || !existsSync(path) || readFileSync(path, 'utf8').startsWith(listMarker(file));
+
+/** A picture of each journey in each style asked for, and the list of them. What is no longer asked for goes. */
+export function writeFlows(file, {arch, findings, blocks, ran = true, repoChecks = false}) {
+  const styles = stylesOf(arch);
+  const model = styles.length ? flowModel(arch, findings, {ran, repoChecks, blocks}) : null;
+  const journeys = model?.journeys.length ? ofJourneys(model.journeys) : [];
+  let failed;
+  for (const [style, kind] of Object.entries(FLOWS)) try {
+    writeSet(file, kind, styles.includes(style) ? journeys.map(([key, journey]) => [key, {arch, model, journey}]) : []);
+  } catch (error) {
+    failed ??= error;
+  }
+  const path = outputsFor(file).flowsMd;
+  if (!journeys.length) {
+    if (existsSync(path) && !isLink(path) && ourList(file, path)) rmSync(path);
+  } else if (ourList(file, path)) writeOwn(path, `${listMarker(file)}\n${flowsMarkdown(model)}`);
+  else failed ??= new Error(`${basename(path)} was not written by tenet, so it was left alone; rename it`);
+  if (failed) throw failed;
+}
+
 /** Draw the grids beside the design, and remove those no longer wanted. */
 export function writeGrids(file, {arch, findings, blocks, ran = true}) {
   let wanted = [];
   if (zonesOf(arch)) {
     const all = whole(arch, findings, {blocks, ran});
     wanted = all.used.length < 2 ? [['', {...all, subtitle: 'Environments and zones'}]]
-      : [['', summary(all)], ...keys(all.used).map(([key, block]) => [key, ofBlock(all, block)])];
+      : [['', summary(all)], ...ofBlocks(all.used).map(([key, block]) => [key, ofBlock(all, block)])];
   }
   return writeSet(file, GRID, wanted);
 }
@@ -358,6 +399,11 @@ export function writeGrids(file, {arch, findings, blocks, ran = true}) {
 export const staleGrids = (file, lines) => {
   stale(file, GRID, lines);
   stale(file, CONTEXT, lines);
+  for (const kind of Object.values(FLOWS)) stale(file, kind, lines);
+  // A list cannot carry a banner, and an old result in it must not be read as this run's.
+  const path = outputsFor(file).flowsMd;
+  if (existsSync(path) && !isLink(path) && ourList(file, path))
+    writeOwn(path, `${listMarker(file)}\n# Out of date\n\nThe design could not be checked: ${markdown(lines.join(' ').replace(/\s+/g, ' '))}\n`);
 };
 export const staleChangeGrids = (file, lines) => stale(file, CHANGES, lines);
 
@@ -436,7 +482,7 @@ export function writeChangeGrids(file, {approved, asBuilt, changes}) {
         return [...all.marks.keys()].some(own) || all.connections.some(c => c.result in MARKS && (own(c.from) || own(c.to)));
       };
       wanted = [['', {...view, marks: summaryMarks(all, view), subtitle: `${all.subtitle}: every app`}],
-        ...keys(all.used).filter(([, block]) => touched(block))
+        ...ofBlocks(all.used).filter(([, block]) => touched(block))
           .map(([key_, block]) => [key_, {...ofBlock(all, block), subtitle: `${all.subtitle}: ${block}`}])];
     }
   }
