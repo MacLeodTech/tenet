@@ -6,7 +6,7 @@
 //! cannot shorten it.
 
 use crate::py::{self, ip, truthy};
-use crate::terraform::{Plan, items, map, modules, without_index};
+use crate::terraform::{Plan, items, map, mark, modules, object, without_index};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -172,8 +172,7 @@ fn aws_rule(
     protocol: &str,
     prefixes: &str,
 ) -> Result<Rule, String> {
-    map(values, "a rule")?;
-    map(unknown, "\"after_unknown\"")?;
+    object(values, "a rule")?;
     let note = (truthy(&values[prefixes]) || hidden(&unknown[prefixes]))
         .then_some("its source is a prefix list, which is not checked");
     let sources = sources_of(values, unknown, cidrs);
@@ -250,8 +249,7 @@ fn every_address(source: &Value) -> Value {
 }
 
 fn azure_rule(values: &Value, unknown: &Value) -> Result<Vec<Rule>, String> {
-    map(values, "a security rule")?;
-    map(unknown, "\"after_unknown\"")?;
+    object(values, "a security rule")?;
     if low_text(&values["direction"]) == "outbound" || low_text(&values["access"]) == "deny" {
         return Ok(Vec::new());
     }
@@ -283,7 +281,7 @@ fn azure_rule(values: &Value, unknown: &Value) -> Result<Vec<Rule>, String> {
 /// An Azure Firewall rule that forwards to an inside address: what it forwards to is the port
 /// that is reached.
 fn nat_rule(values: &Value, unknown: &Value) -> Result<Rule, String> {
-    map(values, "a NAT rule")?;
+    object(values, "a NAT rule")?;
     let mut ports = port_ranges(&[&values["translated_port"]]);
     if none_found(&ports) && hidden(&unknown["translated_port"]) {
         ports = Ports::Unknown;
@@ -402,7 +400,7 @@ fn cloud_sql(values: &Value, unknown: &Value) -> Result<Vec<Rule>, String> {
     }
     let mut found = Vec::new();
     for n in items(&network["authorized_networks"], "\"authorized_networks\"")? {
-        map(n, "an authorised network")?;
+        object(n, "an authorised network")?;
         if truthy(&n["value"]) && anywhere(&n["value"]) {
             found.push(n["value"].clone());
         }
@@ -437,8 +435,8 @@ fn google_firewall(values: &Value, unknown: &Value) -> Result<Vec<Rule>, String>
         out.push(rule(sources.clone(), Ports::Unknown));
     }
     for (i, allow) in items(&values["allow"], "\"allow\"")?.iter().enumerate() {
-        map(allow, "an \"allow\" block")?;
-        let mark = marks.get(i).unwrap_or(NOTHING);
+        object(allow, "an \"allow\" block")?;
+        let mark = mark(marks, i)?;
         let protocol = lowered(&allow["protocol"], "all");
         let written: Vec<&Value> = items(&allow["ports"], "\"ports\"")?.iter().collect();
         let mut ports = port_ranges(&written);
@@ -477,11 +475,11 @@ fn inline_blocks<'v>(
     unknown: &'v Value,
     name: &str,
 ) -> Result<Vec<(&'v Value, &'v Value)>, String> {
-    Ok(items(&values[name], &format!("\"{name}\""))?
+    items(&values[name], &format!("\"{name}\""))?
         .iter()
         .enumerate()
-        .map(|(i, block)| (block, unknown[name].get(i).unwrap_or(NOTHING)))
-        .collect())
+        .map(|(i, block)| Ok((block, mark(&unknown[name], i)?)))
+        .collect()
 }
 
 /// The rules of a resource, or `None` for a type that has no reader.

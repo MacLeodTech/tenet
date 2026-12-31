@@ -113,3 +113,68 @@ fn a_part_no_actor_connects_to_is_not_public() {
     with_actor["relationships"] = json!([{"unique-id": "c", "relationship-type": {"connects": {"source": {"node": "u"}, "destination": {"node": "db"}}}}]);
     assert!(judge(&with_actor, &lb).violations.is_empty());
 }
+
+#[test]
+fn a_block_that_is_not_a_map_is_never_passed_over() {
+    let kinds = [
+        "google_compute_instance",
+        "azurerm_application_gateway",
+        "azurerm_linux_virtual_machine_scale_set",
+        "azurerm_container_app",
+        "azurerm_linux_web_app",
+    ];
+    let arch = design(vec![json!({"check": "tf-exposure", "message": "m",
+        "resources": kinds.map(|k| json!({"resource-type": k}))})]);
+    for (kind, values) in [
+        (
+            "google_compute_instance",
+            json!({"network_interface": [null]}),
+        ),
+        (
+            "azurerm_application_gateway",
+            json!({"frontend_ip_configuration": [1]}),
+        ),
+        (
+            "azurerm_linux_virtual_machine_scale_set",
+            json!({"network_interface": [{"ip_configuration": [null]}]}),
+        ),
+        ("azurerm_container_app", json!({"ingress": [null]})),
+        (
+            "azurerm_linux_web_app",
+            json!({"site_config": [{"ip_restriction_default_action": "Deny", "ip_restriction": [true]}]}),
+        ),
+    ] {
+        let plan = plan(vec![resource(&format!("{kind}.a"), values.clone())]);
+        let mut arch = arch.clone();
+        arch["nodes"][0]["metadata"] =
+            json!([{"runtime": {"terraform-address": format!("{kind}.a")}}]);
+        assert!(plans::refused(&arch, &plan), "{kind} {values}");
+    }
+}
+
+#[test]
+fn a_part_named_twice_is_told_twice_as_python_tells_it() {
+    let lb = plan(vec![resource("aws_lb.b", json!({"internal": false}))]);
+    let mut twice = arch(None);
+    twice["nodes"][0]["metadata"] =
+        json!([{"runtime": {"terraform-address": ["aws_lb.b", "aws_lb.b"]}}]);
+    assert_eq!(judge(&twice, &lb).violations.len(), 2);
+}
+
+/// Python says the ingress is unknown before it reads the block.
+#[test]
+fn an_unknown_ingress_is_said_whatever_the_block_holds() {
+    let mut arch = design(vec![json!({"check": "tf-exposure", "message": "m",
+        "resources": [{"resource-type": "azurerm_container_app"}]})]);
+    arch["nodes"][0]["metadata"] =
+        json!([{"runtime": {"terraform-address": "azurerm_container_app.a"}}]);
+    let mut plan = plan(vec![resource(
+        "azurerm_container_app.a",
+        json!({"ingress": [null]}),
+    )]);
+    plan["resource_changes"] = json!([{"address": "azurerm_container_app.a", "change": {"after_unknown": {"ingress": true}}}]);
+    assert_eq!(
+        judge(&arch, &plan).violations,
+        ["m [azurerm_container_app.a: its ingress is not known until apply]"]
+    );
+}

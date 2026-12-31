@@ -108,3 +108,73 @@ fn a_listener_is_part_of_its_load_balancer() {
         ["m [aws_lb_listener.l: it serves plain HTTP]"]
     );
 }
+
+#[test]
+fn a_cdn_rule_that_names_no_redirect_leaves_it_untold() {
+    let kind = "azurerm_cdn_endpoint";
+    let values = json!({"delivery_rule": [{"name": "cache"}]});
+    assert!(faults(kind, values).is_empty());
+}
+
+/// Python stops at a block that is not a map; nothing may pass because of one.
+#[test]
+fn a_block_that_is_not_a_map_is_never_passed_over() {
+    for (kind, values) in [
+        (
+            "azurerm_application_gateway",
+            json!({"http_listener": [null]}),
+        ),
+        (
+            "azurerm_application_gateway",
+            json!({"http_listener": [{"name": {}, "protocol": "Https"}]}),
+        ),
+        ("azurerm_frontdoor", json!({"routing_rule": [null]})),
+        ("aws_elb", json!({"listener": [null]})),
+        ("azurerm_api_management_api", json!({"protocols": [{}]})),
+        (
+            "aws_lb_listener",
+            json!({"protocol": "HTTP", "default_action": [null]}),
+        ),
+    ] {
+        let address = format!("{kind}.a");
+        let plan = plan(vec![resource(&address, values.clone())]);
+        assert!(
+            plans::refused(&front(kind, &address), &plan),
+            "{kind} {values}"
+        );
+    }
+}
+
+#[test]
+fn a_value_of_the_wrong_kind_is_read_as_python_reads_it() {
+    // Python makes a set of the protocols, so a text is its letters.
+    assert!(faults("azurerm_api_management_api", json!({"protocols": "https"})).is_empty());
+    for (kind, values) in [
+        ("azurerm_api_management_api", json!({"protocols": 5})),
+        (
+            "azurerm_cdn_frontdoor_route",
+            json!({"supported_protocols": 5}),
+        ),
+        (
+            "azurerm_frontdoor",
+            json!({"routing_rule": [{"accepted_protocols": "Https"}]}),
+        ),
+    ] {
+        let address = format!("{kind}.a");
+        let plan = plan(vec![resource(&address, values.clone())]);
+        assert!(
+            plans::refused(&front(kind, &address), &plan),
+            "{kind} {values}"
+        );
+    }
+    let kind = "google_compute_target_https_proxy";
+    let proxy = resource(&format!("{kind}.a"), json!({"ssl_policy": "s"}));
+    let policy = resource(
+        "google_compute_ssl_policy.s",
+        json!({"name": "s", "min_tls_version": ["TLS_1_2"]}),
+    );
+    assert!(plans::refused(
+        &front(kind, &format!("{kind}.a")),
+        &plan(vec![proxy, policy])
+    ));
+}

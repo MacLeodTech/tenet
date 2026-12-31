@@ -188,6 +188,25 @@ pub fn without_index(address: &str) -> String {
     out + rest
 }
 
+/// A block Python reads the settings of: it stops at one that is not a map, so nothing may pass
+/// because of it.
+pub fn object(value: &Value, what: &str) -> Result<(), String> {
+    if value.is_object() {
+        Ok(())
+    } else {
+        Err(format!("{what} of the plan is not a map"))
+    }
+}
+
+/// The `after_unknown` marks of the `i`th block of a list; nothing where there are none.
+pub fn mark(marks: &Value, i: usize) -> Result<&Value, String> {
+    let found = marks.as_array().and_then(|m| m.get(i));
+    if let Some(found) = found {
+        object(found, "\"after_unknown\"")?;
+    }
+    Ok(found.unwrap_or(&Value::Null))
+}
+
 /// Terraform marks a sensitive value, or anything inside it, with true.
 pub fn holds_true(marks: &Value) -> bool {
     match marks {

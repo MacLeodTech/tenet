@@ -41,3 +41,15 @@ pub fn judge(arch: &Value, plan: &Value) -> Judged {
         unverified: report.unverified.iter().map(message).collect(),
     }
 }
+
+/// What ends the run, where a plan is not shaped as one.
+pub fn refused(arch: &serde_json::Value, plan: &serde_json::Value) -> bool {
+    let folder = crate::common::scratch();
+    std::fs::write(folder.join("plan.json"), plan.to_string()).unwrap();
+    let options = tenet::enforce::Options {
+        repo: folder.clone(),
+        tfshow: Some(folder.join("plan.json")),
+        ..Default::default()
+    };
+    tenet::enforce::run(arch, &options).is_err()
+}

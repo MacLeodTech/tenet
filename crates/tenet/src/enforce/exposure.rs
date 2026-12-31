@@ -8,7 +8,7 @@ use super::compose::runtime;
 use crate::py::{self, ip, truthy};
 use crate::terraform::refs::{Configuration, arguments, traced, unindexed};
 use crate::terraform::tied::referred;
-use crate::terraform::{Plan, addresses, instances, items, map, modules, without_index};
+use crate::terraform::{Plan, addresses, instances, items, map, modules, object, without_index};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -88,7 +88,13 @@ type Told = Result<(Vec<String>, Vec<String>), String>;
 /// The one block of a list of blocks, or the block itself.
 fn first(value: &Value) -> Result<&Value, String> {
     let found = match value {
-        Value::Array(items) => items.first().unwrap_or(NOTHING),
+        Value::Array(items) => match items.first() {
+            Some(first) => {
+                object(first, "a block")?;
+                first
+            }
+            None => NOTHING,
+        },
         one if truthy(one) => one,
         _ => NOTHING,
     };
@@ -179,7 +185,7 @@ fn allow_rules(rules: &[Value]) -> Told {
     let mut faults = Vec::new();
     let mut allows = false;
     for rule in rules {
-        map(rule, "a rule")?;
+        object(rule, "a rule")?;
         if action(rule, "allow") != "allow" {
             continue;
         }
@@ -453,8 +459,12 @@ fn blocks<'v>(
         .iter()
         .enumerate()
         .map(|(i, block)| {
-            map(block, &format!("a \"{name}\" block"))?;
-            Ok((block, marks.get(i).unwrap_or(empty)))
+            object(block, &format!("a \"{name}\" block"))?;
+            let marks = marks.as_array().and_then(|m| m.get(i)).unwrap_or(empty);
+            if !yes(marks) {
+                object(marks, "\"after_unknown\"")?;
+            }
+            Ok((block, marks))
         })
         .collect::<Result<Vec<_>, String>>()
         .map(Some)
@@ -741,7 +751,6 @@ impl<'a> Checked<'a> {
     }
 
     fn container_app(&self, app: &Value, unknown: &Value, environments: &[&Value]) -> Told {
-        let ingress = first(&app["values"]["ingress"])?;
         let hidden = &unknown["ingress"];
         if yes(hidden) {
             return fault("its ingress is not known until apply");
@@ -749,6 +758,7 @@ impl<'a> Checked<'a> {
         if yes(&first(hidden)?["external_enabled"]) {
             return fault("ingress.external_enabled is not known until apply");
         }
+        let ingress = first(&app["values"]["ingress"])?;
         if !yes(&ingress["external_enabled"]) {
             return closed();
         }
@@ -762,7 +772,7 @@ impl<'a> Checked<'a> {
             "\"ip_security_restriction\"",
         )?;
         for rule in rules {
-            map(rule, "a rule")?;
+            object(rule, "a rule")?;
         }
         if rules
             .iter()
@@ -1029,7 +1039,14 @@ pub fn check(
                 if among(&entries, id) {
                     continue;
                 }
-                judged.extend(found.mine.into_iter().filter(|a| already.insert(*a)));
+                // As Python extends a list: what one part names twice stays twice.
+                let new: Vec<&str> = found
+                    .mine
+                    .into_iter()
+                    .filter(|a| !already.contains(a))
+                    .collect();
+                already.extend(new.iter().copied());
+                judged.extend(new);
                 let rt = runtime(node);
                 if rt.is_some_and(|r| r.contains_key("terraform-address")) {
                     continue;

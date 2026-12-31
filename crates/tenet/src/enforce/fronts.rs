@@ -5,7 +5,7 @@
 use crate::py::{self, truthy};
 use crate::terraform::refs::{Configuration, arguments, traced, unindexed};
 use crate::terraform::tied::referred;
-use crate::terraform::{Plan, items, map};
+use crate::terraform::{Plan, items, mark, object};
 use fancy_regex::Regex;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -102,19 +102,12 @@ fn unknown_in(mask: &Value) -> bool {
     }
 }
 
-/// The marks of the `i`th block; what is wholly unknown stays so.
-fn of(marks: &Value, i: usize) -> &Value {
-    match marks {
-        Value::Bool(true) => marks,
-        _ => marks.get(i).unwrap_or(NOTHING),
+/// Python cannot look a map or a list up by itself, so neither is read as a name.
+fn named_by(value: &Value) -> Result<&Value, String> {
+    if value.is_object() || value.is_array() {
+        return Err("a name in the plan must not be a map or a list".into());
     }
-}
-
-fn within<'a>(marks: &'a Value, name: &str) -> &'a Value {
-    match marks {
-        Value::Bool(true) => marks,
-        _ => &marks[name],
-    }
+    Ok(value)
 }
 
 /// Python's `item in value`.
@@ -130,7 +123,7 @@ fn has(value: &Value, item: &str) -> bool {
 fn blocks<'a>(value: &'a Value, name: &str) -> Result<&'a [Value], String> {
     let found = items(&value[name], &format!("\"{name}\""))?;
     for block in found {
-        map(block, &format!("a \"{name}\" block"))?;
+        object(block, &format!("a \"{name}\" block"))?;
     }
     Ok(found)
 }
@@ -326,8 +319,11 @@ impl<'a> Fronts<'a> {
                 {
                     return untold("whether it serves plain HTTP");
                 }
-                if has(&values["supported_protocols"], "Http")
-                    && values["https_redirect_enabled"] == Value::Bool(false)
+                let supported = &values["supported_protocols"];
+                if supported.is_number() && truthy(supported) || *supported == Value::Bool(true) {
+                    return Err("\"supported_protocols\" of the plan is not a list".into());
+                }
+                if has(supported, "Http") && values["https_redirect_enabled"] == Value::Bool(false)
                 {
                     plain()
                 } else {
@@ -340,7 +336,14 @@ impl<'a> Fronts<'a> {
                     return untold("which protocols it takes");
                 }
                 let protocols = &values["protocols"];
-                if has(protocols, "http") || has(protocols, "ws") {
+                for protocol in protocols.as_array().into_iter().flatten() {
+                    named_by(protocol)?;
+                }
+                if truthy(protocols) && (protocols.is_number() || protocols.is_boolean()) {
+                    return Err("\"protocols\" of the plan is not a list".into());
+                }
+                // Python makes a set of them, so a text is its letters.
+                if !protocols.is_string() && (has(protocols, "http") || has(protocols, "ws")) {
                     plain()
                 } else {
                     fine()
@@ -398,16 +401,16 @@ impl<'a> Fronts<'a> {
         // (rule, what it redirects to, or `None` when that is not known) for each rule.
         let rules = |name: &str| -> Result<Vec<(&Value, Option<&Value>)>, String> {
             let marks = &mask[name];
-            Ok(blocks(values, name)?
+            blocks(values, name)?
                 .iter()
                 .enumerate()
                 .map(|(i, rule)| {
-                    let hidden = marks.get(i).unwrap_or(NOTHING);
+                    let hidden = mark(marks, i)?;
                     let murky = unknown_in(&first(&hidden["url_redirect_action"])["protocol"]);
                     let to = &first(&rule["url_redirect_action"])["protocol"];
-                    (rule, (!murky).then_some(to))
+                    Ok((rule, (!murky && !to.is_null()).then_some(to)))
                 })
-                .collect())
+                .collect()
         };
         if ["global_delivery_rule", "delivery_rule"]
             .iter()
@@ -464,8 +467,11 @@ impl<'a> Fronts<'a> {
         }
         let mut notes = Vec::new();
         for (i, rule) in blocks(values, "routing_rule")?.iter().enumerate() {
-            let hidden = marks.get(i).unwrap_or(NOTHING);
+            let hidden = mark(marks, i)?;
             let accepted = &rule["accepted_protocols"];
+            if truthy(accepted) && !accepted.is_array() {
+                return Err("\"accepted_protocols\" of the plan is not a list".into());
+            }
             if rule["enabled"] == Value::Bool(false) {
                 continue;
             }
@@ -532,26 +538,20 @@ impl<'a> Fronts<'a> {
 
     /// Whether all the actions send the client to HTTPS; `None` when that is not known.
     fn redirects(&self, r: &Value, argument: &str) -> Result<Option<bool>, String> {
-        let actions = blocks(&r["values"], argument)?;
         let mask = &self.mask(r)[argument];
         if *mask == Value::Bool(true) {
             return Ok(None);
         }
-        let results: Vec<Option<bool>> = actions
-            .iter()
-            .enumerate()
-            .map(|(i, action)| {
-                let hidden = mask.get(i).unwrap_or(NOTHING);
-                let to = first(&action["redirect"]);
-                if unknown_in(&hidden["type"])
-                    || unknown_in(&first(&hidden["redirect"])["protocol"])
-                {
-                    None
-                } else {
-                    Some(action["type"] == "redirect" && to["protocol"] == "HTTPS")
-                }
-            })
-            .collect();
+        let actions = blocks(&r["values"], argument)?;
+        let mut results: Vec<Option<bool>> = Vec::new();
+        for (i, action) in actions.iter().enumerate() {
+            let hidden = mark(mask, i)?;
+            let to = first(&action["redirect"]);
+            let murky =
+                unknown_in(&hidden["type"]) || unknown_in(&first(&hidden["redirect"])["protocol"]);
+            results
+                .push((!murky).then(|| action["type"] == "redirect" && to["protocol"] == "HTTPS"));
+        }
         Ok(if results.contains(&Some(false)) {
             Some(false)
         } else if results.contains(&None) || results.is_empty() {
@@ -688,34 +688,45 @@ impl<'a> Fronts<'a> {
         }
         // The last block of a name is the one it stands for.
         let every = |name: &str| -> Result<Vec<&Value>, String> {
-            Ok(blocks(values, name)?.iter().rev().collect())
+            let found = blocks(values, name)?;
+            for block in found {
+                named_by(&block["name"])?;
+            }
+            Ok(found.iter().rev().collect())
         };
-        fn get<'v>(all: &[&'v Value], name: &Value) -> &'v Value {
-            all.iter()
+        fn get<'v>(all: &[&'v Value], name: &Value) -> Result<&'v Value, String> {
+            named_by(name)?;
+            Ok(all
+                .iter()
                 .find(|x| py::equal(&x["name"], name))
                 .copied()
-                .unwrap_or(NOTHING)
+                .unwrap_or(NOTHING))
         }
         let listeners = every("http_listener")?;
         let redirections = every("redirect_configuration")?;
         let maps = every("url_path_map")?;
         let profiles = every("ssl_profile")?;
-        let to_https = |name: &Value| {
-            let to = get(&redirections, name);
-            let target = get(&listeners, &to["target_listener_name"]);
+        let to_https = |name: &Value| -> Result<bool, String> {
+            let to = get(&redirections, name)?;
+            let target = get(&listeners, &to["target_listener_name"])?;
             let url = &to["target_url"];
-            target["protocol"] == "Https"
-                || truthy(url) && py::string(url).to_lowercase().starts_with("https://")
+            Ok(target["protocol"] == "Https"
+                || truthy(url) && py::string(url).to_lowercase().starts_with("https://"))
         };
         let only_redirects = |rule: &Value| -> Result<bool, String> {
-            let used = get(&maps, &rule["url_path_map_name"]);
+            let used = get(&maps, &rule["url_path_map_name"])?;
             if !truthy(used) {
-                return Ok(to_https(&rule["redirect_configuration_name"]));
+                return to_https(&rule["redirect_configuration_name"]);
             }
-            Ok(to_https(&used["default_redirect_configuration_name"])
-                && blocks(used, "path_rule")?
-                    .iter()
-                    .all(|p| to_https(&p["redirect_configuration_name"])))
+            if !to_https(&used["default_redirect_configuration_name"])? {
+                return Ok(false);
+            }
+            for p in blocks(used, "path_rule")? {
+                if !to_https(&p["redirect_configuration_name"])? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
         };
         let (mut faults, mut notes, mut old) = (Vec::new(), Vec::new(), Vec::new());
         // Not the whole mask: a new gateway's computed ids are always unknown.
@@ -775,7 +786,7 @@ impl<'a> Fronts<'a> {
             notes.extend(untold("what it forwards to")?.1);
         }
         for rule in if murky { none } else { rules } {
-            let paths = get(&maps, &rule["url_path_map_name"]);
+            let paths = get(&maps, &rule["url_path_map_name"])?;
             used.push(&rule["backend_http_settings_name"]);
             used.push(&paths["default_backend_http_settings_name"]);
             used.extend(
@@ -786,11 +797,12 @@ impl<'a> Fronts<'a> {
         }
         let mut seen: Vec<&Value> = Vec::new();
         for name in used {
+            named_by(name)?;
             if seen.iter().any(|s| py::equal(s, name)) {
                 continue;
             }
             seen.push(name);
-            if get(&backends, name)["protocol"] == "Http" {
+            if get(&backends, name)?["protocol"] == "Http" {
                 faults.push(format!(
                     "it forwards over plain HTTP (backend_http_settings '{}')",
                     py::string(name)
@@ -808,7 +820,7 @@ impl<'a> Fronts<'a> {
             .chain(others.iter().filter(|x| x["protocol"] == "Tls"))
             .collect();
         for listener in &secure {
-            let profile = get(&profiles, &listener["ssl_profile_name"]);
+            let profile = get(&profiles, &listener["ssl_profile_name"])?;
             let from = if truthy(&profile["ssl_policy"]) {
                 profile
             } else {
@@ -899,15 +911,18 @@ impl<'a> Fronts<'a> {
             &mask["default_url_redirect"],
         )];
         for (i, matcher) in blocks(values, "path_matcher")?.iter().enumerate() {
-            let hidden = of(&mask["path_matcher"], i);
+            let hidden = mark(&mask["path_matcher"], i)?;
             results.push(one(
                 &matcher["default_url_redirect"],
-                within(hidden, "default_url_redirect"),
+                &hidden["default_url_redirect"],
             ));
             for name in ["path_rule", "route_rules"] {
                 for (j, rule) in blocks(matcher, name)?.iter().enumerate() {
-                    let marks = of(within(hidden, name), j);
-                    results.push(one(&rule["url_redirect"], within(marks, "url_redirect")));
+                    if hidden[name] == Value::Bool(true) {
+                        return Err("\"after_unknown\" of the plan is not a map".into());
+                    }
+                    let marks = mark(&hidden[name], j)?;
+                    results.push(one(&rule["url_redirect"], &marks["url_redirect"]));
                 }
             }
         }
@@ -929,21 +944,20 @@ impl<'a> Fronts<'a> {
         let found = self
             .named(r, "ssl_policy", &SSL_POLICIES)
             .unwrap_or_default();
-        let minimums: Vec<Option<String>> = found
-            .iter()
-            .map(|a| {
-                let policy = self.of.get(a).copied().unwrap_or(NOTHING);
-                if self.hidden(policy, "min_tls_version") {
-                    return None;
-                }
-                let version = &policy["values"]["min_tls_version"];
-                Some(if truthy(version) {
-                    py::string(version)
-                } else {
-                    "TLS_1_0".into()
-                })
-            })
-            .collect();
+        let mut minimums: Vec<Option<String>> = Vec::new();
+        for a in found {
+            let policy = self.of.get(a).copied().unwrap_or(NOTHING);
+            if self.hidden(policy, "min_tls_version") {
+                minimums.push(None);
+                continue;
+            }
+            let version = &policy["values"]["min_tls_version"];
+            minimums.push(Some(if truthy(version) {
+                py::string(named_by(version)?)
+            } else {
+                "TLS_1_0".into()
+            }));
+        }
         let only = |these: [&str; 2]| {
             !minimums.is_empty()
                 && minimums

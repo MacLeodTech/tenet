@@ -10,7 +10,7 @@ use crate::terraform::refs::{
     picked, traced, unindexed,
 };
 use crate::terraform::tied::referred;
-use crate::terraform::{Plan, items, map, modules};
+use crate::terraform::{Plan, items, map, modules, object};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -174,8 +174,8 @@ fn statement_refuses(one: &Value, mask: &Value, bucket: &Value) -> Result<Option
     if *mask == Value::Bool(true) {
         return Ok(None);
     }
-    map(mask, "\"after_unknown\"")?;
-    map(one, "a policy \"statement\"")?;
+    object(mask, "\"after_unknown\"")?;
+    object(one, "a policy \"statement\"")?;
     let unsure = ["effect", "actions", "principals", "condition"]
         .iter()
         .chain(&NEGATED)
@@ -190,14 +190,14 @@ fn statement_refuses(one: &Value, mask: &Value, bucket: &Value) -> Result<Option
     }
     let mut who = Vec::new();
     for principal in listed(&one["principals"]) {
-        map(principal, "a policy's \"principals\"")?;
+        object(principal, "a policy's \"principals\"")?;
         if principal["type"] == "*" || principal["type"] == "AWS" {
             who.extend(listed(&principal["identifiers"]));
         }
     }
     let mut conditions = Vec::new();
     for condition in listed(&one["condition"]) {
-        map(condition, "a policy's \"condition\"")?;
+        object(condition, "a policy's \"condition\"")?;
         conditions.push((
             &condition["test"],
             &condition["variable"],
