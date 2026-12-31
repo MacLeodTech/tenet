@@ -444,6 +444,8 @@ address cannot be recognised in an export; the report names such parts.
 | open before approval, not open | A rule the board has not approved that is, or is not, already allowed |
 
 Two different host names are taken to be two different hosts; only a short name and its full name may be one.
+A name may stand for several addresses, so where the list has a name, a rule that opens up to 16 single addresses for
+each one reads cannot tell. A range or subnet is never taken to be a name's addresses.
 
 An open result may go on to say what these files cannot settle: that a deny with an unread or named side **may**
 deny some or all of it, or that an approved rule **may** need it, a host name in one of the two being an address in the

@@ -513,11 +513,12 @@ test('a host name in a cell does not hide a pairing nobody asked for', () => {
   assert.deepEqual(found(byOrder(rows, ['fw,x,10.0.1.0/24 GRP,10.0.2.5,tcp,5432,allow,1'])), ['not on the list']);
 });
 
-test('more extra addresses than listed host names are certainly extra', () => {
+test('a written range, or more addresses than listed host names could have, is certainly extra', () => {
   const rows = [rule(), rule({key: 'w', source: ['web']})];
   const allow = 'fw,x,10.0.9.8/30,10.0.2.4,tcp,5432,allow,2';
   assert.deepEqual(found(byOrder(rows, ['fw,d,10.0.9.9 10.0.9.11,any,any,any,deny,1', allow])), ['not on the list']);
-  assert.deepEqual(found(byOrder(rows, ['fw,x,10.0.9.8 10.0.9.10,10.0.2.4,tcp,5432,allow,2'])), ['not on the list']);
+  const many = n => Array.from({length: n}, (_, i) => `10.0.9.${i * 2}`).join(' ');
+  assert.deepEqual(found(byOrder(rows, [`fw,x,${many(17)},10.0.2.4,tcp,5432,allow,2`])), ['not on the list']);
   assert.deepEqual(found(byOrder(rows, ['fw,x,10.0.9.8,10.0.2.4,tcp,5432,allow,2'])), ['cannot tell']);
 });
 
@@ -529,9 +530,10 @@ test('a name among the addresses of a rule to close does not put them all in dou
 
 test('only as much as the host names could stand for is said to be needed', () => {
   const rows = [rule({status: 'to close', source: 'any'}), rule({key: 'w', source: ['web']})];
-  for (const source of ['any', '10.0.1.0/24', '10.0.1.5 10.0.1.6'])
+  for (const source of ['any', '10.0.1.0/24'])
     assert.equal(byOrder(rows, [`fw,a,${source},10.0.2.4,tcp,5432,allow,1`]).rows[0].doubt, undefined, source);
-  assert.equal(byOrder(rows, ['fw,a,10.0.1.5,10.0.2.4,tcp,5432,allow,1']).rows[0].doubt?.name, true);
+  for (const source of ['10.0.1.5', '10.0.1.5 10.0.1.6'])
+    assert.equal(byOrder(rows, [`fw,a,${source},10.0.2.4,tcp,5432,allow,1`]).rows[0].doubt?.name, true, source);
 });
 
 test('a draft rule is in place despite a deny that cannot block what is open before it', () => {
@@ -562,4 +564,39 @@ test('a pairing no listed rule has under any name is certainly extra', () => {
   assert.deepEqual(found(byOrder(rows, ['fw,x,10.0.1.5 web,10.0.9.9 10.0.2.4,tcp,5432,allow,1'])), ['wider than asked']);
   // Under the name it could be one: not certain.
   assert.deepEqual(found(byOrder(rows, ['fw,x,10.0.1.5,10.0.2.4,tcp,5432,allow,1'])), ['cannot tell']);
+});
+
+test('a host name with several addresses is not called certainly extra', () => {
+  const rows = [rule({destination: ['api.example.com']})];
+  for (const cell of ['203.0.113.10 203.0.113.20', '203.0.113.10 203.0.113.11', '203.0.113.10 2001:db8::10'])
+    assert.deepEqual(found(check(rows, [`fw,x,10.0.1.0/24,${cell},tcp,5432,allow`])), ['cannot tell'], cell);
+});
+
+test('a host name no listed name or address could be is certainly extra', () => {
+  const named = [rule({destination: ['api.example.com']})];
+  const line = name => `fw,x,10.0.1.0/24,${name},tcp,5432,allow`;
+  assert.deepEqual(found(check(named, [line('evil.example.net')])), ['not on the list']);
+  // A short name may be the full one.
+  assert.deepEqual(found(check(named, [line('api')])), ['cannot tell']);
+  // A listed address on that side may be what the name stands for.
+  assert.deepEqual(found(check([...named, rule({key: 'p'})], [line('evil.example.net')])), ['cannot tell']);
+});
+
+test('many ordered denies and allows against one broad rule are quick', () => {
+  const ip = (net, i) => `10.${net}.${i >> 8}.${i & 255}`;
+  const rows = [rule({source: ['10.1.0.0/16'], destination: ['10.2.0.0/16'], port: '443/tcp'})];
+  const lines = Array.from({length: 8000}, (_, i) => i % 2
+    ? `fw,a${i},${ip(1, i)},${ip(2, i)},tcp,443,allow,${i}` : `fw,d${i},GRP,${ip(2, i + 1)},tcp,443,deny,${i}`);
+  const started = Date.now();
+  byOrder(rows, lines);
+  assert.ok(Date.now() - started < 12000, `${Date.now() - started}ms`);
+});
+
+test('many allows from different host names against group denies are quick', () => {
+  const ip = (net, i) => `10.${net}.${i >> 8}.${i & 255}`;
+  const lines = Array.from({length: 8000}, (_, i) => i % 2
+    ? `fw,a${i},h${i}.example.com,${ip(2, i)},tcp,443,allow` : `fw,d${i},${ip(9, i)},GRP,tcp,443,deny`);
+  const started = Date.now();
+  byOrder([rule({status: 'to close', source: 'any', destination: ['10.2.0.0/16'], port: '443/tcp'})], lines.map(l => `${l},`));
+  assert.ok(Date.now() - started < 8000, `${Date.now() - started}ms`);
 });
