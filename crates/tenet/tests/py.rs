@@ -75,3 +75,156 @@ fn a_file_is_read_and_split_into_lines_as_python_does() {
     assert_eq!(py::lines("a\n").collect::<Vec<_>>(), ["a"]);
     assert_eq!(py::lines("").count(), 0);
 }
+
+fn pattern(text: &str) -> py::re::Pattern {
+    py::re::Pattern::new(text).unwrap_or_else(|e| panic!("{text}: {e}"))
+}
+
+/// Each was checked with Python 3.14's `re.search`.
+#[test]
+fn patterns_match_what_python_matches() {
+    let cases: &[(&str, &[&str], &[&str])] = &[
+        (
+            r"^\s*(from|import)\s+(src\.)?db\b",
+            &["from db import x", " import src.db"],
+            &["import dbx"],
+        ),
+        (r"audit_log\(", &["audit_log(x)"], &["audit_log x"]),
+        (r"@require_auth", &["@require_auth"], &["require_auth"]),
+        (
+            r"(?i)(?<![a-z0-9_])verify\s*=\s*false\b",
+            &["VERIFY = False", "x.verify=false)"],
+            &["averify=false", "verify=falsey"],
+        ),
+        (
+            r"AccountKey=(?!abc)[A-Za-z0-9+/]{3}=",
+            &["AccountKey=zzz="],
+            &["AccountKey=abc="],
+        ),
+        (r"[[]", &["["], &["a"]),
+        (r"[a&&b]", &["&", "a"], &["c"]),
+        (r"[[:alpha:]]", &["a]", "[]"], &["b]"]),
+        (r"[]a]", &["]", "a"], &["b"]),
+        (r"[^]a]", &["b"], &["]", "a"]),
+        (r"[a-]", &["-", "a"], &["b"]),
+        (r"[\d\S\n]", &["1", "x", "\n"], &[" "]),
+        (r"x$", &["x", "x\n", "ax"], &["x\n\n", "xa"]),
+        (r"(?m)x$", &["x\ny"], &["xy"]),
+        (r"(?m)^y", &["x\ny"], &["xy"]),
+        (r"^y", &["y"], &["x\ny"]),
+        (r"x\Z", &["x"], &["x\n"]),
+        (r"a.b", &["a\rb"], &["a\nb"]),
+        (r"(?s)a.b", &["a\nb"], &[]),
+        (r"\s", &["\x1c", "\u{a0}"], &["x"]),
+        (r"\w", &["²", "é", "_"], &["\u{301}", "‿", "-"]),
+        (r"\W", &["\u{301}"], &["²"]),
+        (
+            r"\bfoo\b",
+            &["foo", "a foo.", "\u{301}foo"],
+            &["foo²", "xfoo"],
+        ),
+        (r"\Bfoo", &["xfoo"], &[" foo"]),
+        (r"^a{,2}$", &["", "aa"], &["aaa"]),
+        (r"^a{2,}$", &["aaa"], &["a"]),
+        (r"^a{,}$", &["aaaa"], &["b"]),
+        (r"a{x}", &["a{x}"], &["ax"]),
+        (r"^{$", &["{"], &[]),
+        (r"(?P<n>a)(?P=n)", &["aa"], &["ab"]),
+        (r"(a)b\1", &["aba"], &["abb"]),
+        (r"(?i)kiss", &["KİSS", "\u{212a}ıſs"], &["kis"]),
+        (r"(?i)^[a-z]+$", &["İı\u{212a}ſ"], &["é"]),
+        (r"(?i:a)b", &["Ab"], &["aB"]),
+        (r"(?x) a \  b  # c", &["a b"], &["ab"]),
+        (r"a(?#no)b", &["ab"], &["a"]),
+        (r"a*+a", &[], &["aaa"]),
+        (r"(?>a*)a", &[], &["aaa"]),
+        (r"\101\x42\u0043\U00000044\0", &["ABCD\0"], &[]),
+    ];
+    for (text, yes, no) in cases {
+        let compiled = pattern(text);
+        for line in *yes {
+            assert!(
+                compiled.search(line).unwrap(),
+                "{text} should match {line:?}"
+            );
+        }
+        for line in *no {
+            assert!(
+                !compiled.search(line).unwrap(),
+                "{text} should not match {line:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_pattern_python_cannot_read_is_refused() {
+    for text in [
+        "(?z)",
+        r"\q",
+        r"[\q]",
+        "(a",
+        "a)",
+        "[a",
+        "[]",
+        "*a",
+        "a**",
+        "^*",
+        r"(?<=a+)b",
+        r"(?<=a|bb)c",
+        r"\1(a)",
+        r"(a\1)",
+        "(?P<n>a)(?P<n>b)",
+        "(?P=n)",
+        "(?P<1>a)",
+        "[z-a]",
+        "a{2,1}",
+        "a(?i)b",
+        r"[\w-z]",
+        "(?L)a",
+        "\\",
+    ] {
+        assert!(
+            py::re::Pattern::new(text).is_err(),
+            "{text} should be refused"
+        );
+    }
+}
+
+#[test]
+fn a_search_that_gives_up_says_so() {
+    let line = "a".repeat(60) + "!";
+    assert!(pattern(r"^(a|a)*(?=b)b").search(&line).is_err());
+}
+
+#[test]
+fn every_match_is_found_with_its_place() {
+    let routes = [py::re::escape("@app.get("), py::re::escape("@app.post(")].join("|");
+    assert_eq!(
+        pattern(&routes)
+            .finditer("@app.get(x)\n@app.post(y) app.get(")
+            .unwrap(),
+        [(0, "@app.get("), (12, "@app.post(")]
+    );
+}
+
+#[test]
+fn every_pattern_of_the_control_library_is_read() {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../controls/examples");
+    let mut read = 0;
+    for file in std::fs::read_dir(examples).unwrap() {
+        let control: Value =
+            serde_json::from_str(&std::fs::read_to_string(file.unwrap().path()).unwrap()).unwrap();
+        for check in control["config"]["enforcement"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(regex) = check["regex"].as_str() {
+                pattern(regex).search("x = 1").unwrap();
+                read += 1;
+            }
+        }
+    }
+    assert!(read >= 5, "only {read}");
+}

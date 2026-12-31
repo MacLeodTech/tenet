@@ -1,5 +1,7 @@
 //! Where Python and Rust differ in a way a user would see: values as text, lines of a file.
 
+pub mod re;
+
 use fancy_regex::Regex;
 use serde_json::Value;
 use std::fmt::Write;
