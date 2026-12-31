@@ -114,9 +114,10 @@ fn the_first_fetch_locks_the_commit_and_later_runs_need_no_source() {
     assert_eq!(got.commit.as_deref(), Some(s.first.as_str()));
     assert_eq!(text(&got), "one");
     let lock = fs::read_to_string(s.options.project_dir.join("tenet.lock")).unwrap();
+    // Written as JSON writes it: a Windows path has backslashes.
+    let url = Value::from(s.url()).to_string();
     let expected = format!(
-        "{{\n  \"standards\": [\n    {{\n      \"source\": \"{}\",\n      \"version\": \"v1\",\n      \"commit\": \"{}\"\n    }}\n  ]\n}}\n",
-        s.url(),
+        "{{\n  \"standards\": [\n    {{\n      \"source\": {url},\n      \"version\": \"v1\",\n      \"commit\": \"{}\"\n    }}\n  ]\n}}\n",
         s.first
     );
     assert_eq!(lock, expected);
