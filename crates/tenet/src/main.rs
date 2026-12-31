@@ -1,4 +1,5 @@
 mod cli;
+mod validate;
 
 use std::process::ExitCode;
 

@@ -8,3 +8,7 @@ It works with the Common Architecture Language Model (CALM) and its command-line
 Copyright 2023 FINOS, licensed under the Apache License, Version 2.0.
 Those projects are not redistributed here: the CLI is installed from npm (cli/package.json)
 and the schemas are referenced by URL. The "FINOS" name belongs to its owner.
+
+The Rust program (crates/tenet) has copies of CALM's 1.2 meta schemas in crates/tenet/calm-schemas/1.2,
+Copyright FINOS, Apache License 2.0, and of the JSON Schema draft 2020-12 meta schemas in
+crates/tenet/calm-schemas/json-schema, from https://json-schema.org (BSD-3-Clause or AFL-3.0).

@@ -7,3 +7,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+fancy-regex = "0.22.0"
+jsonschema = { version = "0.68", default-features = false }
+percent-encoding = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
