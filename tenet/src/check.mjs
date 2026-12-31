@@ -37,7 +37,7 @@ function locate(arch, path = '') {
   if (list === 'controls') return {element: null, control: controlAt(arch, key, rest[1])};
   const elements = arch[list];
   if (!Array.isArray(elements) || key === undefined) return {element: null, control: null};
-  const element = elements.find(e => e['unique-id'] === key) ?? elements[Number(key)];
+  const element = elements.find(e => e?.['unique-id'] === key) ?? elements[Number(key)];
   return {element: element?.['unique-id'] ?? null, control: rest[0] === 'controls' ? controlAt(element, rest[1], rest[3]) : null};
 }
 

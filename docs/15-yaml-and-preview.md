@@ -299,6 +299,45 @@ Boxes that would share a name are told apart by their ids. A key that looks like
 The page outlines a box with a failed check, counts the errors and the items still to validate, and names the zone
 picture. In `tenet diff`, a changed `status` needs the board; `says`, `notes`, `area` and `context` are only noted.
 
+## Journeys
+
+For each thing someone does with the solution: what happens in what order, between which parts, and what on the way
+is met, broken or still to validate. A design writes them under `flows`
+([example](../examples/context-view/)), and `render`, `check` and `watch` then draw them.
+
+```yaml
+flow-style: context               # or steps, zones; or a list, such as [context, steps]
+flows:
+  order:
+    name: A shopper buys a book
+    steps:
+      - shopper -> web: Chooses a book
+      - web -> api: {says: Sends the basket, protocol: HTTPS}
+      - api -> web: Confirms the order
+```
+
+A step is written by the names of parts. It uses a connection the design already has between those two, and against
+that connection it is the reply; with no connection it is an error. Two connections between the same parts need
+`protocol`. A use of a block stands for its exposed part. `description` and `controls` are allowed, as CALM has them.
+A design that writes `flows` as CALM's own list is drawn only when it also has `flow-style`.
+
+| Style | The picture, `<name>.…` |
+|---|---|
+| `context` (the default) | `.flow.<id>.svg`: the parts where the context view puts them, each step's number on its line, and a key |
+| `steps` | `.flow-steps.<id>.svg`: parts across the top by zone, a thick line where a firewall stands, and one arrow per step, read downwards |
+| `zones` | `.flow-zones.<id>.svg`: the zone grid with only this journey's parts, numbered. It needs `environments` and `zones` |
+
+Each step has one result. **✖ failed:** a rule or control on that connection fails. **? to validate:** something on
+it could not be checked. **✔ met:** a rule or control applies, was checked and passed. **No mark:** nothing checks
+it; silence is never shown as met.
+
+`<name>.flows.md` lists every journey as a table, with why a step is not met, and then the **connections no journey
+explains**. A connection inside one environment counts as explained when a journey has the same one, from the same
+block, in another.
+
+In `tenet diff`, a journey added or removed, or a step changed, its words included, needs the board. A journey's
+`name` and `description`, and `flow-style`, are only noted.
+
 ## Compare with the approved design
 
 When a review board approves a design, later changes can be named and sent back to it.

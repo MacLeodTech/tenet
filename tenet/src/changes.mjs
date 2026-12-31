@@ -139,6 +139,17 @@ function messageOf(path, was, now) {
   return `'${a}' ${b ?? (kind === 'node' ? 'type' : kind === 'flow' ? 'steps' : kind)}: ${moved}`;
 }
 
+/** The steps of a journey that differ, between those it starts and ends with alike. */
+function stepChanges(was = [], now = []) {
+  let start = 0, end = 0;
+  while (start < was.length && start < now.length && was[start] === now[start]) start++;
+  while (end < was.length - start && end < now.length - start && was.at(-1 - end) === now.at(-1 - end)) end++;
+  const [old, is] = [was.slice(start, was.length - end), now.slice(start, now.length - end)];
+  const said = Array.from({length: Math.max(old.length, is.length)}, (_, i) => `step ${start + i + 1}`
+    + (old[i] === undefined ? ` added: ${is[i]}` : is[i] === undefined ? ` removed: ${old[i]}` : `: ${old[i]} -> ${is[i]}`));
+  return {said: said.join('; '), was: old.join('; ') || 'none', now: is.join('; ') || 'none'};
+}
+
 /** What it was or is, short enough to stand in a table. */
 function shown(path, value, other) {
   const [kind] = path;
@@ -245,8 +256,10 @@ export function changes(approved, asBuilt) {
     const [was, is] = [old, now].map(fact => fact?.paired ? fact.value.map(entry => entry.says ?? 'none') : fact?.value);
     // Nothing to approve, yet it can point somewhere else: an id, or an address renamed.
     const warn = isId(path) || (group === 'noted' && path[0] === 'runtime' && ADDRESSES.includes(path[2]));
-    list.push({group, element, message: messageOf(path, was, is),
-      control: controlOf(path), ...warn ? {warn} : {}, was: shown(path, was, is), now: shown(path, is, was)});
+    // A journey says which steps differ, where its steps can be read and it is they that differ.
+    const steps = path[0] === 'flow' && path.length === 2 && (old ? old.steps : true) && (now ? now.steps : true) ? stepChanges(old?.steps, now?.steps) : null;
+    list.push({group, element, message: steps?.said ? `'${path[1]}' steps: ${steps.said}` : messageOf(path, was, is),
+      control: controlOf(path), ...warn ? {warn} : {}, was: steps?.said ? short(steps.was) : shown(path, was, is), now: steps?.said ? short(steps.now) : shown(path, is, was)});
   }
   return ordered(list);
 }

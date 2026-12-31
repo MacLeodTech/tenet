@@ -71,7 +71,8 @@ def controls(arch):
     """Every control of the design and of each part, with its checks (there may be none)."""
     for kind, items in (("design", [arch]), ("node", arch.get("nodes", [])), ("relationship", arch.get("relationships", [])), ("flow", arch.get("flows", []))):
         for el in items:
-            for domain in (el.get("controls") or {}).values():
+            # An entry that is not a map is the schema check's to report.
+            for domain in ((el or {}).get("controls") or {}).values():
                 for req in domain.get("requirements", []):
                     cfg = req.get("config") or {}
                     yield kind, None if kind == "design" else el["unique-id"], cfg.get("control-id", "?"), cfg.get("enforcement") or [], cfg

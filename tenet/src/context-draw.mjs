@@ -10,7 +10,7 @@ import {STATUSES} from './context.mjs';
 const BOX = 210, GAP = 48, TRACK = 14, MARGIN = 24, TOP = 56, SIDE_ROWS = 6, MID = 4;
 const INK = '#1C1C1C', GREY = '#555555', LINE = '#6B7280', RED = '#C0392B';
 /** Told apart by dashes and by the word, so that none depends on colour. Red is for what is broken. */
-const LOOKS = {
+export const LOOKS = {
   new: {word: 'New', colour: '#1E7B34', width: 3, dash: ''},
   retained: {word: 'Retained', colour: '#1D4ED8', width: 2, dash: ''},
   retiring: {word: 'Retiring', colour: '#B45309', width: 2.4, dash: '10 5'},
@@ -19,10 +19,12 @@ const LOOKS = {
   'out-of-scope': {word: 'Out of scope', colour: '#9CA3AF', width: 1.4, dash: '5 4'},
 };
 const PLAIN = {colour: LINE, width: 1.4, dash: ''};
+/** How a line looks when what is on it is broken, or for a person to check. */
+const RESULTS = {failed: {colour: RED, width: 2.4, dash: ''}, unsure: {colour: '#8A6D00', width: 1.8, dash: '4 3'}};
 const round = n => Math.round(n * 10) / 10;
 const sum = list => list.reduce((a, b) => a + b, 0);
 
-const text = (x, y, content, size = 11, attrs = `fill="${INK}"`) =>
+export const text = (x, y, content, size = 11, attrs = `fill="${INK}"`) =>
   `<text x="${round(x)}" y="${round(y)}" font-family="sans-serif" font-size="${size}" ${attrs}>${escapeXml(content)}</text>`;
 const lines = (value, size, width) => wrap(value, size, width, Infinity);
 const said = inside => inside.map(([status, n]) => `${n} ${LOOKS[status].word.toLowerCase()}`).join(', ');
@@ -31,10 +33,11 @@ const said = inside => inside.map(([status, n]) => `${n} ${LOOKS[status].word.to
 const nodeOf = box => box.node ?? {'node-type': box.type};
 
 /** What a box says, a row at a time, and the height that takes. */
-function contents(box) {
+export function contents(box) {
   const rows = [
     ...lines(box.name, 13.5, BOX - 56).map(t => ({t, size: 12.5, x: 46, attrs: `font-weight="bold" fill="${INK}"`})),
     ...lines(kindOf(nodeOf(box)).word, 10.5, BOX - 56).map(t => ({t, size: 10.5, x: 46, attrs: `fill="${GREY}"`})),
+    ...box.group ? lines(`in ${box.group}`, 10.5, BOX - 56).map(t => ({t, size: 10.5, x: 46, attrs: `fill="${GREY}"`})) : [],
     ...box.status ? [{t: LOOKS[box.status].word.toUpperCase(), size: 10.5, x: 46, attrs: `font-weight="bold" fill="${INK}"`}] : [],
     ...box.notes.flatMap(note => lines(note, 10.5, BOX - 28).map((t, i) => ({t: `${i ? '  ' : '• '}${t}`, size: 10.5, x: 12, attrs: `fill="${INK}"`}))),
     ...box.inside ? lines(`inside: ${said(box.inside)}`, 10.5, BOX - 28).map(t => ({t, size: 10.5, x: 12, attrs: `font-style="italic" fill="${GREY}"`})) : [],
@@ -86,22 +89,45 @@ function* along(points) {
   for (const piece of pieces) for (let d = 3; d < piece.length; d += 6) yield at(piece, d / piece.length);
 }
 
-/** A place on each line for its number, on no box and no other number. */
-function numberPlaces(drawn, boxes) {
-  // Numbers already placed, by the square of the page they are in, so that only near ones are looked at.
+/** What a line carries: its number, or those of the steps that use it, and the room that takes. */
+export function labelOf(line) {
+  const label = line.label ?? String(line.n);
+  if (/^\d+$/.test(label)) return {label, rows: [label], width: 18, height: 18};
+  const rows = wrap(label, 10, 90, Infinity);
+  return {label, rows, width: Math.ceil(Math.max(...rows.map(r => textWidth(r, 10)))) + 12, height: rows.length * 13 + 5};
+}
+
+/** A place on each line for its label, on no box and no other label. */
+export function placeLabels(drawn, boxes) {
+  // Labels already placed, by the square of the page they are in, so that only near ones are looked at.
   const taken = new Map(), SQUARE = 20;
-  const near = p => [-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(j =>
-    taken.get(`${Math.floor(p.x / SQUARE) + i} ${Math.floor(p.y / SQUARE) + j}`) ?? []));
-  const free = p => near(p).every(o => Math.hypot(o.x - p.x, o.y - p.y) >= 19);
+  const squares = (p, {width, height}) => {
+    const found = [];
+    for (let i = Math.floor((p.x - width / 2) / SQUARE) - 1; i <= Math.floor((p.x + width / 2) / SQUARE) + 1; i++)
+      for (let j = Math.floor((p.y - height / 2) / SQUARE) - 1; j <= Math.floor((p.y + height / 2) / SQUARE) + 1; j++)
+        found.push(`${i} ${j}`);
+    return found;
+  };
+  const round9 = size => size.width === 18 && size.height === 18;
+  const apart = (p, size, o) => round9(size) && round9(o.size) ? Math.hypot(o.x - p.x, o.y - p.y) >= 19
+    : Math.abs(o.x - p.x) >= (size.width + o.size.width) / 2 + 1 || Math.abs(o.y - p.y) >= (size.height + o.size.height) / 2 + 1;
+  const free = (p, size) => squares(p, size).every(key => (taken.get(key) ?? []).every(o => apart(p, size, o)));
+  // A label of several numbers is big enough to hide which way a line goes, so it keeps off the ends too.
+  const ends = drawn.flatMap(({points}) => [[points[0], points[1]], [points.at(-1), points.at(-2)]].map(([end, next]) => {
+    const length = Math.hypot(next.x - end.x, next.y - end.y) || 1;
+    return {x: end.x + (next.x - end.x) / length * 4.5 - 4.5, y: end.y + (next.y - end.y) / length * 4.5 - 4.5, width: 9, height: 9};
+  }));
+  const apartFrom = (p, {width, height}) => r => p.x + width / 2 < r.x || p.x - width / 2 > r.x + r.width || p.y + height / 2 < r.y || p.y - height / 2 > r.y + r.height;
+  const clear = (p, size) => round9(size) ? boxes.every(r => away(p, r) >= 10) : boxes.every(apartFrom(p, size)) && ends.every(apartFrom(p, size));
   const find = (points, fits) => {
     for (const p of along(points)) if (fits(p)) return p;
     return null;
   };
-  return drawn.map(({points}) => {
-    const place = find(points, p => free(p) && boxes.every(r => away(p, r) >= 10)) ?? find(points, free) ?? along(points).next().value;
-    const key = `${Math.floor(place.x / SQUARE)} ${Math.floor(place.y / SQUARE)}`;
-    taken.set(key, [...taken.get(key) ?? [], place]);
-    return place;
+  return drawn.map(({points, ...line}) => {
+    const size = labelOf(line);
+    const at = find(points, p => free(p, size) && clear(p, size)) ?? find(points, p => clear(p, size)) ?? along(points).next().value;
+    for (const key of squares(at, size)) taken.set(key, [...taken.get(key) ?? [], {...at, size}]);
+    return {at, ...size};
   });
 }
 
@@ -109,7 +135,7 @@ function numberPlaces(drawn, boxes) {
 export function layoutContext(model) {
   const grid = cells(model.boxes);
   const content = new Map(model.boxes.map(b => [b.id, contents(b)]));
-  const routes = model.lines.map(l => ({n: l.n, a: l.from, b: l.to, ...plan(grid.at.get(l.from), grid.at.get(l.to))}));
+  const routes = model.lines.map(l => ({n: l.n, label: l.label, a: l.from, b: l.to, ...plan(grid.at.get(l.from), grid.at.get(l.to))}));
 
   // Each line has a track of its own in every gap it uses.
   const used = {rows: [], columns: []};
@@ -122,6 +148,18 @@ export function layoutContext(model) {
   }
   const room = (n, count) => Array.from({length: count + 1}, (_, i) => Math.max(GAP, TRACK * ((n[i] ?? 0) + 1)));
   const across = room(used.columns, grid.columns), down = room(used.rows, grid.rows);
+  // Several numbers between neighbours need room beside the arrowheads.
+  model.lines.forEach((line, i) => {
+    const size = labelOf(line);
+    if (!routes[i].straight || size.width === 18) return;
+    const gap = Math.max(grid.at.get(line.from).column, grid.at.get(line.to).column);
+    across[gap] = Math.max(across[gap], size.width + 28);
+  });
+  // And a tall one needs height in the gap a short up-down line runs through.
+  model.lines.forEach((line, i) => {
+    const size = labelOf(line), {straight, first, lane} = routes[i];
+    if (!straight && lane === undefined && size.height > 18) down[first] = Math.max(down[first], size.height + 30);
+  });
   // A box with very many lines is wider, and its column with it, so that their ends stay apart.
   const ends = new Map();
   for (const r of routes.filter(r => !r.straight)) for (const [box, gap] of [[r.a, r.first], [r.b, r.last]]) {
@@ -152,6 +190,14 @@ export function layoutContext(model) {
   for (const list of sides.values())
     list.sort((a, b) => a.other - b.other || a.r.n - b.r.n).forEach((p, i) => p.r[p.end] = p.box.x + p.box.width * (i + 1) / (list.length + 1));
 
+  // The loop of a part to itself is wider than its numbers, so that both its sides show.
+  routes.forEach((r, i) => {
+    const {width} = labelOf(model.lines[i]);
+    if (r.a !== r.b || width === 18) return;
+    const middle = (r.start + r.end) / 2, half = Math.max(Math.abs(r.end - r.start), width + 24) / 2;
+    [r.start, r.end] = r.start < r.end ? [middle - half, middle + half] : [middle + half, middle - half];
+  });
+
   // A box above a gap and one below it must not put their ends on one upright line.
   const taken = new Map();
   for (const r of routes.filter(r => !r.straight)) for (const [end, box, gap] of [['start', r.a, r.first], ['end', r.b, r.last]]) {
@@ -180,23 +226,28 @@ export function layoutContext(model) {
           {x: gapX(r.lane, r.laneTrack), y: gapY(r.last, r.lastTrack)}, {x: r.end, y: gapY(r.last, r.lastTrack)}];
       points = [{x: r.start, y: edge(a, r.out)}, ...between, {x: r.end, y: edge(b, r.into)}];
     }
-    return {n: r.n, points: points.map(p => ({x: round(p.x), y: round(p.y)}))};
+    return {n: r.n, label: r.label, points: points.map(p => ({x: round(p.x), y: round(p.y)}))};
   });
 
   const s = grid.solution;
   const solution = s && {x: x(s.column) - 14, y: y(s.row) - 20, width: x(s.column + s.columns - 1) + widths[s.column + s.columns - 1] - x(s.column) + 28,
     height: y(s.row + s.rows - 1) + heights[s.row + s.rows - 1] - y(s.row) + 32};
-  const places = numberPlaces(drawn, boxes);
+  const places = placeLabels(drawn, boxes);
   return {width: Math.max(640, x(grid.columns - 1) + widths[grid.columns - 1] + across[grid.columns] + MARGIN),
     height: y(grid.rows - 1) + heights[grid.rows - 1] + down[grid.rows], boxes,
-    lines: drawn.map((l, i) => ({...l, at: places[i]})), solution};
+    lines: drawn.map((l, i) => ({...l, ...places[i]})), solution};
 }
 
 const stroke = look => `stroke="${look.colour}" stroke-width="${look.width}"${look.dash && ` stroke-dasharray="${look.dash}"`}`;
-const circle = (x, y, n) => `<circle cx="${round(x)}" cy="${round(y)}" r="9" fill="${INK}"/>` +
+export const circle = (x, y, n, colour = INK) => `<circle cx="${round(x)}" cy="${round(y)}" r="9" fill="${colour}"/>` +
   text(x, y + 3.5, String(n), 10, 'text-anchor="middle" font-weight="bold" fill="#FFFFFF"');
 
-function boxSvg(box) {
+/** The label on a line: a circle for one number, a pill for several. */
+export const badge = ({at, rows, width, height}, colour) => width === 18 && height === 18 ? circle(at.x, at.y, rows[0], colour)
+  : `<rect x="${round(at.x - width / 2)}" y="${round(at.y - height / 2)}" width="${width}" height="${height}" rx="9" fill="${colour}"/>` +
+    rows.map((row, i) => text(at.x, at.y - height / 2 + 12.5 + i * 13, row, 10, 'text-anchor="middle" font-weight="bold" fill="#FFFFFF"')).join('');
+
+export function boxSvg(box) {
   const look = box.status ? LOOKS[box.status] : PLAIN;
   const node = nodeOf(box);
   const fill = box.status === 'out-of-scope' ? '#F3F4F6' : '#FFFFFF';
@@ -229,9 +280,12 @@ function warnings(model, {checked, repo, zones}) {
 export function drawContext(model, options) {
   const layout = layoutContext(model);
   const names = new Map(model.boxes.map(b => [b.id, b.name]));
-  const looks = model.lines.map(l => l.status ? LOOKS[l.status] : PLAIN);
+  const looks = model.lines.map(l => l.result ? RESULTS[l.result] : l.status ? LOOKS[l.status] : PLAIN);
+  const results = Object.keys(RESULTS).filter(result => model.lines.some(l => l.result === result));
+  const tint = i => model.lines[i].result ? RESULTS[model.lines[i].result].colour : INK;
   const width = layout.width;
-  const parts = [`<defs>${marker('plain', LINE)}${STATUSES.map(s => marker(s, LOOKS[s].colour)).join('')}</defs>`,
+  const parts = [`<defs>${marker('plain', LINE)}${STATUSES.map(s => marker(s, LOOKS[s].colour)).join('')}${
+    results.map(r => marker(r, RESULTS[r].colour)).join('')}</defs>`,
     '<rect width="100%" height="100%" fill="#FFFFFF"/>'];
 
   const banner = model.banner ? lines(model.banner, 13, Math.min(360, width / 2)) : [];
@@ -251,11 +305,11 @@ export function drawContext(model, options) {
   if (s) picture.push(`<rect x="${s.x}" y="${s.y}" width="${s.width}" height="${s.height}" rx="12" fill="#F7F8FA" stroke="#9AA4B2"/>`,
     text(s.x + 10, s.y + 14, 'Solution', 11, `font-weight="bold" fill="${GREY}"`));
   layout.lines.forEach((l, i) => {
-    const {heads} = model.lines[i], name = model.lines[i].status ?? 'plain';
+    const {heads} = model.lines[i], name = model.lines[i].result ?? model.lines[i].status ?? 'plain';
     picture.push(`<path class="tenet-line" d="M${l.points.map(p => `${p.x} ${p.y}`).join('L')}" fill="none" ${stroke(looks[i])}` +
       `${heads.to ? ` marker-end="url(#context-arrow-${name})"` : ''}${heads.from ? ` marker-start="url(#context-arrow-${name})"` : ''}/>`);
   });
-  picture.push(...layout.boxes.map(boxSvg), ...layout.lines.map(l => circle(l.at.x, l.at.y, l.n)));
+  picture.push(...layout.boxes.map(boxSvg), ...layout.lines.map((l, i) => badge(l, tint(i))));
   parts.push(`<g transform="translate(0 ${shift})">${picture.join('')}</g>`);
 
   let y = layout.height + shift + 8;
@@ -265,13 +319,13 @@ export function drawContext(model, options) {
       y += step;
     }
   };
-  for (const [content, colour] of warnings(model, options)) put(content, MARGIN, 12, `font-weight="bold" fill="${colour}"`, 18);
-  if (model.lines.length) y += 8;
-  for (const l of model.lines) {
-    parts.push(circle(MARGIN + 9, y - 4, l.n));
-    for (const e of l.entries)
-      put(`${names.get(e.from)} → ${names.get(e.to)}: ${e.says}${e.status ? ` (${LOOKS[e.status].word.toLowerCase()})` : ''}`,
-        MARGIN + 26, 11.5, `fill="${INK}"`);
+  for (const [content, colour] of model.warnings ?? warnings(model, options)) put(content, MARGIN, 12, `font-weight="bold" fill="${colour}"`, 18);
+  const key = model.key ?? model.lines.map(l => ({n: l.n, rows: l.entries.map(e =>
+    ({text: `${names.get(e.from)} → ${names.get(e.to)}: ${e.says}${e.status ? ` (${LOOKS[e.status].word.toLowerCase()})` : ''}`}))}));
+  if (key.length) y += 8;
+  for (const item of key) {
+    parts.push(circle(MARGIN + 9, y - 4, item.n, item.colour));
+    for (const row of item.rows) put(row.text, MARGIN + 26, 11.5, `fill="${row.colour ?? INK}"`);
     y += 4;
   }
 

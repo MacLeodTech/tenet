@@ -61,3 +61,8 @@ test('the control ids offered are the library\'s', () => {
 test('the icons offered are the kinds tenet draws', () => {
   assert.deepEqual(schema.definitions.node.properties.icon.enum, Object.keys(KINDS));
 });
+
+test('flow-style is offered and a mistyped one is flagged', () => {
+  for (const style of ['context', '[steps, zones]']) assert.deepEqual(errorsOf(`flow-style: ${style}\n${two}`), [], style);
+  for (const style of ['step', '[context, grid]', '[]']) assert.ok(errorsOf(`flow-style: ${style}\n${two}`).length, style);
+});

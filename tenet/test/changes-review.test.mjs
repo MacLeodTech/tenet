@@ -94,7 +94,8 @@ test('ids that collide across kinds hide nothing', async () => {
 test('repeated flow ids and a flows map are not dropped', async () => {
   const two = extra => more(`flows:\n  - {unique-id: f, name: F, description: D, transitions: [], n: ${extra}}\n  - {unique-id: f, name: F, description: D, transitions: [], n: 9}\n`);
   fails(await between(two(1), two(2)), 'board', 'repeated');
-  fails(await between(more('flows: {a: 1}\n'), more('flows: {a: 2}\n')), 'board', 'map');
+  const journey = says => more(`flows: {f: {steps: [{customer -> waf: ${says}}]}}\n`);
+  fails(await between(journey('a'), journey('b')), 'board', 'map');
 });
 
 test('the order inside a pattern and the $schema count', async () => {

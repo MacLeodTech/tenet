@@ -1,6 +1,11 @@
 /** The grid of a zoned design as SVG, and the grid files a design gets. */
-import {drawContext} from './context-draw.mjs';
-import {contextModel} from './context.mjs';
+import {badge, circle, drawContext, labelOf as numbersOf, placeLabels} from './context-draw.mjs';
+import {contextModel, STATUSES} from './context.mjs';
+import {flowContext, keyOf, marksOf, ranges, worst} from './flow-context.mjs';
+import {flowSteps} from './flow-steps.mjs';
+import {flowModel, flowsMarkdown} from './flow-model.mjs';
+import {stylesOf} from './flows.mjs';
+import {markdown} from './text.mjs';
 import {existsSync, readdirSync, readFileSync, rmSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
 import {crossingRows, findingsOf, writeCrossings} from './crossings.mjs';
@@ -24,6 +29,7 @@ const STYLE = {
   plain: {colour: '#6B7280', width: 1.4, dash: '', sign: ''},
 };
 const RANK = {failed: 3, 'to validate': 2, waived: 1};
+const OWN_WALL = 'A firewall of one environment is solid there and dashed beyond, where connections from outside pass it.';
 /** What differs from the approved design. "moved" is for parts and firewalls. */
 const MARKS = {added: {colour: '#1E7D32', sign: '+'}, removed: {colour: '#C0392B', sign: '−'},
   moved: {colour: '#1F5FBF', sign: '→'}, changed: {colour: '#1F5FBF', sign: '~'}};
@@ -122,7 +128,7 @@ function drawLines(lines, connections, bars, names) {
     return `<g class="tenet-line" data-for="${escapeXml(line.id)}"${mark} data-result="${escapeXml(result)}"><title>${escapeXml(title)}</title>` +
       `<path d="${d}" fill="none" stroke="transparent" stroke-width="9"/>` +
       `<path class="tenet-run" d="${d}" fill="none" stroke="${style.colour}" ` +
-      `stroke-width="${style.width}"${style.dash && ` stroke-dasharray="${style.dash}"`} marker-end="url(#grid-${name})"/>` +
+      `stroke-width="${style.width}"${style.dash && ` stroke-dasharray="${style.dash}"`} marker-end="url(#grid-${name})"${connections[i].back ? ` marker-start="url(#grid-${name})"` : ''}/>` +
       `${dots}${words ? labelOf(line.points, words, style.colour, turn) : ''}</g>`;
   });
 }
@@ -147,11 +153,12 @@ const flag = (at, {mark, word}) => `<g class="tenet-mark" data-for="${escapeXml(
   svgText(at.x, at.y - 6, `${MARKS[mark].sign} ${word}`, `font-weight="bold" fill="${MARKS[mark].colour}" stroke="#fff" stroke-width="3" paint-order="stroke"`, 10.5) + '</g>';
 
 /** One grid: the parts and connections given, placed by the model. */
-function picture({model, parts, connections, names, title, subtitle, findings, ran, holds = new Map(), marks, walls = new Map(), legend}) {
+function picture({model, parts, connections, names, title, subtitle, findings, ran, holds = new Map(), marks, walls = new Map(), legend, journey}) {
   const size = node => sizeOf(node, controlIds(node));
-  const placed = layoutGrid(model, parts, connections, size);
+  const placed = layoutGrid(model, parts, connections, size, journey?.gap, journey?.rise);
   const byId = new Map(parts.map(n => [n['unique-id'], n]));
-  const failing = new Set(findings.filter(f => f.severity === 'error').map(f => holds.get(f.element) ?? f.element));
+  const failing = journey ? new Set(parts.map(n => n['unique-id']).filter(journey.failed))
+    : new Set(findings.filter(f => f.severity === 'error').map(f => holds.get(f.element) ?? f.element));
 
   const frames = [
     ...placed.columns.map(c => {
@@ -169,24 +176,30 @@ function picture({model, parts, connections, names, title, subtitle, findings, r
 
   const rows = legend ? [...legend] : [['Red ✖ breaks a rule. Amber dashed ? is for a person to validate. A firewall\'s own rules are not read.', GREY],
     ['A dot is where a connection passes a firewall. A line without one only crosses that firewall on the page.', GREY],
-    ['A firewall of one environment is solid there and dashed beyond, where connections from outside pass it.', GREY]];
-  for (const f of findings)
+    [OWN_WALL, GREY]];
+  // A journey says what is wrong above and in its key, not as a list of the design's findings.
+  for (const f of journey ? [] : findings)
     rows.push([[f.severity === 'error' ? '✖' : '⚠', f.element && `${f.element}:`, f.control, f.message].filter(Boolean).join(' '),
       f.severity === 'error' ? '#C0392B' : '#8A6D00']);
-  if (!ran) rows.push(['Design not checked', '#8A6D00']);
+  if (!ran && !journey) rows.push(['Design not checked', '#8A6D00']);
   const wrapped = rows.flatMap(([row, colour]) => wrap(row).map(part => [part, colour]));
 
   const top = 62;
-  const width = Math.ceil(Math.max(placed.width + 2 * MARGIN, textWidth(title, 21) + 2 * MARGIN,
+  const width = Math.ceil(Math.max(placed.width + 2 * MARGIN, textWidth(title, 21) + 2 * MARGIN, journey ? 640 : 0,
     ...wrapped.map(([part]) => textWidth(part, 11) + 2 * MARGIN)));
   const bottom = top + placed.height + 20;
-  const height = bottom + wrapped.length * 16 + 12;
+  const under = journey?.under(placed, width, bottom + wrapped.length * 16 + 12);
+  const height = under?.height ?? bottom + wrapped.length * 16 + 12;
+  // A line a reply also uses has a head at each end.
+  const heads = journey ? arrows(false).replaceAll('orient="auto"', 'orient="auto-start-reverse"') : arrows(marks !== undefined);
   return [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-    arrows(marks !== undefined), '<style>.tenet-line:hover .tenet-run{stroke-width:4}.tenet-line:hover text{font-weight:bold}</style>', '<rect width="100%" height="100%" fill="#fff"/>',
+    heads, '<style>.tenet-line:hover .tenet-run{stroke-width:4}.tenet-line:hover text{font-weight:bold}</style>', '<rect width="100%" height="100%" fill="#fff"/>',
     svgText(MARGIN, 30, title, `class="tenet-title" font-weight="bold" fill="${INK}"`, 19),
     svgText(MARGIN, 48, subtitle, `class="tenet-subtitle" fill="${GREY}"`, 12),
-    `<g transform="translate(${MARGIN} ${top})">`, ...frames, ...placed.bars.map(reach), ...bars, ...drawLines(placed.lines, connections, placed.bars, names), ...boxes, '</g>',
+    `<g transform="translate(${MARGIN} ${top})">`, ...frames, ...placed.bars.map(reach), ...bars, ...drawLines(placed.lines, connections, placed.bars, names), ...boxes,
+    ...under?.badges ?? [], '</g>',
     ...wrapped.map(([part, colour], i) => svgText(MARGIN, bottom + 12 + i * 16, part, `fill="${colour}"`)),
+    ...under?.text ?? [],
     '</svg>'].join('\n');
 }
 
@@ -210,6 +223,67 @@ function whole(arch, findings, {blocks = new Map(), ran = true}) {
 
 export function drawGrid(arch, findings, options = {}) {
   return picture({...whole(arch, findings, options), subtitle: options.subtitle ?? 'Environments and zones'});
+}
+
+/** A journey on the zone grid: its own parts, one line for each pair a step joins, numbered, and the steps said below. */
+export function flowZones(arch, model, journey) {
+  const all = whole(arch, [], {ran: model.ran});
+  const named = new Set(journey.steps.flatMap(s => [s.from, s.to]));
+  const status = new Map(arch.nodes.map(n => [n['unique-id'], n.status]));
+  const parts = all.parts.filter(n => named.has(n['unique-id'])).map(n => STATUSES.includes(status.get(n['unique-id']))
+    ? {...n, name: `${n.name} (${status.get(n['unique-id']).replaceAll('-', ' ')})`} : n);
+  const shown = new Set(parts.map(n => n['unique-id']));
+  const relationships = new Map((arch.relationships ?? []).map(r => [r['unique-id'], r]));
+
+  const pairs = new Map();
+  for (const step of journey.steps.filter(s => shown.has(s.from) && shown.has(s.to) && s.from !== s.to)) {
+    const pair = JSON.stringify([step.from, step.to].sort());
+    const line = pairs.get(pair) ?? {id: step.id, from: step.from, to: step.to, steps: [], firewalls: new Set(), back: false};
+    pairs.set(pair, line);
+    line.back ||= step.from !== line.from;
+    line.steps.push(step);
+    for (const hop of hopsOf(relationships.get(step.id) ?? {}))
+      if (shown.has(hop.from.id) && JSON.stringify([hop.from.id, hop.to.id].sort()) === pair) for (const wall of hop.firewalls) line.firewalls.add(wall);
+  }
+  const connections = [...pairs.values()].map(line => ({...line, firewalls: [...line.firewalls], protocol: '',
+    result: {failed: 'failed', unsure: 'to validate'}[worst(line.steps)] ?? 'plain'}));
+
+  const {failed, warnings} = marksOf(model, journey, shown);
+  const own = journey.steps.filter(s => shown.has(s.from) && s.from === s.to).length;
+  if (own) warnings.splice(-1, 0, [`? ${own} step${own > 1 ? 's' : ''} from a part to itself ${own > 1 ? 'have' : 'has'} no number on the grid`, '#8A6D00']);
+  // Parts side by side stand far enough apart for the numbers between them and their arrowheads.
+  const sizes = connections.map(c => numbersOf({label: ranges(c.steps.map(s => s.n))}));
+  const widest = Math.max(0, ...sizes.map(s => s.width)), tallest = Math.max(0, ...sizes.map(s => s.height));
+  let layout;
+  const under = (placed, width, from) => {
+    const dots = placed.lines.flatMap((line, i) => passes(line.points, placed.bars, connections[i].firewalls))
+      .map(d => ({x: d.x - 4, y: d.y - 4, width: 8, height: 8}));
+    const badges = placeLabels(placed.lines.map((line, i) => ({points: line.points, label: ranges(connections[i].steps.map(s => s.n))})),
+      [...placed.boxes, ...placed.bars, ...dots]).map((place, i) => ({...place, label: ranges(connections[i].steps.map(s => s.n))}));
+    layout = {boxes: placed.boxes, bars: placed.bars, lines: placed.lines, badges};
+    const text = [];
+    let y = from + 4;
+    const put = (content, x, attrs, size) => {
+      for (const row of wrap(content, size, width - x - MARGIN, Infinity)) {
+        text.push(svgText(x, y, row, attrs, size));
+        y += 16;
+      }
+    };
+    for (const [content, colour] of warnings) put(content, MARGIN, `font-weight="bold" fill="${colour}"`, 12);
+    y += 8;
+    for (const item of keyOf(model, journey)) {
+      text.push(circle(MARGIN + 9, y - 4, item.n, item.colour));
+      for (const row of item.rows) put(row.text, MARGIN + 26, `fill="${row.colour ?? INK}"`, 11.5);
+      y += 4;
+    }
+    return {height: Math.ceil(y + 12), text,
+      badges: badges.map((b, i) => badge(b, connections[i].result !== 'plain' ? styleOf(connections[i].result).colour : INK))};
+  };
+  const svg = picture({...all, parts, connections, title: journey.name, subtitle: 'Environments and zones: this journey', findings: [],
+    legend: [['A dot is where a step passes a firewall. A line without one only crosses that firewall on the page.', GREY],
+      ...all.model.firewalls.some(f => f.environment) ? [[OWN_WALL, GREY]] : []],
+    journey: {failed, under, gap: widest > 18 ? Math.max(48, widest + 28) : undefined, rise: tallest > 18 ? tallest + 8 : undefined}});
+  return {svg: `${svg}\n`, layout};
 }
 
 /** One block's parts, what they connect to, and every firewall. */
@@ -273,13 +347,18 @@ const CHANGES = {output: 'changesSvg', infix: '.changes.zones', tag: 'tenet-chan
 const CONTEXT = {output: 'contextSvg', infix: '.context', tag: 'tenet-context', draw: ({model, options}) => drawContext(model, options)};
 /** Written into each grid: whose it is, so a copy or another design's grid is never taken for it. */
 const markerFor = (file, key, kind) => `<!--${kind.tag} ${[stemOf(file), key].map(t => encodeURIComponent(t).replaceAll('-', '%2D')).join(' ')}-->`;
-const fileOf = (file, key, kind) => outputsFor(file)[kind.output].replace(/\.svg$/, key ? `-${key}.svg` : '.svg');
+const fileOf = (file, key, kind) => outputsFor(file)[kind.output].replace(/\.svg$/, key ? `${kind.sep ?? '-'}${key}.svg` : '.svg');
+/** One picture of each journey in each style. A style with no kind here is not drawn. */
+const FLOWS = {context: {output: 'flowSvg', infix: '.flow', sep: '.', tag: 'tenet-flow', draw: ({arch, model, journey}) => flowContext(arch, model, journey).svg},
+  steps: {output: 'flowStepsSvg', infix: '.flow-steps', sep: '.', tag: 'tenet-flow-steps', draw: ({arch, model, journey}) => flowSteps(arch, model, journey).svg},
+  zones: {output: 'flowZonesSvg', infix: '.flow-zones', sep: '.', tag: 'tenet-flow-zones', draw: ({arch, model, journey}) => flowZones(arch, model, journey).svg}};
 
 /** The grid files of a design that tenet wrote itself. */
 function owned(file, kind) {
-  const folder = dirname(file), prefix = `${stemOf(file)}${kind.infix}`;
+  const folder = dirname(file), prefix = `${stemOf(file)}${kind.infix}`, sep = kind.sep ?? '-';
   return readdirSync(folder, {withFileTypes: true})
-    .filter(entry => entry.isFile() && entry.name.startsWith(prefix) && /^(-.+)?\.svg$/.test(entry.name.slice(prefix.length)))
+    .filter(entry => entry.isFile() && entry.name.startsWith(prefix) && entry.name.endsWith('.svg')
+      && (entry.name === `${prefix}.svg` || entry.name[prefix.length] === sep))
     .map(entry => ({path: join(folder, entry.name), key: entry.name.slice(prefix.length + 1, -'.svg'.length)}))
     .filter(({path, key}) => readFileSync(path, 'utf8').includes(markerFor(file, key, kind)));
 }
@@ -291,13 +370,20 @@ function writeSet(file, kind, wanted) {
   const mine = owned(file, kind);
   const removed = mine.filter(({key}) => !wanted.some(([k]) => k === key)).map(({path}) => path);
   removed.forEach(path => rmSync(path));
-  const written = wanted.map(([key, view]) => {
+  let failed;
+  const written = wanted.flatMap(([key, view]) => {
     const path = fileOf(file, key, kind);
-    if (!isLink(path) && existsSync(path) && !mine.some(m => m.path === path))
-      throw new Error(`${basename(path)} was not written by tenet, so it was left alone; rename it`);
-    writeOwn(path, marked((kind.draw ?? picture)(view), markerFor(file, key, kind)));
-    return path;
+    try {
+      if (!isLink(path) && existsSync(path) && !mine.some(m => m.path === path))
+        throw new Error(`${basename(path)} was not written by tenet, so it was left alone; rename it`);
+      writeOwn(path, marked((kind.draw ?? picture)(view), markerFor(file, key, kind)));
+    } catch (error) {
+      failed ??= error;
+      return [];
+    }
+    return [path];
   });
+  if (failed) throw failed;
   return {written, removed};
 }
 
@@ -308,17 +394,21 @@ function stale(file, kind, lines) {
   }
 }
 
-/** The end of each block's file name: a block in a folder must not take the name of another. */
-function keys(blocks) {
+/** A file name ending for each thing: two never share one, even where only case would tell them apart. */
+function keys(things, nameOf) {
   const taken = new Set();
-  return [...blocks].sort().map(block => {
-    const base = block.replaceAll('/', '-');
+  return things.map(thing => {
+    const base = nameOf(thing);
     let key = base;
     for (let n = 2; taken.has(key.toLowerCase()); n++) key = `${base}-${n}`;
     taken.add(key.toLowerCase());
-    return [key, block];
+    return [key, thing];
   });
 }
+/** A block in a folder is named for the folder and itself. */
+const ofBlocks = blocks => keys([...blocks].sort(), block => block.replaceAll('/', '-'));
+/** A journey of CALM's own list may have any id: keep what can name a file, and not too much of it. */
+const ofJourneys = journeys => keys(journeys, ({id}) => id.replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '-').replace(/^\.+/, '').slice(0, 60) || 'journey');
 
 /** The crossing list and the grids. One that cannot be written does not hold the other back. */
 export function writeReview(file, result) {
@@ -328,7 +418,7 @@ export function writeReview(file, result) {
   } catch (error) {
     failed = error;
   }
-  for (const write of [writeGrids, writeContext]) try {
+  for (const write of [writeGrids, writeContext, writeFlows]) try {
     write(file, result);
   } catch (error) {
     failed ??= error;
@@ -343,13 +433,36 @@ export function writeContext(file, {arch, findings, blocks, ran = true, repoChec
     ? [['', {model: contextModel(arch, findings, blocks), options: {checked: ran, repo: repoChecks, zones}}]] : []);
 }
 
+const listMarker = file => `<!-- tenet-flows ${encodeURIComponent(stemOf(file))} -->`;
+/** Whether the journey list may be written over: not one somebody else wrote. */
+const ourList = (file, path) => isLink(path) || !existsSync(path) || readFileSync(path, 'utf8').startsWith(listMarker(file));
+
+/** A picture of each journey in each style asked for, and the list of them. What is no longer asked for goes. */
+export function writeFlows(file, {arch, findings, blocks, ran = true, repoChecks = false}) {
+  const styles = stylesOf(arch);
+  const model = styles.length ? flowModel(arch, findings, {ran, repoChecks, blocks}) : null;
+  const journeys = model?.journeys.length ? ofJourneys(model.journeys) : [];
+  let failed;
+  for (const [style, kind] of Object.entries(FLOWS)) try {
+    writeSet(file, kind, styles.includes(style) ? journeys.map(([key, journey]) => [key, {arch, model, journey}]) : []);
+  } catch (error) {
+    failed ??= error;
+  }
+  const path = outputsFor(file).flowsMd;
+  if (!journeys.length) {
+    if (existsSync(path) && !isLink(path) && ourList(file, path)) rmSync(path);
+  } else if (ourList(file, path)) writeOwn(path, `${listMarker(file)}\n${flowsMarkdown(model)}`);
+  else failed ??= new Error(`${basename(path)} was not written by tenet, so it was left alone; rename it`);
+  if (failed) throw failed;
+}
+
 /** Draw the grids beside the design, and remove those no longer wanted. */
 export function writeGrids(file, {arch, findings, blocks, ran = true}) {
   let wanted = [];
   if (zonesOf(arch)) {
     const all = whole(arch, findings, {blocks, ran});
     wanted = all.used.length < 2 ? [['', {...all, subtitle: 'Environments and zones'}]]
-      : [['', summary(all)], ...keys(all.used).map(([key, block]) => [key, ofBlock(all, block)])];
+      : [['', summary(all)], ...ofBlocks(all.used).map(([key, block]) => [key, ofBlock(all, block)])];
   }
   return writeSet(file, GRID, wanted);
 }
@@ -358,6 +471,11 @@ export function writeGrids(file, {arch, findings, blocks, ran = true}) {
 export const staleGrids = (file, lines) => {
   stale(file, GRID, lines);
   stale(file, CONTEXT, lines);
+  for (const kind of Object.values(FLOWS)) stale(file, kind, lines);
+  // A list cannot carry a banner, and an old result in it must not be read as this run's.
+  const path = outputsFor(file).flowsMd;
+  if (existsSync(path) && !isLink(path) && ourList(file, path))
+    writeOwn(path, `${listMarker(file)}\n# Out of date\n\nThe design could not be checked: ${markdown(lines.join(' ').replace(/\s+/g, ' '))}\n`);
 };
 export const staleChangeGrids = (file, lines) => stale(file, CHANGES, lines);
 
@@ -436,7 +554,7 @@ export function writeChangeGrids(file, {approved, asBuilt, changes}) {
         return [...all.marks.keys()].some(own) || all.connections.some(c => c.result in MARKS && (own(c.from) || own(c.to)));
       };
       wanted = [['', {...view, marks: summaryMarks(all, view), subtitle: `${all.subtitle}: every app`}],
-        ...keys(all.used).filter(([, block]) => touched(block))
+        ...ofBlocks(all.used).filter(([, block]) => touched(block))
           .map(([key_, block]) => [key_, {...ofBlock(all, block), subtitle: `${all.subtitle}: ${block}`}])];
     }
   }

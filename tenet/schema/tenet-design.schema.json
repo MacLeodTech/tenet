@@ -18,7 +18,14 @@
       "description": "CALM metadata."
     },
     "flows": {
-      "description": "CALM flows."
+      "description": "Journeys: id to name and steps, each written \"a -> b: what happens\". CALM's own list works too."
+    },
+    "flow-style": {
+      "description": "How each journey is drawn: context, steps or zones, or a list of them.",
+      "anyOf": [
+        {"enum": ["context", "steps", "zones"]},
+        {"type": "array", "minItems": 1, "items": {"enum": ["context", "steps", "zones"]}}
+      ]
     },
     "adrs": {
       "description": "CALM links to decision records."

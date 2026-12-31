@@ -57,7 +57,7 @@ export function place(model, parts, sizeOf, gutters = {}) {
   const bars = barsOf(model, rows);
   const reserved = stack(bars);
 
-  const lineWidth = ids => sum(ids.map(id => sizes.get(id).width)) + GAP * Math.max(0, ids.length - 1);
+  const lineWidth = ids => sum(ids.map(id => sizes.get(id).width)) + (gutters.gap ?? GAP) * Math.max(0, ids.length - 1);
   const cell = (zone, environment) => inZone(zone).filter(id => model.places[id].environment === environment);
   const columns = model.environments.map(e => ({id: e.id, name: e.name,
     width: Math.max(MIN_COLUMN, ...rows.map(r => lineWidth(cell(r.id, e.id)) + 2 * PAD))}));
@@ -98,7 +98,7 @@ export function place(model, parts, sizeOf, gutters = {}) {
       let at = left + Math.round((width - lineWidth(ids)) / 2);
       return ids.map(id => {
         const box = {id, x: at, y: r.y + PAD, width: sizes.get(id).width, height: r.height - 2 * PAD, row: i, column};
-        at += box.width + GAP;
+        at += box.width + (gutters.gap ?? GAP);
         return box;
       });
     });

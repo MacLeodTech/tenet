@@ -225,6 +225,16 @@ export function expand(parsed, {blocks, controls}) {
     connects.push(one.entry);
   }
 
+  /** A step of a journey that names a use, moved to its exposed part as a connection would be. */
+  const flows = isObject(data.flows) && Object.fromEntries(Object.entries(data.flows).map(([id, journey]) => [id,
+    !Array.isArray(journey?.steps) ? journey : {...journey, steps: journey.steps.map((step, i) => {
+      const pairs = isObject(step) ? Object.entries(step) : [];
+      const match = pairs.length === 1 ? ARROW.exec(pairs[0][0]) : null;
+      if (!match) return step;
+      const at = line('flows', id, 'steps', i);
+      return {[`${land(match[1], at)} -> ${land(match[2], at)}`]: pairs[0][1]};
+    })}]));
+
   /** A path into the expanded data, as the path in the file it came from. */
   const written = path => {
     if (path[0] === 'nodes' && origins.has(path[1])) return origins.get(path[1]);
@@ -234,6 +244,6 @@ export function expand(parsed, {blocks, controls}) {
     return moved && path[2] === moved[1] ? [path[0], path[1], moved[0], ...path.slice(3)] : path;
   };
   return {...parsed, from, data: {...data, nodes: Object.fromEntries(nodes), ...(connects.length ? {connects} : {}),
-    ...(relationships && {relationships})},
+    ...(relationships && {relationships}), ...(flows && {flows})},
     line: (...path) => line(...written(path)), keyLine: (...path) => keyLine(...written(path))};
 }

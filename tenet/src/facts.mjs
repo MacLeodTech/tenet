@@ -89,8 +89,24 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
     const id = relationship['unique-id'];
     called.set(id, [...called.get(id) ?? [], ...pairs.length ? pairs : [[kind, holder?.container ?? id]]].sort(byText));
   }
+  /** What a journey's step stands on. Of several connections between the same parts, which one counts. */
+  const stepOn = new Map(relationships.map(({relationship, pairs}) => {
+    const id = relationship['unique-id'];
+    const several = pairs.some(pair => copies.get(JSON.stringify(pair)) > 1);
+    return [id, several ? [called.get(id), canon({protocol: relationship.protocol ?? null, controls: relationship.controls ?? null})] : called.get(id)];
+  }));
   // A pattern speaks of relationships by their ids.
   const idsMatter = pattern !== undefined || [...sets.values()].some(rules => rules.some(rule => rule.pattern !== undefined));
+
+  const byId = new Map(relationships.map(found => [found.relationship['unique-id'], found]));
+  /** A journey's step as a reader of the change list would write it. */
+  const stepSaid = step => {
+    const {relationship, pairs = []} = byId.get(step['relationship-unique-id']) ?? {};
+    const back = step.direction === 'destination-to-source';
+    const several = pairs.some(pair => copies.get(JSON.stringify(pair)) > 1);
+    const ends = pairs.map(([a, b]) => back ? `${b} -> ${a}` : `${a} -> ${b}`).join(', ') || String(step['relationship-unique-id']);
+    return `${ends}${several && relationship.protocol ? ` (${relationship.protocol})` : ''} "${step.description ?? ''}"`;
+  };
 
   const paired = new Map();
   for (const {relationship, type, kind, holder, pairs} of relationships) {
@@ -143,7 +159,12 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
 
   const {nodes, relationships: listed, controls: given, flows, metadata, ...design} = arch;
   controls('design', '', null, given);
-  for (const [key, value] of Object.entries(design)) add(['design', key], value, null);
+  for (const [key, value] of Object.entries(design)) {
+    // Which pictures are drawn is nothing to approve, and the usual one need not be written.
+    if (key === 'flow-style' && JSON.stringify([value].flat()) === '["context"]') continue;
+    add(['design', key], value, null);
+    if (key === 'flow-style') quiet(['design', key]);
+  }
   if (drawn) quiet(['design', 'context']);
   const about = keyed(written(arch, 'tenet-zones'));
   if (about.length) put(['design', 'metadata'], about, null);
@@ -151,9 +172,11 @@ export function facts({arch, data = {}, sets = new Map(), pattern}) {
   for (const flow of Array.isArray(flows) ? flows : []) {
     const {'unique-id': id, name, description, controls: own, ...steps} = flow ?? {};
     controls('flow', id, id, own);
-    const transitions = Array.isArray(steps.transitions) ? steps.transitions.map(step => isObject(step) && called.has(step['relationship-unique-id'])
-      ? {...step, 'relationship-unique-id': called.get(step['relationship-unique-id'])} : step) : steps.transitions;
+    const transitions = Array.isArray(steps.transitions) ? steps.transitions.map(step => isObject(step) && stepOn.has(step['relationship-unique-id'])
+      ? {...step, 'relationship-unique-id': stepOn.get(step['relationship-unique-id'])} : step) : steps.transitions;
     collect(['flow', id], {...steps, transitions}, id);
+    if (Array.isArray(steps.transitions) && steps.transitions.every(isObject))
+      all.get(JSON.stringify(['flow', id])).steps = [...steps.transitions].sort((a, b) => a['sequence-number'] - b['sequence-number']).map(stepSaid);
     for (const [key, value] of [['name', name], ['description', description]]) if (value !== undefined) collect(['flow', id, key], value, id);
   }
 
