@@ -36,7 +36,9 @@ function connectionOf(relationships, a, b, protocol, fail) {
     : joining.filter(c => String(c.r.protocol).toLowerCase() === protocol.toLowerCase());
   if (!usable.length)
     fail(`there is no connection between '${a}' and '${b}'${protocol === undefined ? '' : ` with protocol '${protocol}'`}`);
-  // A connection the way the step goes is the request; only without one is it the reply to another.
+  const different = new Set(usable.map(c => String(c.r.protocol ?? '').toLowerCase()));
+  if (protocol === undefined && different.size > 1) fail(`there are two connections between '${a}' and '${b}'; say which with "protocol"`);
+  // Alike both ways: the one the way the step goes is the request.
   const along = usable.filter(c => c.forward);
   const found = along.length ? along : usable;
   if (found.length > 1) fail(`there are two connections between '${a}' and '${b}'; say which with "protocol"`);
@@ -56,6 +58,9 @@ export function convertFlows(written, {nodes, relationships, controls, fail}) {
     if (!/^[\p{L}\p{M}\p{N}_-][\p{L}\p{M}\p{N}._-]*$/u.test(id)) at(`'${id}' cannot name a file; use letters, digits, "-", "_" and "."`);
     if (taken.has(id.toLowerCase())) at(`the journeys '${taken.get(id.toLowerCase())}' and '${id}' differ only in case, so their files would be one`);
     taken.set(id.toLowerCase(), id);
+    // Findings are matched by id, so a shared one would put a part's failures on the journey.
+    if (nodes.has(id) || relationships.some(r => r['unique-id'] === id))
+      at(`'${id}' is already the id of a part or a connection; give the journey another`);
     if (!isObject(journey)) at(`${what} must be a map with "steps"`);
     const unknown = Object.keys(journey).find(key => !KEYS.includes(key));
     if (unknown !== undefined) at(`${what} has no key called '${unknown}'`, unknown);

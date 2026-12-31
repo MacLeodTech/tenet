@@ -77,11 +77,11 @@ function tracks(routes) {
   return {rows, columns};
 }
 
-export function layoutGrid(model, parts, connections, sizeOf) {
-  const rough = routesOf(place(model, parts, sizeOf), connections);
+export function layoutGrid(model, parts, connections, sizeOf, gap) {
+  const rough = routesOf(place(model, parts, sizeOf, {gap}), connections);
   const counted = tracks(rough);
   const room = list => Array.from(list, n => Math.max(GUTTER, TRACK * ((n ?? 0) + 1)));
-  const placed = place(model, parts, sizeOf, {rows: room(counted.rows), columns: room(counted.columns)});
+  const placed = place(model, parts, sizeOf, {rows: room(counted.rows), columns: room(counted.columns), gap});
   const routes = routesOf(placed, connections, rough.map(r => r.lane));
   const count = tracks(routes);
 

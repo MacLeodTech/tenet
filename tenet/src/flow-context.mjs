@@ -68,6 +68,7 @@ export function marksOf(model, journey, shown) {
   const missing = journey.steps.filter(s => !shown.has(s.from) || !shown.has(s.to)).length;
   const warnings = [
     ...journey.failed.map(why => [`✖ ${why}`, RED]),
+    ...journey.unsure.map(why => [`? ${why}`, AMBER]),
     ...elsewhere ? [[`✖ ${plural(elsewhere, 'error')} elsewhere in the design`, RED]] : [],
     ...missing ? [[`? ${plural(missing, 'step')} of this journey ${missing > 1 ? 'are' : 'is'} not drawn`, AMBER]] : [],
     ...model.ran ? [] : [['Design not checked', AMBER]],

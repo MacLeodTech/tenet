@@ -45,7 +45,7 @@ function groupsOf(arch, boxes) {
  * Where each firewall's line stands, as the number of the column it comes before. A step passing it has columns on
  * both sides; the lines are as few as can be, and each is where the fewest arrows cross it without passing it.
  */
-function placeWalls(arrows, edges) {
+function placeWalls(arrows, edges, side) {
   const spans = arrows.map(a => ({low: Math.min(a.a, a.b), high: Math.max(a.a, a.b), names: a.step.firewalls}));
   const walls = [];
   for (const name of new Set(spans.flatMap(s => s.names))) {
@@ -53,7 +53,8 @@ function placeWalls(arrows, edges) {
     while (left.length) {
       const covers = edge => left.filter(s => s.low < edge && edge <= s.high).length;
       const strays = edge => spans.filter(s => !s.names.includes(name) && s.low < edge && edge <= s.high).length;
-      const [edge] = edges.filter(covers).sort((p, q) => covers(q) - covers(p) || strays(p) - strays(q) || q - p);
+      // Next to the outside party it guards against: further in, it would draw protected parts as exposed.
+      const [edge] = edges.filter(covers).sort((p, q) => covers(q) - covers(p) || (p - q) * side(name) || strays(p) - strays(q) || q - p);
       if (edge === undefined) break;
       walls.push({name, edge});
       left = left.filter(s => !(s.low < edge && edge <= s.high));
@@ -74,7 +75,9 @@ export function flowSteps(arch, model, journey) {
   const arrows = journey.steps.filter(drawable).map(step => ({step, a: column.get(step.from), b: column.get(step.to)}));
   // A firewall stands between two groups, never inside one.
   const edges = groups.slice(0, -1).map((_, i) => groups.slice(0, i + 1).reduce((n, g) => n + g.boxes.length, 0));
-  const walls = placeWalls(arrows, edges);
+  const sides = new Map((zonesOf(arch)?.firewalls ?? []).map(f =>
+    [model.label(f.id), f.guards.includes('internet') ? 1 : f.guards.includes('external') ? -1 : 0]));
+  const walls = placeWalls(arrows, edges, name => sides.get(name) ?? 0);
 
   // Columns, with more room where lines stand between them.
   let x = MARGIN;

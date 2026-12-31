@@ -23,31 +23,34 @@ export function labelsOf(arch) {
 /** The connections no step uses. The same app's connection in another environment is explained with it. */
 function unexplained(arch, used, blocks) {
   const nodes = new Map(arch.nodes.map(n => [n['unique-id'], n]));
-  // What a connection is, whichever environment it is in; null when it is between two.
+  // What a connection inside one environment is in any of them, and which it is in; null for every other.
   const alike = (r, [from, to]) => {
-    const places = new Set([from, to].map(id => nodes.get(id)?.environment).filter(e => e !== undefined));
-    if (places.size !== 1) return null;
+    const [first, second] = [from, to].map(id => nodes.get(id)?.environment);
+    if (first === undefined || first !== second) return null;
     const part = id => {
       const block = blocks.get(id), dot = id.indexOf('.');
-      return block && dot > 0 && nodes.get(id)?.environment !== undefined ? [block, id.slice(dot + 1)] : id;
+      return block && dot > 0 ? [block, id.slice(dot + 1)] : id;
     };
-    return JSON.stringify([part(from), part(to), String(r.protocol ?? '')]);
+    return {key: JSON.stringify([part(from), part(to), String(r.protocol ?? '')]), environment: first};
   };
   const relationships = arch.relationships ?? [];
-  const told = new Set(relationships.filter(r => used.has(r['unique-id']))
-    .flatMap(r => pairsOf(r).map(pair => alike(r, pair))).filter(key => key !== null));
+  const told = new Map();
+  for (const r of relationships.filter(r => used.has(r['unique-id']))) for (const found of pairsOf(r).map(pair => alike(r, pair)))
+    if (found) told.set(found.key, (told.get(found.key) ?? new Set()).add(found.environment));
+  const explained = found => found !== null && [...told.get(found.key) ?? []].some(environment => environment !== found.environment);
   return relationships.filter(r => !used.has(r['unique-id'])).flatMap(r => pairsOf(r)
-    .filter(pair => !told.has(alike(r, pair)))
+    .filter(pair => !explained(alike(r, pair)))
     .map(([from, to]) => ({from, to, protocol: typeof r.protocol === 'string' ? r.protocol : ''})));
 }
 
-/** `ran` false means the checks did not run; `repoChecks` false, that nothing in the repository was looked at. */
 export function flowModel(arch, findings, {ran = true, repoChecks = false, blocks = new Map()} = {}) {
   const label = labelsOf(arch);
   const relationships = new Map((arch.relationships ?? []).map(r => [r['unique-id'], r]));
   const crossings = zonesOf(arch) ? crossingRows(arch, findings, ran) : [];
   const used = new Set();
   const said = f => [f.control, f.message].filter(Boolean).join(' ');
+  // Not shown to hold: what could not be checked, and a failure somebody has waived for a time.
+  const open = f => f.unverified || String(f.message).includes('(waived by ');
 
   /** The result of one hop of a connection, and why it is not met. */
   const judge = (r, from, to) => {
@@ -56,7 +59,7 @@ export function flowModel(arch, findings, {ran = true, repoChecks = false, block
     const crossing = crossings.find(c => c.id === r['unique-id'] && c.ends[0] === from && c.ends[1] === to);
     const errors = here.filter(f => f.severity === 'error');
     if (errors.length) return ['failed', errors.map(said)];
-    const unsure = here.filter(f => f.unverified);
+    const unsure = here.filter(open);
     if (unsure.length) return ['to validate', unsure.map(said)];
     const own = controlIds(r);
     if (!crossing && !own.length) return [null, []];
@@ -87,7 +90,8 @@ export function flowModel(arch, findings, {ran = true, repoChecks = false, block
       });
     });
     return {id, name: String(flow.name ?? id), steps,
-      failed: findings.filter(f => f.severity === 'error' && f.element === id).map(said)};
+      failed: findings.filter(f => f.severity === 'error' && f.element === id).map(said),
+      unsure: findings.filter(f => f.severity !== 'error' && f.element === id && open(f)).map(said)};
   });
 
   return {title: arch.title ?? 'Design', label, journeys, unexplained: unexplained(arch, used, blocks), ran, repoChecks,
@@ -99,7 +103,7 @@ const cell = value => markdown(String(value).replace(/\s+/g, ' '));
 export function flowsMarkdown({title, label, journeys, unexplained: loose, ran, repoChecks}) {
   const part = id => id === null ? '?' : label(id) ?? id;
   const tables = journeys.flatMap(journey => [`## ${cell(journey.name)}`, '',
-    ...journey.failed.map(why => `**Failed:** ${cell(why)}`), ...journey.failed.length ? [''] : [],
+    ...[...journey.failed.map(why => `**Failed:** ${cell(why)}`), ...journey.unsure.map(why => `**To validate:** ${cell(why)}`)].flatMap(line => [line, '']),
     ...journey.steps.length ? ['| Step | From | To | What happens | Protocol | Firewall | Result | Why |', '|---|---|---|---|---|---|---|---|',
       ...journey.steps.map(s => `| ${[s.n, part(s.from), part(s.to), s.says, s.protocol || 'none stated', s.firewalls.join(', ') || 'none',
         s.result ?? 'not checked', s.why.join('; ')].map(cell).join(' | ')} |`)] : ['It has no steps.'], '']);

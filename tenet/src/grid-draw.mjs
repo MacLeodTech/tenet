@@ -1,5 +1,5 @@
 /** The grid of a zoned design as SVG, and the grid files a design gets. */
-import {badge, circle, drawContext, placeLabels} from './context-draw.mjs';
+import {badge, circle, drawContext, labelOf as numbersOf, placeLabels} from './context-draw.mjs';
 import {contextModel, STATUSES} from './context.mjs';
 import {flowContext, keyOf, marksOf, ranges, worst} from './flow-context.mjs';
 import {flowSteps} from './flow-steps.mjs';
@@ -154,7 +154,7 @@ const flag = (at, {mark, word}) => `<g class="tenet-mark" data-for="${escapeXml(
 /** One grid: the parts and connections given, placed by the model. */
 function picture({model, parts, connections, names, title, subtitle, findings, ran, holds = new Map(), marks, walls = new Map(), legend, journey}) {
   const size = node => sizeOf(node, controlIds(node));
-  const placed = layoutGrid(model, parts, connections, size);
+  const placed = layoutGrid(model, parts, connections, size, journey?.gap);
   const byId = new Map(parts.map(n => [n['unique-id'], n]));
   const failing = journey ? new Set(parts.map(n => n['unique-id']).filter(journey.failed))
     : new Set(findings.filter(f => f.severity === 'error').map(f => holds.get(f.element) ?? f.element));
@@ -248,6 +248,10 @@ export function flowZones(arch, model, journey) {
     result: {failed: 'failed', unsure: 'to validate'}[worst(line.steps)] ?? 'plain'}));
 
   const {failed, warnings} = marksOf(model, journey, shown);
+  const own = journey.steps.filter(s => shown.has(s.from) && s.from === s.to).length;
+  if (own) warnings.splice(-1, 0, [`? ${own} step${own > 1 ? 's' : ''} from a part to itself ${own > 1 ? 'have' : 'has'} no number on the grid`, '#8A6D00']);
+  // Parts side by side stand far enough apart for the numbers between them and their arrowheads.
+  const widest = Math.max(0, ...connections.map(c => numbersOf({label: ranges(c.steps.map(s => s.n))}).width));
   let layout;
   const under = (placed, width, from) => {
     const dots = placed.lines.flatMap((line, i) => passes(line.points, placed.bars, connections[i].firewalls))
@@ -275,7 +279,7 @@ export function flowZones(arch, model, journey) {
   };
   const svg = picture({...all, parts, connections, title: journey.name, subtitle: 'Environments and zones: this journey', findings: [],
     legend: [['A dot is where a step passes a firewall. A line without one only crosses that firewall on the page.', GREY]],
-    journey: {failed, under}});
+    journey: {failed, under, gap: widest > 18 ? Math.max(48, widest + 28) : undefined}});
   return {svg: `${svg}\n`, layout};
 }
 

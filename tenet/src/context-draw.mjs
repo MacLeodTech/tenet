@@ -90,7 +90,7 @@ function* along(points) {
 }
 
 /** What a line carries: its number, or those of the steps that use it, and the room that takes. */
-function labelOf(line) {
+export function labelOf(line) {
   const label = line.label ?? String(line.n);
   if (/^\d+$/.test(label)) return {label, rows: [label], width: 18, height: 18};
   const rows = wrap(label, 10, 90, Infinity);
@@ -143,6 +143,13 @@ export function layoutContext(model) {
   }
   const room = (n, count) => Array.from({length: count + 1}, (_, i) => Math.max(GAP, TRACK * ((n[i] ?? 0) + 1)));
   const across = room(used.columns, grid.columns), down = room(used.rows, grid.rows);
+  // Several numbers between neighbours need room beside the arrowheads.
+  model.lines.forEach((line, i) => {
+    const size = labelOf(line);
+    if (!routes[i].straight || size.width === 18) return;
+    const gap = Math.max(grid.at.get(line.from).column, grid.at.get(line.to).column);
+    across[gap] = Math.max(across[gap], size.width + 28);
+  });
   // A box with very many lines is wider, and its column with it, so that their ends stay apart.
   const ends = new Map();
   for (const r of routes.filter(r => !r.straight)) for (const [box, gap] of [[r.a, r.first], [r.b, r.last]]) {

@@ -90,7 +90,8 @@ test('a control on a connection is met only when the repository was checked', as
 
 test('connections no journey explains are listed, but not the same app\'s in another environment', async () => {
   const model = await modelled();
-  assert.deepEqual(model.unexplained.map(c => [c.from, c.to]), [['shop-staging.api', 'shop-prod.api']]);
+  // The staging app's own web to api is explained by production's; a person's way into staging is not.
+  assert.deepEqual(model.unexplained.map(c => [c.from, c.to]), [['buyer', 'shop-staging.web'], ['shop-staging.api', 'shop-prod.api']]);
 });
 
 test('a journey in CALM\'s own form that names nothing real is listed, not dropped', async () => {
@@ -107,5 +108,5 @@ test('the list says each journey, its results and what none explains, as text', 
   assert.match(md, /^# Shop: journeys/);
   assert.match(md, /## A buyer orders/);
   assert.match(md, /\| 1 \| Buyer \| Web shop \(Production\) \| Orders \\<b\\>\\\|\\<\/b\\> \| HTTPS \| Edge firewall \| met \|/);
-  assert.match(md, /## Connections no journey explains\n\n- Order service \(Staging\|staging\)|## Connections no journey explains\n\n- Order service \(staging\) → Order service \(Production\)/);
+  assert.match(md, /## Connections no journey explains\n\n- Buyer → Web shop \(staging\) \(HTTPS\)\n- Order service \(staging\) → Order service \(Production\)/);
 });
