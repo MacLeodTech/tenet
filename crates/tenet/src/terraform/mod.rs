@@ -169,6 +169,20 @@ impl Plan {
     }
 }
 
+/// An address without the instance keys: the block it is made by.
+pub fn without_index(address: &str) -> String {
+    let mut out = String::new();
+    let mut rest = address;
+    while let Some(open) = rest.find('[') {
+        let Some(close) = rest[open..].find(']') else {
+            break;
+        };
+        out.push_str(&rest[..open]);
+        rest = &rest[open + close + 1..];
+    }
+    out + rest
+}
+
 /// Terraform marks a sensitive value, or anything inside it, with true.
 pub fn holds_true(marks: &Value) -> bool {
     match marks {

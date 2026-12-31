@@ -7,6 +7,7 @@ pub(crate) mod compose;
 pub mod findings;
 mod model;
 pub mod repo;
+mod settings;
 mod terraform;
 
 use crate::compose::InputError;
@@ -267,16 +268,7 @@ impl<'a> Run<'a> {
             }
             "tf-exposure" => self.out.skipped(about, NO_PLAN),
             "tf-settings" | "tf-encrypted" | "tf-tls" => {
-                if kind == "tf-tls" && control.config["minimum-tls-version"] == "1.3" {
-                    self.out
-                        .skipped(about, "only TLS 1.2 or higher is checked, not 1.3");
-                }
-                let cannot = if kind == "tf-settings" {
-                    &mut judged.skipped
-                } else {
-                    &mut judged.unsaid
-                };
-                cannot.push((message.clone(), NO_PLAN.into()));
+                settings::check(self, judged, about, check, control.config)?;
             }
             "zone-rule" => model::zone_rule(&mut self.out, self.arch, about, check)?,
             "paths-must-traverse" => {
