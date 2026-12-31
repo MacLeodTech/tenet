@@ -2,6 +2,7 @@
 //! repository. A design is read as that tool reads it; a setting it could not use stops the run
 //! and names the control, so nothing is judged by a guess.
 
+mod code;
 pub mod findings;
 mod model;
 pub mod repo;
@@ -263,9 +264,13 @@ impl<'a> Run<'a> {
                 about,
                 check,
             )?,
-            "require-pattern" if part_code(control) => {
-                return Err("a part's own code is not ported yet".into());
-            }
+            "require-pattern" if part_code(control) => code::part_code(
+                &mut self.out,
+                about,
+                &self.options.repo,
+                check,
+                control.config,
+            )?,
             "require-pattern" => {
                 repo::require_pattern(&mut self.out, &self.options.repo, about, check)?;
             }
