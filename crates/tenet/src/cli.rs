@@ -1,3 +1,4 @@
+use crate::design;
 use crate::validate::{self, documents, documents::Documents};
 use serde_json::Value;
 use std::io::Write;
@@ -10,6 +11,7 @@ const USAGE: &str = "usage:
 pub fn run(args: &[String]) -> u8 {
     match args.first().map(String::as_str) {
         Some("validate") => validate_command(&args[1..]),
+        Some("design") => design_command(&args[1..]),
         _ => usage(),
     }
 }
@@ -17,6 +19,34 @@ pub fn run(args: &[String]) -> u8 {
 fn usage() -> u8 {
     eprintln!("{USAGE}");
     2
+}
+
+/// One line of JSON for each design named. Exit 1 if any could not be read.
+fn design_command(args: &[String]) -> u8 {
+    let mut options = design::run::Options::default();
+    let mut files = Vec::new();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--library" => match args.next() {
+                Some(folder) => options.library.push(folder.into()),
+                None => return usage(),
+            },
+            option if option.starts_with('-') => return usage(),
+            file => files.push(PathBuf::from(file)),
+        }
+    }
+    if files.is_empty() {
+        return usage();
+    }
+    let mut out = std::io::stdout().lock();
+    let mut code = 0;
+    for file in files {
+        let (report, read) = design::run::design(&file, &options);
+        code = code.max(u8::from(!read));
+        let _ = writeln!(out, "{report}");
+    }
+    code
 }
 
 #[derive(Default)]

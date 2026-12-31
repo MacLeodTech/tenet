@@ -62,6 +62,12 @@ impl Document {
             .try_fold(&self.root, |node, step| node.step(*step))
     }
 
+    /// Whether a list is written at the path, itself and not by way of an alias.
+    pub fn is_list(&self, path: &[Step]) -> bool {
+        self.get(path)
+            .is_some_and(|node| matches!(node.kind, Kind::Seq(_)))
+    }
+
     /// The line of the value at a path, or of its closest parent.
     pub fn line(&self, path: &[Step]) -> Option<usize> {
         (0..=path.len())

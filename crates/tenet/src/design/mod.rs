@@ -1,7 +1,20 @@
 //! Reading a design file into CALM, as `tenet/src/yaml-to-calm.mjs` and the files it uses do.
 
+pub mod context;
+mod controls;
+mod convert;
+pub mod flows;
 pub mod js;
+pub mod library;
+pub mod run;
+mod source;
 pub mod yaml;
+pub mod zones;
+
+pub use convert::{Converted, Meta, convert};
+pub use source::Source;
+
+use serde_json::{Map, Value, json};
 
 /// A design that cannot be read, and the line that says why.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,4 +30,73 @@ impl DesignError {
             line,
         }
     }
+}
+
+/// Something worth saying about a design that can still be read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Finding {
+    pub severity: &'static str,
+    pub source: &'static str,
+    pub element: Value,
+    pub control: Value,
+    pub message: String,
+    pub line: Option<usize>,
+}
+
+impl Finding {
+    pub fn warning(source: &'static str, element: Value, message: String) -> Self {
+        Finding {
+            severity: "warning",
+            source,
+            element,
+            control: Value::Null,
+            message,
+            line: None,
+        }
+    }
+
+    pub fn json(&self) -> Value {
+        json!({"severity": self.severity, "source": self.source, "element": self.element,
+            "control": self.control, "message": self.message, "file": null, "line": self.line})
+    }
+}
+
+/// `value !== null && typeof value === 'object' && !Array.isArray(value)`.
+pub(crate) fn map(value: &Value) -> Option<&Map<String, Value>> {
+    value.as_object()
+}
+
+/// Whether JavaScript takes the value as true.
+pub(crate) fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null | Value::Bool(false) => false,
+        Value::String(s) => !s.is_empty(),
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        _ => true,
+    }
+}
+
+/// `[value ?? []].flat()`: a list as it is, nothing for nothing, anything else alone.
+pub(crate) fn listed(value: Option<&Value>) -> Vec<&Value> {
+    match value {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(items)) => items.iter().collect(),
+        Some(other) => vec![other],
+    }
+}
+
+/// A map built from pairs, in the order given.
+pub(crate) fn object<const N: usize>(pairs: [(&str, Value); N]) -> Map<String, Value> {
+    pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
+}
+
+/// `a -> b`, as its two ends.
+pub(crate) fn arrow(pair: &str) -> Option<(&str, &str)> {
+    if pair.trim().contains(['\n', '\r']) {
+        return None;
+    }
+    pair.match_indices("->").find_map(|(at, _)| {
+        let (source, destination) = (pair[..at].trim(), pair[at + 2..].trim());
+        (!source.is_empty() && !destination.is_empty()).then_some((source, destination))
+    })
 }

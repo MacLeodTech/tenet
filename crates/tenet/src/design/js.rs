@@ -44,6 +44,18 @@ fn index(key: &str) -> Option<u32> {
     (n != u32::MAX && n.to_string() == key).then_some(n)
 }
 
+/// A value read from JSON as JavaScript holds it: one kind of number, and its order of keys.
+pub fn normal(value: Value) -> Value {
+    match value {
+        Value::Number(n) => n.as_f64().map_or(Value::Null, number),
+        Value::Array(items) => Value::Array(items.into_iter().map(normal).collect()),
+        Value::Object(map) => Value::Object(ordered(
+            map.into_iter().map(|(k, v)| (k, normal(v))).collect(),
+        )),
+        other => other,
+    }
+}
+
 /// The keys of an object in the order JavaScript would give them.
 pub fn ordered(map: Map<String, Value>) -> Map<String, Value> {
     if !map.keys().any(|k| index(k).is_some()) {
