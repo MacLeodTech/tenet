@@ -1,0 +1,47 @@
+[
+  {
+    "severity": "error",
+    "source": "validate",
+    "element": "api",
+    "control": "SEC-LOG-01",
+    "message": "retention-days: must be >= 90 (waiver expired on 2020-03-01)",
+    "file": null,
+    "line": null
+  },
+  {
+    "severity": "error",
+    "source": "standards",
+    "element": "nobody",
+    "control": "SEC-TLS-01",
+    "message": "waiver ignored: a waiver needs \"reason\"",
+    "file": null,
+    "line": null
+  },
+  {
+    "severity": "info",
+    "source": "standards",
+    "element": "web-api",
+    "control": "SEC-TLS-01",
+    "message": "waiver by security until 2099-03-01 covers no error",
+    "file": null,
+    "line": null
+  },
+  {
+    "severity": "warning",
+    "source": "scan",
+    "element": null,
+    "control": null,
+    "message": "acceptance ignored (entry 1): an accepted entry needs \"file\"",
+    "file": null,
+    "line": null
+  },
+  {
+    "severity": "warning",
+    "source": "scan",
+    "element": null,
+    "control": null,
+    "message": "acceptance ignored (entry 2): an accepted entry is a map",
+    "file": null,
+    "line": null
+  }
+]

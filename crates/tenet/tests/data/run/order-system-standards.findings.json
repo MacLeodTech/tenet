@@ -1,0 +1,11 @@
+[
+  {
+    "severity": "info",
+    "source": "standards",
+    "element": null,
+    "control": null,
+    "message": "standards read from the directory ../standards: not pinned to a version",
+    "file": null,
+    "line": null
+  }
+]

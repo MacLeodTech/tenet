@@ -1,6 +1,7 @@
 //! The logic of tenet; `main.rs` only starts it.
 pub mod add_control;
 pub mod args;
+pub mod check;
 pub mod cli;
 pub mod compose;
 pub mod design;
@@ -11,6 +12,8 @@ pub mod git;
 pub mod kube;
 pub mod paths;
 pub mod py;
+pub mod report;
 pub mod terraform;
 pub mod validate;
+pub mod write;
 pub mod yaml11;
