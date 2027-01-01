@@ -8,6 +8,7 @@ use crate::enforce::exposure::inside;
 use crate::py::{self, truthy};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 
 /// (kind, element, message)
 pub type Found = (Kind, Value, String);
@@ -21,7 +22,7 @@ fn said<'a>(node: &'a Value, key: &str) -> Option<&'a Value> {
 type Holders<'a> = HashMap<String, Vec<&'a Value>>;
 
 /// Each item once, where it first came.
-fn once<T: Clone + std::hash::Hash + Eq>(items: Vec<T>) -> Vec<T> {
+fn once<T: Clone + Hash + Eq>(items: Vec<T>) -> Vec<T> {
     let mut seen = HashSet::new();
     items
         .into_iter()
@@ -30,16 +31,25 @@ fn once<T: Clone + std::hash::Hash + Eq>(items: Vec<T>) -> Vec<T> {
 }
 
 /// A list of each key, keys where first seen.
-struct Grouped<K, V>(Vec<(K, Vec<V>)>);
+struct Grouped<K, V> {
+    lists: Vec<(K, Vec<V>)>,
+    at: HashMap<K, usize>,
+}
 
-impl<K: PartialEq, V> Grouped<K, V> {
+impl<K: Clone + Hash + Eq, V> Grouped<K, V> {
+    fn new() -> Self {
+        Grouped {
+            lists: Vec::new(),
+            at: HashMap::new(),
+        }
+    }
+
     fn of(&mut self, key: K) -> &mut Vec<V> {
-        let at = self.0.iter().position(|(k, _)| *k == key);
-        let at = at.unwrap_or_else(|| {
-            self.0.push((key, Vec::new()));
-            self.0.len() - 1
+        let at = *self.at.entry(key.clone()).or_insert_with(|| {
+            self.lists.push((key, Vec::new()));
+            self.lists.len() - 1
         });
-        &mut self.0[at].1
+        &mut self.lists[at].1
     }
 }
 
@@ -210,11 +220,11 @@ pub fn compare(
         }
     }
     let (reached, lost) = ways_in(inventory);
-    let mut why = Grouped(Vec::new());
+    let mut why = Grouped::new();
     for (workload, how) in reached {
         why.of(label(workload)).push(how);
     }
-    for (name, hows) in why.0 {
+    for (name, hows) in why.lists {
         let parts = holders.get(&name).map_or(&[][..], Vec::as_slice);
         if any_of(parts, entries) {
             continue;
@@ -299,32 +309,45 @@ fn ways_in(inventory: &Inventory) -> (Vec<(&Workload, String)>, Vec<String>) {
 
 /// Access between parts that a NetworkPolicy names and the design does not have.
 fn between(arch: &Value, inventory: &Inventory, holders: &Holders) -> Vec<Found> {
-    let edges: Vec<(&Value, &Value)> = arch["relationships"]
+    // Every pair of workloads is looked at, so nothing here is searched for along a list.
+    let edges: HashSet<(String, String)> = arch["relationships"]
         .as_array()
         .into_iter()
         .flatten()
         .map(|r| &r["relationship-type"]["connects"])
         .filter(|c| truthy(c))
-        .map(|c| (&c["source"]["node"], &c["destination"]["node"]))
+        .map(|c| {
+            let end = |side: &str| py::hashed(&c[side]["node"]);
+            (end("source"), end("destination"))
+        })
         .collect();
     let (policies, namespaces) = (&inventory.policies, &inventory.namespaces);
-    let mapped: Vec<(&Workload, &[&Value])> = inventory
+    // (workload, its parts, those parts as they are looked up)
+    let mapped: Vec<(&Workload, &[&Value], Vec<String>)> = inventory
         .workloads
         .iter()
-        .filter_map(|w| Some((w, holders.get(&label(w))?.as_slice())))
+        .filter_map(|w| {
+            let parts = holders.get(&label(w))?.as_slice();
+            Some((w, parts, parts.iter().map(|p| py::hashed(p)).collect()))
+        })
         .collect();
-    let mut extra: Grouped<(&Value, &Value), String> = Grouped(Vec::new());
-    let mut unsure: Vec<(&Value, &Value)> = Vec::new();
+    let mut extra: Grouped<(&Value, &Value), String> = Grouped::new();
+    let (mut unsure, mut doubted) = (Vec::new(), HashSet::new());
     let mut seen = policy::Seen::new();
-    for &(source, sources) in &mapped {
-        for &(destination, destinations) in &mapped {
-            let modelled = || {
-                edges.iter().any(|(a, b)| {
-                    any_of(std::slice::from_ref(a), sources)
-                        && any_of(std::slice::from_ref(b), destinations)
+    for (source, sources, from) in &mapped {
+        for (destination, destinations, to) in &mapped {
+            // One edge is reused, so that a pair costs no new text.
+            let mut edge = (String::new(), String::new());
+            let mut modelled = || {
+                from.iter().any(|a| {
+                    edge.0.clone_from(a);
+                    to.iter().any(|b| {
+                        edge.1.clone_from(b);
+                        edges.contains(&edge)
+                    })
                 })
             };
-            if any_of(sources, destinations) || modelled() {
+            if from.iter().any(|a| to.contains(a)) || modelled() {
                 continue;
             }
             let (by, untold) =
@@ -337,15 +360,15 @@ fn between(arch: &Value, inventory: &Inventory, holders: &Holders) -> Vec<Found>
                         named.push(policy);
                     }
                 }
-            } else if untold && !unsure.contains(&pair) {
+            } else if untold && doubted.insert(pair) {
                 unsure.push(pair);
             }
         }
     }
-    unsure.retain(|pair| !extra.0.iter().any(|(named, _)| named == pair));
+    unsure.retain(|pair| !extra.at.contains_key(pair));
     unsure.sort_by_key(|(a, b)| (py::string(a), py::string(b)));
     let mut found = Vec::new();
-    for ((a, b), by) in extra.0 {
+    for ((a, b), by) in extra.lists {
         let (one, two) = (py::string(a), py::string(b));
         found.push((
             Kind::Path,
@@ -369,8 +392,8 @@ fn between(arch: &Value, inventory: &Inventory, holders: &Holders) -> Vec<Found>
     }
     let anyone: Vec<String> = mapped
         .iter()
-        .filter(|(w, _)| policy::unlimited(w, policies, &mut seen))
-        .flat_map(|(_, parts)| parts.iter().map(|p| py::string(p)))
+        .filter(|(w, _, _)| policy::unlimited(w, policies, &mut seen))
+        .flat_map(|(_, parts, _)| parts.iter().map(|p| py::string(p)))
         .collect();
     if !anyone.is_empty() {
         found.push((

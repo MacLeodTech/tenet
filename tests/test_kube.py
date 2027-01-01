@@ -177,11 +177,11 @@ class Review(unittest.TestCase):
         self.assertEqual(compare(workload("api"), owned, nodes=[node("api")]), [])
 
     def test_a_host_folder_that_holds_the_docker_socket(self):
-        for path in ("/", "/var", "/var/", "/var/run", "/run"):
+        for path in ("/", "/var", "/var/", "/var/run", "/run", "//", "//var/run", "//run/"):
             with self.subTest(path):
                 volumes = [{"name": "d", "hostPath": {"path": path}}]
                 self.assertIn("Docker socket", " ".join(compare(workload("api", volumes=volumes), nodes=[node("api")])))
-        volumes = [{"name": "d", "hostPath": {"path": "/var/log"}}]
+        volumes = [{"name": "d", "hostPath": {"path": "//var/log"}}]
         self.assertEqual(compare(workload("api", volumes=volumes), nodes=[node("api")]), [])
 
     def test_every_listed_workload_must_be_there(self):

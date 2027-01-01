@@ -1,7 +1,7 @@
 """Compare a design with rendered Kubernetes manifests: the files, never a cluster.
 
 Only names, labels and the few settings below are kept. Secrets, ConfigMaps and environment values are not."""
-import json, os, posixpath
+import json, os, posixpath, re
 from pathlib import Path
 
 import kubepolicy
@@ -93,7 +93,8 @@ def files(path):
 def holds_socket(volume):
     path = mapping(mapping(volume).get("hostPath")).get("path")
     if not isinstance(path, str): return False
-    return "docker.sock" in path or posixpath.normpath(path) in HOLD_THE_SOCKET
+    # Any slashes at the start are one to the node; normpath keeps two.
+    return "docker.sock" in path or posixpath.normpath(re.sub("^/+", "/", path)) in HOLD_THE_SOCKET
 
 
 def pod_of(one):

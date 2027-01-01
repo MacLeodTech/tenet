@@ -522,3 +522,64 @@ fn many_copies_of_two_workloads_are_compared_without_delay() {
     let arch = json!({"nodes": [part("api"), part("db")], "relationships": []});
     assert!(drift::kubernetes(&arch, &dir).is_ok());
 }
+
+/// Three hundred parts, each with a workload, under one policy.
+fn crowd(policy: Value, connected: bool) -> Vec<(String, Value, String)> {
+    let names: Vec<String> = (0..300).map(|i| format!("n{i}")).collect();
+    let nodes: Vec<Value> = names.iter().map(|n| part(n)).collect();
+    let mut links = Vec::new();
+    for a in names.iter().filter(|_| connected) {
+        links.extend(names.iter().filter(|b| *b != a).map(|b| connect(a, b)));
+    }
+    let mut objects: Vec<Value> = names.iter().map(|n| plain(n)).collect();
+    objects.push(
+        json!({"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
+                        "metadata": {"name": "p"}, "spec": policy}),
+    );
+    let started = std::time::Instant::now();
+    let found = all(json!(nodes), json!(links), &objects);
+    // Well under a second when pairs are looked up; far over this when they are searched for.
+    let took = started.elapsed();
+    assert!(took.as_secs() < 30, "took {took:?}");
+    found
+}
+
+#[test]
+fn many_parts_that_all_reach_each_other_are_listed_without_delay() {
+    let from =
+        json!([{"podSelector": {"matchExpressions": [{"key": "app", "operator": "Exists"}]}}]);
+    let found = crowd(
+        json!({"podSelector": {}, "ingress": [{"from": from}]}),
+        false,
+    );
+    assert_eq!(
+        found.iter().filter(|f| f.2.contains(" can reach ")).count(),
+        300 * 299
+    );
+}
+
+#[test]
+fn many_pairs_that_cannot_be_told_are_listed_without_delay() {
+    let from = json!([{"namespaceSelector": {"matchLabels": {"team": "a"}}}]);
+    let policy = json!({"podSelector": {}, "ingress": [{"from": from}]});
+    let found = crowd(policy, false);
+    let untold = found
+        .iter()
+        .filter(|f| f.2.contains("could not be told"))
+        .count();
+    assert_eq!(untold, 300 * 299);
+}
+
+#[test]
+fn many_parts_with_every_connection_modelled_are_compared_without_delay() {
+    let from =
+        json!([{"podSelector": {"matchExpressions": [{"key": "app", "operator": "Exists"}]}}]);
+    let found = crowd(
+        json!({"podSelector": {}, "ingress": [{"from": from}]}),
+        true,
+    );
+    assert_eq!(
+        found.iter().filter(|f| f.2.contains(" can reach ")).count(),
+        0
+    );
+}

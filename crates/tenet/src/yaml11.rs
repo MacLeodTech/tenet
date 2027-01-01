@@ -9,8 +9,9 @@ const DEPTH: usize = 500;
 /// How many values a file may stand for, its aliases followed. Python shares what an alias names;
 /// here it is copied, so there is an end to it.
 const VALUES: u64 = 1_000_000;
-/// How much may be copied for anchors and aliases: text, and `VALUE` for each value of it. The
-/// count of values alone does not hold a long text that is named many times.
+/// How much may be copied for the anchors and aliases of manifests: text, and `VALUE` for each
+/// value of it. The count of values alone does not hold a long text that is named many times. A
+/// Compose file has no such limit.
 const COPIED: u64 = 200_000_000;
 const VALUE: u64 = 32;
 
@@ -46,6 +47,7 @@ struct Reader<'t> {
     anchors: HashMap<usize, Node>,
     values: u64,
     copied: u64,
+    copy_limit: u64,
 }
 
 impl<'t> Reader<'t> {
@@ -70,7 +72,7 @@ impl<'t> Reader<'t> {
 
     fn copy(&mut self, bytes: u64, line: usize) -> Result<(), Error> {
         self.copied = self.copied.saturating_add(bytes);
-        if self.copied > COPIED {
+        if self.copied > self.copy_limit {
             return Err(not_read(
                 line,
                 "its anchors and aliases copy more than 200 MB, which is not read,",
@@ -270,6 +272,10 @@ fn scalar(
         }
         if tag.handle != "tag:yaml.org,2002:" {
             return Err(unknown(tag, line));
+        }
+        // PyYAML reads these as bytes, which nothing here holds.
+        if tag.suffix == "binary" {
+            return Err(not_read(line, "holds !!binary, which is not read,"));
         }
         let found = match tag.suffix.as_str() {
             "str" => Some(string()),
@@ -595,6 +601,8 @@ fn documents(text: &str, one: bool) -> Result<Vec<Value>, Error> {
         anchors: HashMap::new(),
         values: 0,
         copied: 0,
+        // `one` is a Compose file.
+        copy_limit: if one { u64::MAX } else { COPIED },
     };
     let mut found = Vec::new();
     loop {
