@@ -157,3 +157,19 @@ fn infinite_numbers_and_maps_as_keys_are_refused() {
     let deep = format!("a: {}{}", "[".repeat(400), "]".repeat(400));
     assert_eq!(refused(&deep).0, "the file is nested too deeply");
 }
+
+#[test]
+fn a_carriage_return_alone_is_refused() {
+    // Today's reader does not end a line there: what is a comment to it must not become a waiver here.
+    let text = "nodes:\n  a: {type: service}\n# old note\rwaivers:\n";
+    let Err(error) = tenet::design::yaml::parse(text) else {
+        panic!("a lone carriage return was read");
+    };
+    assert_eq!(error.line, Some(3));
+    assert!(
+        error.message.contains("carriage return"),
+        "{}",
+        error.message
+    );
+    assert!(tenet::design::yaml::parse("a: 1\r\nb: 2\r\n").is_ok());
+}

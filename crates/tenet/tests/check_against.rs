@@ -157,6 +157,8 @@ fn pipeline_rules_are_not_yet_run() {
             .iter()
             .all(|f| f["control"] != "PIPE-tests")
     );
+    // The picture outlives the exit code: it must not say that all pass.
+    assert!(!outcome.svg.contains("class=\"tenet-pass\""));
     // Without a repository there is no pipeline to read.
     assert!(project.run(&Against::Design).unwrap().not_yet.is_empty());
 

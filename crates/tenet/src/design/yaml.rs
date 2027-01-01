@@ -369,6 +369,14 @@ fn plain_words(info: &str) -> String {
         .map_or_else(|| info.to_string(), |(_, ours)| (*ours).to_string())
 }
 
+/// The line of the first carriage return that no line feed follows. Today's reader does not end a line there, and
+/// this one would: what is a comment to the one would be read by the other.
+fn lone_return(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let at = (0..bytes.len()).find(|&i| bytes[i] == b'\r' && bytes.get(i + 1) != Some(&b'\n'))?;
+    Some(1 + bytes[..at].iter().filter(|&&b| b == b'\n').count())
+}
+
 /// Whether `...` stands before the first document, which tenet counts as a second one.
 fn starts_with_end_marker(text: &str) -> bool {
     let mut lines = text.lines().skip_while(|line| {
@@ -488,6 +496,10 @@ pub fn parse(text: &str) -> Result<Document, DesignError> {
     };
     if starts_with_end_marker(text) {
         return Err(DesignError::new(TWICE, Some(2)));
+    }
+    if let Some(line) = lone_return(text) {
+        let message = "a carriage return without a line feed after it: end lines with LF or CRLF";
+        return Err(DesignError::new(message, Some(line)));
     }
     let mut root = None;
     loop {

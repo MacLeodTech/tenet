@@ -5,6 +5,7 @@ pub mod access;
 pub mod follow;
 pub mod hcl;
 pub mod refs;
+mod skeleton;
 pub mod tied;
 
 use crate::compose::{self, InputError};
@@ -201,6 +202,12 @@ impl Plan {
                 "{name}: not the output of `terraform show -json` or `tofu show -json`"
             ))),
         }
+    }
+
+    /// Whether what holds the resources and the configuration is of the kinds Terraform writes. Whoever is about to
+    /// check a plan asks: what is of another kind is found to hold nothing, and nothing found is no fault.
+    pub fn shape(&self) -> Result<(), String> {
+        skeleton::check(&self.json)
     }
 
     /// The values of a state ("values") or of a plan file ("planned_values").

@@ -146,7 +146,8 @@ fn quote_lines<'t>(
 fn lines_in(root: &Path, file: &str) -> Vec<String> {
     let read = || {
         let at = resolve(root, Path::new(file)).canonicalize().ok()?;
-        if !at.starts_with(root) || at == root {
+        // Today's tool finds nothing to be in the root of a disk.
+        if !at.starts_with(root) || at == root || root.parent().is_none() {
             return None;
         }
         let bytes = std::fs::read(at).ok()?;

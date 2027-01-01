@@ -117,6 +117,29 @@ const SHOP = 'services:\n  web:\n    image: nginx:1.27\n    ports: ["443:443"]\n
     'standards/standards.yaml': `library: ${library}\nsets:\n  all:\n    - {control: SEC-LOG-01, on: {node-type: service}}\n    - {pipeline: tests, before: production, level: warn}\n`,
     'd.tenet.yaml': 'standards: {source: ./standards, sets: [all]}\nnodes:\n  api: {type: service}\n'});
   add('pipeline rules', dir, [...ways(['check', 'd.tenet.yaml']), ['compare', 'd.tenet.yaml', '--compose', 'compose.yaml']]);
+  // A rule that today's tool finds broken: the run here must not pass, nor may its picture.
+  const broke = folder('pipeline-broken');
+  cpSync(dir, broke, {recursive: true});
+  const rules = join(broke, 'standards/standards.yaml');
+  writeFileSync(rules, readFileSync(rules, 'utf8').replace('level: warn', 'level: error'));
+  write(broke, {'.github/workflows/deploy.yml': 'name: deploy\non: push\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    environment: production\n    steps:\n      - run: ./deploy.sh\n'});
+  add('pipeline rules broken', broke, ways(['check', 'd.tenet.yaml']));
+}
+
+// ---- the frame of a plan, which random damage to a large plan almost never reaches -------------------------------------
+
+const FRAME = ['values', 'planned_values', 'configuration', 'prior_state', 'planned_values/root_module',
+  'planned_values/root_module/resources', 'planned_values/root_module/child_modules', 'prior_state/values',
+  'prior_state/values/root_module', 'prior_state/values/root_module/resources', 'prior_state/values/root_module/child_modules',
+  'configuration/root_module', 'configuration/root_module/resources', 'configuration/root_module/module_calls'];
+for (const path of FRAME) for (const value of [17, null, [], 'x', {}]) {
+  const dir = azure(`frame-${path}-${JSON.stringify(value)}`.replaceAll(/["\[\]{}]/g, c => `_${c.charCodeAt(0)}`));
+  const plan = JSON.parse(readFileSync(join(dir, 'plan.json'), 'utf8'));
+  const keys = path.split('/');
+  const holder = keys.slice(0, -1).reduce((at, key) => (at[key] ??= {}), plan);
+  holder[keys.at(-1)] = value;
+  write(dir, {'plan.json': JSON.stringify(plan)});
+  add(`frame ${path} ${JSON.stringify(value)}`, dir, [CHECK, TFSHOW]);
 }
 
 // ---- broken copies ----------------------------------------------------------------------------------------------------
@@ -196,9 +219,18 @@ async function compare(name, dir, command, i) {
   const said = `${name}: ${command.join(' ')}`;
   const notYet = ours.stderr.split('\n').filter(line => NOT_YET.test(line));
   const stderr = ours.stderr.split('\n').filter(line => !NOT_YET.test(line)).join('\n');
-  // Where the old code crashed, anything but a pass will do. A Python crash shows as its last lines: "did not run: ... KeyError: 'type'".
-  if (/Traceback|TypeError|RangeError|Cannot read prop|is not a function|is not iterable|did not run.*\b\w+Error\b/.test(old.stdout + old.stderr) && ours.code !== 0)
-    return {said, dir, kind: 'crashed'};
+  const passed = [ours.svg, ours.compare].some((svg, n) => svg !== [old.svg, old.compare][n] && svg?.includes('class="tenet-pass"') && svg !== BEFORE);
+  // Where the old code crashed, this one must refuse too: say a check did not run, or why it could not, and draw no pass.
+  // A Python crash shows as its last lines: "did not run: ... KeyError: 'type'".
+  if (/Traceback|TypeError|RangeError|Cannot read prop|is not a function|is not iterable|did not run.*\b\w+Error\b/.test(old.stdout + old.stderr)) {
+    if (ours.code === 2 && (/did not run/.test(ours.stdout) || stderr.trim()) && !passed) return {said, dir, kind: 'crashed'};
+    return {said, dir, kind: 'differ', differ: [`today's tool crashed; rust exit ${ours.code}: ${(ours.stdout + stderr).slice(0, 500)}`]};
+  }
+  // Pipeline rules are not run yet, so what they find is missing here. The run must still not pass, nor may a picture.
+  if (notYet.some(line => line.includes('pipeline'))) {
+    const differ = [...(ours.code === 2 ? [] : [`rust exit ${ours.code}`]), ...(ours.svg?.includes('class="tenet-pass"') ? ['the picture says pass'] : [])];
+    return {said, dir, kind: differ.length ? 'differ' : 'same', differ};
+  }
   // Decided in stage 3d: a plan of a shape Terraform never writes is refused, even where today's tool gets through.
   if (ours.code === 2 && old.code !== 2 && /did not run.*of the plan('s configuration)? (is|are) not (text|a map|a map or a list|a list|a list of names)\b/.test(ours.stdout.replaceAll('\\', '')))
     return {said, dir, kind: 'stricter'};

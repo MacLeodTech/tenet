@@ -363,6 +363,7 @@ pub fn run(
         Against::Deployment(_) => Vec::new(),
         _ => unwritten(&arch),
     };
+    let mut unrun = false;
     if let Against::Repo(repo) = against {
         found = accepted::apply(
             found,
@@ -377,6 +378,7 @@ pub fn run(
         if let Some((standards, sets)) = &loaded.standards
             && standards::has_pipeline_rules(standards, sets)?
         {
+            unrun = true;
             not_yet.push(
                 "tenet: this build does not yet run the pipeline rules of the standards".into(),
             );
@@ -410,7 +412,9 @@ pub fn run(
         }
     }
     all.extend(accepted::problems(&meta.accepted));
-    let svg = draw(&all, ran)?;
+    // With rules left unrun the picture, which outlives the exit code, must not say that all pass. A picture or list
+    // that is not written leaves the checks whole.
+    let svg = draw(&all, ran && !unrun)?;
     Ok(Outcome {
         arch,
         svg,

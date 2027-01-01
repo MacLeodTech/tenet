@@ -593,9 +593,19 @@ pub fn run(arch: &Value, options: &Options) -> Result<Report, String> {
         unnamed: Vec::new(),
     };
     let mut report = Report::default();
+    let mut shaped = false;
     for control in controls(arch)? {
-        run.control(&control, &mut report)
-            .map_err(|why| format!("control {}: {why}", py::string(&control.id)))?;
+        let done = run.control(&control, &mut report).and_then(|()| {
+            // Once a control has read the plan: what it found nothing in may not be what Terraform writes.
+            match run.plan.get() {
+                Some(Ok(plan)) if !shaped => {
+                    shaped = true;
+                    plan.shape()
+                }
+                _ => Ok(()),
+            }
+        });
+        done.map_err(|why| format!("control {}: {why}", py::string(&control.id)))?;
     }
     if options.kubernetes.is_some() && !run.manifests_read {
         run.out.assumed(&[

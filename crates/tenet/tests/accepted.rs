@@ -59,3 +59,26 @@ fn answers_as_the_current_tool_does() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_repository_at_the_root_of_the_disk_accepts_nothing() {
+    // Today's tool finds no file to be in it.
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().canonicalize().unwrap().join("a.rs");
+    write(&file, "let verify = false;\n");
+    let name = file.to_str().unwrap().trim_start_matches('/');
+    let design = temp.path().join("design.tenet.yaml");
+    write(&design, "nodes: {}\n");
+    let list = serde_json::json!([{"file": name, "control": "C1", "quote": "let verify = false;",
+        "reason": "r", "approved-by": "s", "expires": "2999-01-01"}]);
+    let finding = serde_json::json!({"severity": "error", "source": "enforce", "element": null, "control": "C1",
+        "message": "found", "file": name, "line": 1});
+    let places = Places {
+        repo: Path::new("/"),
+        design: &design,
+        text: "nodes: {}\n",
+    };
+    let found = accepted::apply(vec![finding.clone()], &list, "2027-01-01", &places).unwrap();
+    assert_eq!(found, [finding]);
+}
