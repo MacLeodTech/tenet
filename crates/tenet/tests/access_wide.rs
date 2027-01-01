@@ -1,5 +1,4 @@
-//! Grants on everything, with the cases of tests/test_access_wide*.py, and what of the other
-//! modules needs them.
+//! Grants on everything, with the cases of tests/test_access_wide*.py.
 mod common;
 
 use serde_json::json;
@@ -11,13 +10,9 @@ fn grants_on_everything() {
         "test_access_wide_ambiguous",
         "test_access_wide_instances",
         "test_access_wide_modules",
-        "test_access_forms",
-        "test_access_forms_instances",
-        "test_access_named_identity",
     ] {
         common::replay(module, |_| true);
     }
-    common::replay("focus_terraform", |_| true);
 }
 
 /// Every name, action, type and pattern the tables of `tools/wide.py` hold is held here.

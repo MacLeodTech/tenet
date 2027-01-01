@@ -2,32 +2,19 @@
 //! tests/test_access_forms.py and test_access_forms_instances.py.
 mod common;
 
-/// Cases that also need what a policy's text allows; each module is replayed whole there.
-const OTHERWISE: [&str; 7] = [
-    "Shapes.test_a_policy_whose_statement_is_one_map",
-    "InlineTexts.test_dynamic_blocks_leave_no_configuration",
-    "InlineTexts.test_names_that_are_not_constants",
-    "GoogleForms.test_a_project_iam_policy_reaches_by_role",
-    "InTheRole.test_each_instance_keeps_its_own",
-    "InTheRole.test_inline_policies",
-    "InTheRole.test_managed_policy_arns",
-];
-
 #[test]
 fn grants_in_other_forms() {
-    common::replay("test_access_forms", |t| !OTHERWISE.contains(&t));
+    common::replay("test_access_forms", |_| true);
 }
 
 #[test]
 fn grants_in_other_forms_with_instances() {
-    common::replay("test_access_forms_instances", |t| !OTHERWISE.contains(&t));
+    common::replay("test_access_forms_instances", |_| true);
 }
 
 #[test]
 fn values_of_other_types() {
-    common::replay("focus_terraform", |t| {
-        t.starts_with("Shapes.") && !OTHERWISE.contains(&t)
-    });
+    common::replay("focus_terraform", |t| t.starts_with("Shapes."));
 }
 
 #[test]

@@ -1,16 +1,21 @@
 //! `tools/access.py`: what the parts of a Terraform plan are given access to. A plan shows what is
 //! allowed, not what talks to what.
 
+pub mod azure;
 pub mod forms;
+pub mod google;
 pub mod grants;
+pub mod groups;
+pub mod network;
 pub mod wide;
 
 use super::refs::{self, arguments};
 use super::{Plan, Resources};
+use super::{items, modules, text};
 use crate::py;
 use indexmap::IndexMap;
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path as FsPath;
 
 /// Arguments, at any depth, that name an identity the running code does not hold.
@@ -27,6 +32,45 @@ const NOT_HELD_SETTINGS: &str = "app_settings";
 pub type Holders = IndexMap<String, Vec<Value>>;
 /// (source parts, destination parts, the grants or rules that say so)
 pub type Path = (Vec<Value>, Vec<Value>, Vec<String>);
+
+/// Paths network rules may allow between resources, in one plan.
+const ALLOWED: usize = 1_000_000;
+
+/// {resource block: its expressions, as the configuration holds them}, data sources left out.
+fn expressions_of(plan: &Plan) -> Result<HashMap<String, &Value>, String> {
+    let mut found = HashMap::new();
+    for (prefix, module) in modules(plan.configuration())? {
+        for r in items(&module["resources"], "\"resources\"")? {
+            if r["mode"] != "data" {
+                let address = text(&r["address"], "a resource's \"address\"")?;
+                found.insert(format!("{prefix}{address}"), &r["expressions"]);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// What network rules say between resources.
+#[derive(Default)]
+pub struct Allowed {
+    /// (Source address, destination address, rule)
+    pub paths: BTreeSet<(String, String, String)>,
+    /// Rules that could not be traced.
+    pub untraced: BTreeSet<String>,
+    /// Resources whose membership could not be told.
+    pub unclear: BTreeSet<String>,
+}
+
+impl Allowed {
+    fn add(&mut self, from: &str, to: &str, rule: &str) -> Result<(), String> {
+        if self.paths.len() >= ALLOWED {
+            return Err("the plan's rules allow too many paths to list".into());
+        }
+        self.paths
+            .insert((from.to_string(), to.to_string(), rule.to_string()));
+        Ok(())
+    }
+}
 
 /// The parts at both ends of a path, and what allows it.
 type Ends = (Vec<Value>, Vec<Value>, BTreeSet<String>);
@@ -131,10 +175,33 @@ pub fn find(
     }
     skipped.extend(unsure);
     skipped.extend(unclear);
-    if !skipped.is_empty() {
-        let skipped: BTreeSet<String> = skipped.iter().map(|s| forms::plain(s)).collect();
-        let skipped: Vec<String> = skipped.into_iter().collect();
-        notes.push(format!("grants not traced: {}", skipped.join(", ")));
+    let sg = groups::allowed_in(plan, resources, holders)?;
+    for (source, target, rule) in &sg.paths {
+        paths.add(source, &[target], rule, false);
+    }
+    let (between, connected) = network::allowed_in(plan, resources, holders)?;
+    for (source, target, rule) in &between.paths {
+        paths.add(source, &[target], rule, false);
+    }
+    let all = |set: &BTreeSet<String>| {
+        let all: Vec<&str> = set.iter().map(String::as_str).collect();
+        all.join(", ")
+    };
+    let skipped: BTreeSet<String> = skipped.iter().map(|s| forms::plain(s)).collect();
+    for (set, what) in [
+        (&between.untraced, "network rules not traced"),
+        (&between.unclear, "network membership not determined for"),
+        (
+            &connected,
+            "Google's own connector rules also let these reach everything on their network",
+        ),
+        (&skipped, "grants not traced"),
+        (&sg.untraced, "security group rules not traced"),
+        (&sg.unclear, "security groups not determined for"),
+    ] {
+        if !set.is_empty() {
+            notes.push(format!("{what}: {}", all(set)));
+        }
     }
     let paths = paths
         .found
