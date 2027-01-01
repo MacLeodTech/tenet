@@ -9,13 +9,16 @@ use crate::paths;
 use crate::py;
 use crate::report;
 use crate::validate::{self, documents, documents::Documents};
+use crate::watch;
 use crate::write;
 use serde_json::Value;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 const USAGE: &str = "usage:
   tenet render <file.yaml> [--library <dir>]... [--update-standards] [--locked] [--offline] [--format text|json|markdown]
+  tenet watch <file.yaml>   the same as render, again on each save (Ctrl+C to stop)
   tenet validate --arch <file> [--pattern <file>] [--url-map <file>] [--strict] [--format text|json]
   tenet enforce --arch <file> --repo <dir> [--compose <file>] [--tfshow <plan.json>] [--tf-dir <dir>] [--kubernetes <path>] [--only compose|terraform|kubernetes] [--strict] [--json]
   tenet enforce --arch <file> --model-only [--strict] [--json]
@@ -27,6 +30,7 @@ const USAGE: &str = "usage:
 pub fn run(args: &[String]) -> u8 {
     match args.first().map(String::as_str) {
         Some("render") => render_command(&args[1..]),
+        Some("watch") => watch_command(&args[1..]),
         Some("validate") => validate_command(&args[1..]),
         Some("design") => design_command(&args[1..]),
         Some("enforce") => enforce_command(&args[1..]),
@@ -213,6 +217,43 @@ fn render_command(args: &[String]) -> u8 {
         return 2;
     }
     u8::from(outcome.findings.iter().any(|f| f["severity"] == "error"))
+}
+
+fn watch_command(args: &[String]) -> u8 {
+    let asked = match drawing("watch", args) {
+        Ok(asked) => asked,
+        Err(code) => return code,
+    };
+    let say = |text: &str| {
+        let _ = writeln!(std::io::stdout(), "{text}");
+    };
+    say(&format!(
+        "Watching {}. Ctrl+C to stop.",
+        asked.file.display()
+    ));
+    let done = |pass| {
+        let now = chrono::Local::now().format("%H:%M:%S");
+        match pass {
+            watch::Pass::Failed(message) => say(&format!("[{now}] {message}")),
+            watch::Pass::Checked {
+                findings,
+                ran,
+                not_yet,
+            } => {
+                let text = if ran || !findings.is_empty() {
+                    report::format(&findings, asked.style)
+                } else {
+                    "checks did not run".into()
+                };
+                say(&format!("[{now}] {text}"));
+                for line in not_yet {
+                    eprintln!("{line}");
+                }
+            }
+        }
+    };
+    watch::watch(&asked.file, &asked.options, done, &AtomicBool::new(false));
+    0
 }
 
 /// One line of JSON for each design named. Exit 1 if any could not be read.

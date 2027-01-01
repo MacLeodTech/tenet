@@ -15,5 +15,6 @@ pub mod py;
 pub mod report;
 pub mod terraform;
 pub mod validate;
+pub mod watch;
 pub mod write;
 pub mod yaml11;
