@@ -359,3 +359,27 @@ fn links_in_a_folder_are_refused_and_a_missing_path_is_said() {
         Err("gone.yaml: cannot be read (FileNotFoundError)".into())
     );
 }
+
+const POD: &str = "{apiVersion: v1, kind: Pod, metadata: {name: db}}";
+
+#[test]
+fn a_list_reached_through_aliases_is_opened_once() {
+    let mut text = format!(
+        "apiVersion: v1\nkind: List\nitems:\n- &a {{apiVersion: v1, kind: List, items: [{POD}]}}\n"
+    );
+    let mut inner = "a";
+    for name in ["b", "c", "d"] {
+        let aliases = vec![format!("*{inner}"); 22].join(", ");
+        text.push_str(&format!(
+            "- &{name} {{apiVersion: v1, kind: List, items: [{aliases}]}}\n"
+        ));
+        inner = name;
+    }
+    assert_eq!(names(&one(&text)), ["Pod db"]);
+}
+
+#[test]
+fn a_workload_named_again_by_an_alias_is_there_again() {
+    let text = format!("apiVersion: v1\nkind: List\nitems: [&p {POD}, *p]\n");
+    assert_eq!(names(&one(&text)), ["Pod db", "Pod db"]);
+}

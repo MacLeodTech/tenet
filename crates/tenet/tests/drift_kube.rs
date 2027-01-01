@@ -502,3 +502,23 @@ fn the_command_exits_as_python_does() {
     );
     assert_eq!(run(&["--kubernetes", "a.yaml", "--compose", "a.yaml"]).0, 2);
 }
+
+#[test]
+fn many_copies_of_two_workloads_are_compared_without_delay() {
+    let pods: String = ["api", "db"]
+        .iter()
+        .map(|name| {
+            let pod = format!("{{apiVersion: v1, kind: Pod, metadata: {{name: {name}}}}}");
+            let more = format!(", *{name}").repeat(399);
+            format!("- &{name} {pod}\n- {{apiVersion: v1, kind: List, items: [*{name}{more}]}}\n")
+        })
+        .collect();
+    let dir = common::scratch();
+    std::fs::write(
+        dir.join("a.yaml"),
+        format!("apiVersion: v1\nkind: List\nitems:\n{pods}"),
+    )
+    .unwrap();
+    let arch = json!({"nodes": [part("api"), part("db")], "relationships": []});
+    assert!(drift::kubernetes(&arch, &dir).is_ok());
+}
