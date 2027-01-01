@@ -174,6 +174,20 @@ impl Documents {
         })
     }
 
+    /// Maps one more URL, as a line of a URL map file does.
+    pub fn map(&mut self, url: &str, path: &Path, found: Result<Value, String>) {
+        // A document that cannot be read is left out: whatever needs it then fails.
+        if let Ok(value) = found {
+            let value = Rc::new(value);
+            let loaded = self.loaded.get_mut();
+            if let Some(id) = value["$id"].as_str() {
+                loaded.insert(id.to_string(), value.clone());
+            }
+            loaded.insert(url.to_string(), value);
+        }
+        self.mapped.insert(url.to_string(), path.to_path_buf());
+    }
+
     /// A schema that a document names. CALM takes a local file only if it has an `$id`, and
     /// takes none of JSON Schema's own.
     pub fn load_schema(&self, reference: &str) -> Result<Rc<Value>, String> {

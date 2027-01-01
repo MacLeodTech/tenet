@@ -8,9 +8,31 @@ pub struct Args(HashMap<String, Vec<String>>);
 impl Args {
     /// `valued` take a value, `flags` do not. Anything else is an error.
     pub fn parse(args: &[String], valued: &[&str], flags: &[&str]) -> Result<Args, String> {
+        let (found, rest) = Args::split(args, valued, flags)?;
+        match rest.first() {
+            Some(arg) => Err(format!("unrecognized argument: {arg}")),
+            None => Ok(found),
+        }
+    }
+
+    /// The options, and the arguments that are none: a file, for the commands that take one by itself.
+    pub fn split(
+        args: &[String],
+        valued: &[&str],
+        flags: &[&str],
+    ) -> Result<(Args, Vec<String>), String> {
         let mut found: HashMap<String, Vec<String>> = HashMap::new();
+        let mut rest = Vec::new();
         let mut args = args.iter();
         while let Some(arg) = args.next() {
+            if arg == "--" {
+                rest.extend(args.cloned());
+                break;
+            }
+            if !arg.starts_with('-') {
+                rest.push(arg.clone());
+                continue;
+            }
             let (name, given) = match arg.split_once('=') {
                 Some((name, value)) if arg.starts_with("--") => (name, Some(value.to_string())),
                 _ => (arg.as_str(), None),
@@ -25,7 +47,7 @@ impl Args {
             };
             found.entry(name.to_string()).or_default().push(value);
         }
-        Ok(Args(found))
+        Ok((Args(found), rest))
     }
 
     pub fn has(&self, name: &str) -> bool {

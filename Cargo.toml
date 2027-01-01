@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/tenet"]
+members = ["crates/elk", "crates/tenet"]
 exclude = ["editors/zed"]
 resolver = "3"
 

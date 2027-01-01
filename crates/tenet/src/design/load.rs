@@ -51,7 +51,7 @@ impl From<String> for Failed {
 
 pub struct Loaded {
     pub library: Library,
-    standards: Option<(Standards, Vec<String>)>,
+    pub(crate) standards: Option<(Standards, Vec<String>)>,
     pub warnings: Vec<String>,
 }
 

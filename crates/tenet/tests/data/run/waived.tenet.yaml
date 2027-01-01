@@ -1,0 +1,19 @@
+title: Waived
+description: A web app, an API and its database
+nodes:
+  shop: {type: system, name: Order system, contains: [web, api, db], controls: [SEC-SECRET-01]}
+  customer: {type: actor, name: Customer}
+  web: {type: webclient, name: Web app}
+  api: {type: service, name: Orders API, controls: [SEC-AUTHN-01, {SEC-LOG-01: {retention-days: 1}}]}
+  db: {type: database, name: Orders database, controls: [SEC-DATA-01]}
+connects:
+  - customer -> web: HTTPS
+  - web -> api: {protocol: HTTPS, controls: [SEC-TLS-01]}
+  - api -> db: JDBC
+waivers:
+  - {control: SEC-LOG-01, element: api, reason: batch only, approved-by: security, expires: 2020-03-01}
+  - {control: SEC-TLS-01, element: web-api, reason: legacy, approved-by: security, expires: 2099-03-01}
+  - {control: SEC-TLS-01, element: nobody}
+accepted:
+  - {control: SEC-TLS-01, reason: x}
+  - nonsense

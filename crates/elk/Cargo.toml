@@ -1,0 +1,15 @@
+[package]
+name = "elk"
+version.workspace = true
+edition.workspace = true
+license = "EPL-2.0"
+repository.workspace = true
+publish = false
+
+[dependencies]
+indexmap = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "unbounded_depth"] }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["arbitrary_precision"] }
