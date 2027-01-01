@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 
-use crate::check;
+use crate::check::{self, Against};
 use crate::design::load::{Failed, Options};
 use crate::draw::with_banner;
 use crate::{report, write};
@@ -42,7 +42,7 @@ fn stamp(file: &Path) -> Stamp {
 
 fn pass(file: &Path, options: &Options, on_done: &mut impl FnMut(Pass)) {
     let svg = write::beside(file, ".svg");
-    let done = check::run(file, options, &mut |arch, draft| {
+    let done = check::run(file, options, &Against::Design, &mut |arch, draft| {
         let text = format!("{}\n", crate::design::js::pretty(arch));
         write::named(&write::beside(file, ".architecture.json"), text.as_bytes())?;
         write::named(&svg, draft.as_bytes())
@@ -53,7 +53,7 @@ fn pass(file: &Path, options: &Options, on_done: &mut impl FnMut(Pass)) {
     });
     match done {
         Ok(outcome) => on_done(Pass::Checked {
-            not_yet: check::not_yet(&outcome.arch),
+            not_yet: outcome.not_yet,
             findings: outcome.findings,
             ran: outcome.ran,
         }),

@@ -1,8 +1,11 @@
-//! One run of the checks on a design: `run` of `pipeline.mjs` and `checkDesign` of `check.mjs`. Repository checks,
-//! accepted findings and pipeline rules come with `check` itself.
+//! One run of the checks on a design: `run` of `pipeline.mjs` and `checkDesign` of `check.mjs`. Pipeline rules are
+//! not run yet: a run that would need them says so.
 
 pub mod accepted;
+mod against;
 pub mod waivers;
+
+pub use against::{Against, Deployed, Deployment, Repo};
 
 use std::path::{Path, PathBuf};
 
@@ -25,6 +28,8 @@ pub struct Outcome {
     pub findings: Vec<Value>,
     /// Whether every check ran.
     pub ran: bool,
+    /// What was asked for that this build does not do: a line for each. With any, the run is no pass.
+    pub not_yet: Vec<String>,
 }
 
 fn finding(severity: &str, source: &str, element: Value, control: Value, message: String) -> Value {
@@ -224,8 +229,8 @@ fn unique(findings: Vec<Value>) -> Vec<Value> {
     kept.into_values().collect()
 }
 
-/// What a design asks `render` for that this build does not write yet.
-pub fn not_yet(arch: &Value) -> Vec<String> {
+/// What a design asks `render` and `check` for that this build does not write yet.
+fn unwritten(arch: &Value) -> Vec<String> {
     let journeys = arch.get("flow-style").is_some()
         && arch
             .get("flows")
@@ -255,6 +260,7 @@ pub fn today() -> String {
 pub fn run(
     file: &Path,
     options: &Options,
+    against: &Against,
     on_draft: &mut dyn FnMut(&Value, &str) -> Result<(), String>,
 ) -> Result<Outcome, Failed> {
     let bytes =
@@ -290,11 +296,18 @@ pub fn run(
         let name = name.file_name().unwrap_or_default().to_string_lossy();
         arch["$id"] = format!("https://example.invalid/{name}").into();
     }
+    let (passed, subtitle) = match against {
+        Against::Deployment(_) => (
+            Some("No errors against the deployment"),
+            Some("Compared with what is deployed"),
+        ),
+        _ => (None, None),
+    };
     let draw = |findings: &[Value], checked: bool| {
         let options = Picture {
             checked,
-            passed: None,
-            subtitle: None,
+            passed: passed.filter(|_| checked),
+            subtitle,
         };
         picture(&arch, findings, &options).map_err(|why| {
             let name = file.file_name().unwrap_or_default().to_string_lossy();
@@ -317,6 +330,20 @@ pub fn run(
         ran &= done;
     }
 
+    match against {
+        Against::Design => {}
+        Against::Repo(repo) => {
+            let (found, done) = against::repository(&read, repo);
+            checks.extend(found);
+            ran &= done;
+        }
+        Against::Deployment(deployment) => {
+            let (found, done) = against::deployment(&read, deployment)?;
+            checks.extend(found);
+            ran &= done;
+        }
+    }
+
     // Nothing connects to a firewall: it stands on a border, so CALM's warning about that says nothing.
     let walls: Vec<String> = zones::zones_of(&arch)
         .map(|_| zones::firewalls(&arch).into_iter().collect())
@@ -331,6 +358,30 @@ pub fn run(
                 .as_str()
                 .is_some_and(|m| m.contains("is not referenced by any relationships")))
     });
+    let mut not_yet = match against {
+        // A comparison writes none of the pictures and lists that are missing.
+        Against::Deployment(_) => Vec::new(),
+        _ => unwritten(&arch),
+    };
+    if let Against::Repo(repo) = against {
+        found = accepted::apply(
+            found,
+            &meta.accepted,
+            &today(),
+            &accepted::Places {
+                repo: &repo.repo,
+                design: &resolve(Path::new("."), file),
+                text: &text,
+            },
+        )?;
+        if let Some((standards, sets)) = &loaded.standards
+            && standards::has_pipeline_rules(standards, sets)?
+        {
+            not_yet.push(
+                "tenet: this build does not yet run the pipeline rules of the standards".into(),
+            );
+        }
+    }
     // Without pipeline rules a waiver for one has nothing to cover, and is left for the run that has them. A waiver
     // of the rule width, or of a real rule, is judged by "tenet rules"; here only a broken one is worth saying.
     let kept: Vec<Value> = meta
@@ -365,5 +416,6 @@ pub fn run(
         svg,
         findings: all,
         ran,
+        not_yet,
     })
 }

@@ -11,7 +11,12 @@ use tenet::design::zones::only_environment;
 fn landing_zones() -> Value {
     let design = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/landing-zones/design.tenet.yaml");
-    let Ok(outcome) = check::run(&design, &Options::default(), &mut |_, _| Ok(())) else {
+    let Ok(outcome) = check::run(
+        &design,
+        &Options::default(),
+        &check::Against::Design,
+        &mut |_, _| Ok(()),
+    ) else {
         panic!("the example was not read");
     };
     outcome.arch

@@ -200,12 +200,14 @@ fn render_command(args: &[String]) -> u8 {
             design::load::Failed::Other(why)
         })
     };
-    let done = check::run(&asked.file, &asked.options, &mut |_, _| Ok(())).and_then(|outcome| {
-        let arch = format!("{}\n", design::js::pretty(&outcome.arch));
-        save(&write::beside(&asked.file, ".architecture.json"), &arch)?;
-        save(&svg, &outcome.svg)?;
-        Ok(outcome)
-    });
+    let against = check::Against::Design;
+    let done =
+        check::run(&asked.file, &asked.options, &against, &mut |_, _| Ok(())).and_then(|outcome| {
+            let arch = format!("{}\n", design::js::pretty(&outcome.arch));
+            save(&write::beside(&asked.file, ".architecture.json"), &arch)?;
+            save(&svg, &outcome.svg)?;
+            Ok(outcome)
+        });
     let outcome = match done {
         Ok(outcome) => outcome,
         Err(failed) => {
@@ -237,11 +239,10 @@ fn render_command(args: &[String]) -> u8 {
     if !outcome.findings.is_empty() || outcome.ran {
         say(&report::format(&outcome.findings, asked.style));
     }
-    let not_yet = check::not_yet(&outcome.arch);
-    for line in &not_yet {
+    for line in &outcome.not_yet {
         eprintln!("{line}");
     }
-    if !outcome.ran || !not_yet.is_empty() {
+    if !outcome.ran || !outcome.not_yet.is_empty() {
         return 2;
     }
     u8::from(outcome.findings.iter().any(|f| f["severity"] == "error"))

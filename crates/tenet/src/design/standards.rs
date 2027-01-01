@@ -278,6 +278,17 @@ pub fn evaluate(
     Ok(findings)
 }
 
+/// Whether the sets have rules for the pipeline, which only a check of a repository runs.
+pub fn has_pipeline_rules(standards: &Standards, sets: &[String]) -> Result<bool, String> {
+    for name in sets {
+        let rules = rules_of(standards, name)?;
+        if rules.iter().any(|rule| matches!(rule, Rule::Pipeline)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub fn patterns_for(standards: &Standards, sets: &[String]) -> Result<Vec<PathBuf>, String> {
     let mut found: Vec<PathBuf> = Vec::new();
     for name in sets {
