@@ -269,3 +269,29 @@ fn a_picture_cut_short_is_not_left_behind() {
         );
     }
 }
+
+#[test]
+fn options_may_come_before_the_command() {
+    let (folder, file) = project(GOOD);
+    let file = file.to_str().unwrap();
+    for args in [
+        &["--format", "json", "render", file][..],
+        &["--locked", "render", file],
+        &["--format=json", "--", "render", file],
+        &["render", "--", file],
+    ] {
+        let run = tenet(args);
+        assert_eq!(run.code, 0, "{args:?}: {}", run.err);
+    }
+    assert!(folder.join("orders.svg").exists());
+    assert_eq!(tenet(&["--format", "json", "render", file]).out, "[]\n");
+    // A value is not the command, and an unknown option is still refused.
+    for args in [
+        &["--library", "render", file][..],
+        &["--bogus", "render", file],
+        &["--format", "render", file],
+        &["--locked", "validate", file],
+    ] {
+        assert_eq!(tenet(args).code, 2, "{args:?}");
+    }
+}

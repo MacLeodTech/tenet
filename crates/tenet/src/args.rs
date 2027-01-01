@@ -25,6 +25,10 @@ impl Args {
         let mut rest = Vec::new();
         let mut args = args.iter();
         while let Some(arg) = args.next() {
+            if arg == "--" {
+                rest.extend(args.cloned());
+                break;
+            }
             if !arg.starts_with('-') {
                 rest.push(arg.clone());
                 continue;

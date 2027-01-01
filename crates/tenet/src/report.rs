@@ -68,10 +68,20 @@ pub fn lines(text: &str) -> String {
 /// emphasis, and file names are full of them.
 pub fn markdown(text: &str) -> String {
     static MARK: LazyLock<Regex> = LazyLock::new(|| fixed(r"[\\`*_\[\]<>|~&]"));
-    static WITHIN: LazyLock<Regex> =
-        LazyLock::new(|| fixed(r"(?<=[0-9A-Za-z_])\\_(?=[0-9A-Za-z_])"));
     let escaped = MARK.replace_all(&printable(text), r"\${0}").into_owned();
-    WITHIN.replace_all(&escaped, "_").into_owned()
+    // Not a pattern that looks behind: one gives up, and stops the program, on a long enough name.
+    let word = |c: Option<&u8>| c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_');
+    let bytes = escaped.as_bytes();
+    let mut out = String::with_capacity(escaped.len());
+    let mut from = 0;
+    for (at, _) in escaped.match_indices("\\_") {
+        if at > 0 && word(bytes.get(at - 1)) && word(bytes.get(at + 2)) {
+            out.push_str(&escaped[from..at]);
+            from = at + 1;
+        }
+    }
+    out.push_str(&escaped[from..]);
+    out
 }
 
 /// `String(value ?? '')`.

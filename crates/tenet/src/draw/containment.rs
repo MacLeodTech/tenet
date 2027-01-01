@@ -96,7 +96,7 @@ pub fn edges(rel: &Value, into: &mut Vec<Edge>) {
     if let Some(kind) = flat(rel) {
         return one(
             named(rel.get("source")),
-            named(rel.get("target")),
+            named(rel.get("destination")),
             kind,
             into,
         );

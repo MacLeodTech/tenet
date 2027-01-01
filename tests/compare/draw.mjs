@@ -171,9 +171,14 @@ const outputs = file => {
 };
 const text = file => existsSync(file) ? readFileSync(file, 'utf8') : null;
 
-async function compare([name, file, before]) {
+/** The ways a command is written, taken in turn. */
+const WAYS = [file => ['render', file], file => ['render', file, '--format', 'json'], file => ['render', file, '--format=markdown'],
+  file => ['--format', 'json', 'render', file], file => ['--locked', 'render', '--', file]];
+
+async function compare([name, file, before], i) {
   const results = [];
-  for (const [program, args] of [[process.execPath, [NODE, 'render', file]], [RUST, ['render', file]]]) {
+  const way = WAYS[i % WAYS.length](file);
+  for (const [program, args] of [[process.execPath, [NODE, ...way]], [RUST, way]]) {
     const {svg, json} = outputs(file);
     for (const output of [svg, json]) rmSync(output, {force: true});
     // A picture from before, for an error to sit its banner on.
@@ -187,6 +192,12 @@ async function compare([name, file, before]) {
   if (/TypeError|RangeError|Cannot read prop|is not a function|is not iterable/.test(old.stdout + old.stderr) && ours.code !== 0)
     return {name, file, kind: 'crashed'};
   const differ = [];
+  // Each says in its own words that it loads no URL: the verdict is what must agree.
+  if (name.startsWith('url ')) {
+    const passes = r => r.svg?.includes('All design checks pass') ?? false;
+    if (old.code !== 1 || ours.code !== 1 || passes(old) || passes(ours)) differ.push(`exit ${old.code}, rust ${ours.code}`);
+    return {name, file, kind: differ.length ? 'differ' : 'refused', differ};
+  }
   if (old.code !== ours.code && !(notYet.length && ours.code === 2)) differ.push(`exit ${old.code}, rust ${ours.code}`);
   if (old.stdout !== ours.stdout) differ.push(`stdout\n      now:  ${old.stdout.slice(0, 500)}\n      rust: ${ours.stdout.slice(0, 500)}`);
   if (old.stderr !== stderr) differ.push(`stderr\n      now:  ${old.stderr.slice(0, 400)}\n      rust: ${stderr.slice(0, 400)}`);
@@ -304,6 +315,13 @@ for (let i = 0; i < Number(values.broken); i++) {
   cases.push([`${name} broken ${i}`, at, i % 5 === 0 ? '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40" viewBox="0 0 120 40">\n<text x="1" y="1" class="tenet-pass">ok</text>\n</svg>' : undefined]);
 }
 
+// A document named by a URL is loaded by neither.
+for (let i = 0; i < 5; i++) {
+  const file = join(work, 'designs', `url-${i}.tenet.yaml`);
+  writeFileSync(file, 'nodes:\n  a: {type: service, details: {detailed-architecture: "https://example.invalid/d.json"}}\n');
+  cases.push([`url ${i}`, file]);
+}
+
 // The self-check draws one design of its own.
 const probe = join(work, 'designs', 'probe.tenet.yaml');
 writeFileSync(probe, 'nodes:\n  a: {type: service}\n  b: {type: service}\nconnects:\n  - a -> b: HTTPS\n');
@@ -315,7 +333,10 @@ const chosen = cases.filter(([name]) => !values.only || name.includes(values.onl
 const results = [];
 let taken = 0;
 await Promise.all(Array.from({length: Math.max(1, availableParallelism() - 2)}, async () => {
-  while (taken < chosen.length) results.push(await compare(chosen[taken++]));
+  while (taken < chosen.length) {
+    const i = taken++;
+    results.push(await compare(chosen[i], i));
+  }
 }));
 const count = kind => results.filter(r => r.kind === kind).length;
 const differ = results.filter(r => r.kind === 'differ');

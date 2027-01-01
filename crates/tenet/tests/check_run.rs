@@ -171,3 +171,18 @@ fn files_are_named_after_the_design() {
         );
     }
 }
+
+#[test]
+fn a_very_long_name_does_not_stop_a_markdown_report() {
+    let long = "a_".repeat(1_000_000);
+    let out = tenet::report::markdown(&long);
+    assert_eq!(
+        out.len(),
+        long.len() + 1,
+        "only the last underscore is escaped"
+    );
+    assert!(out.ends_with("a\\_"));
+    assert_eq!(tenet::report::markdown("a__b_ _c"), "a\\__b\\_ \\_c");
+    let plain = "a".repeat(1_500_000);
+    assert_eq!(tenet::report::markdown(&plain), plain);
+}

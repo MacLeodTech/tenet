@@ -322,3 +322,15 @@ fn a_broken_graph_is_an_error() {
         place(&json!({"nodes": nodes(&["a"]), "relationships": [holds("h", "a", &["a"])]}));
     assert_eq!(placed.boxes.len(), 1);
 }
+
+#[test]
+fn a_relationship_in_the_flat_form_keeps_its_line() {
+    let flat = json!({"unique-id": "r", "relationship-type": "connects", "source": "a", "destination": "b"});
+    let mut found = Vec::new();
+    tenet::draw::containment::edges(&flat, &mut found);
+    let ends: Vec<(&str, &str)> = found
+        .iter()
+        .map(|e| (e.source.as_str(), e.target.as_str()))
+        .collect();
+    assert_eq!(ends, [("a", "b")]);
+}

@@ -37,6 +37,34 @@ pub fn run(args: &[String]) -> u8 {
         Some("drift") => drift_command(&args[1..]),
         Some("paths") => paths_command(&args[1..]),
         Some("add-control") => add_control_command(&args[1..]),
+        Some(first) if first.starts_with('-') => options_first(args),
+        _ => usage(),
+    }
+}
+
+/// `render` and `watch` take their options before the command too, as today's tool does.
+fn options_first(args: &[String]) -> u8 {
+    let mut value = false;
+    let mut command = None;
+    for (at, arg) in args.iter().enumerate() {
+        if arg == "--" {
+            command = Some(at + 1).filter(|at| *at < args.len());
+            break;
+        }
+        if value {
+            value = false;
+        } else if arg.starts_with('-') {
+            value = VALUED.contains(&arg.as_str()) || arg == "--manifests";
+        } else {
+            command = Some(at);
+            break;
+        }
+    }
+    let Some(at) = command else { return usage() };
+    let mut rest = args.to_vec();
+    match rest.remove(at).as_str() {
+        "render" => render_command(&rest),
+        "watch" => watch_command(&rest),
         _ => usage(),
     }
 }
