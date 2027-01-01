@@ -1,24 +1,21 @@
 use crate::add_control;
 use crate::args::Args;
-use crate::check;
+use crate::commands;
 use crate::design;
-use crate::draw;
 use crate::drift;
 use crate::enforce;
 use crate::paths;
 use crate::py;
-use crate::report;
 use crate::validate::{self, documents, documents::Documents};
-use crate::watch;
-use crate::write;
 use serde_json::Value;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 
-const USAGE: &str = "usage:
+pub(crate) const USAGE: &str = "usage:
   tenet render <file.yaml> [--library <dir>]... [--update-standards] [--locked] [--offline] [--format text|json|markdown]
   tenet watch <file.yaml>   the same as render, again on each save (Ctrl+C to stop)
+  tenet check <file.yaml> [--repo <dir>] [--compose <file>] [--tfshow <plan.json>] [--kubernetes <path>] [--strict]
+  tenet compare <file.yaml> (--compose <file> | --tfshow <plan.json> [--tf-dir <dir>] | --kubernetes <path>) [--repo <dir>] [--environment <name>] [--strict]
   tenet validate --arch <file> [--pattern <file>] [--url-map <file>] [--strict] [--format text|json]
   tenet enforce --arch <file> --repo <dir> [--compose <file>] [--tfshow <plan.json>] [--tf-dir <dir>] [--kubernetes <path>] [--only compose|terraform|kubernetes] [--strict] [--json]
   tenet enforce --arch <file> --model-only [--strict] [--json]
@@ -29,8 +26,10 @@ const USAGE: &str = "usage:
 /// Runs one command and gives the exit code.
 pub fn run(args: &[String]) -> u8 {
     match args.first().map(String::as_str) {
-        Some("render") => render_command(&args[1..]),
-        Some("watch") => watch_command(&args[1..]),
+        Some("render") => commands::render(&args[1..]),
+        Some("watch") => commands::watch(&args[1..]),
+        Some("check") => commands::check(&args[1..]),
+        Some("compare") => commands::compare(&args[1..]),
         Some("validate") => validate_command(&args[1..]),
         Some("design") => design_command(&args[1..]),
         Some("enforce") => enforce_command(&args[1..]),
@@ -42,7 +41,7 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-/// `render` and `watch` take their options before the command too, as today's tool does.
+/// The design commands take their options before the command too, as today's tool does.
 fn options_first(args: &[String]) -> u8 {
     let mut value = false;
     let mut command = None;
@@ -54,7 +53,7 @@ fn options_first(args: &[String]) -> u8 {
         if value {
             value = false;
         } else if arg.starts_with('-') {
-            value = VALUED.contains(&arg.as_str()) || arg == "--manifests";
+            value = commands::takes_value(arg);
         } else {
             command = Some(at);
             break;
@@ -63,226 +62,17 @@ fn options_first(args: &[String]) -> u8 {
     let Some(at) = command else { return usage() };
     let mut rest = args.to_vec();
     match rest.remove(at).as_str() {
-        "render" => render_command(&rest),
-        "watch" => watch_command(&rest),
+        "render" => commands::render(&rest),
+        "watch" => commands::watch(&rest),
+        "check" => commands::check(&rest),
+        "compare" => commands::compare(&rest),
         _ => usage(),
     }
 }
 
-fn usage() -> u8 {
+pub(crate) fn usage() -> u8 {
     eprintln!("{USAGE}");
     2
-}
-
-/// Every option the design commands of today's tool know: one that does not apply is taken and ignored, and the
-/// ones that would read as a check that was made are refused.
-const VALUED: [&str; 14] = [
-    "--library",
-    "--format",
-    "--design",
-    "--repo",
-    "--compose",
-    "--tfshow",
-    "--kubernetes",
-    "--arm",
-    "--cloudformation",
-    "--against",
-    "--add",
-    "--out",
-    "--tf-dir",
-    "--environment",
-];
-const FLAGS: [&str; 9] = [
-    "--update-standards",
-    "--update-approval",
-    "--locked",
-    "--offline",
-    "--strict",
-    "--check",
-    "--stdio",
-    "--views",
-    "--preview",
-];
-
-/// What `render` and `watch` were asked for.
-struct Drawing {
-    file: PathBuf,
-    options: design::load::Options,
-    style: report::Style,
-}
-
-/// The design named and the options, or the exit code after saying why not.
-fn drawing(command: &str, args: &[String]) -> Result<Drawing, u8> {
-    let valued: Vec<&str> = VALUED.into_iter().chain(["--manifests"]).collect();
-    let (args, files) = Args::split(args, &valued, &FLAGS).map_err(|why| {
-        eprintln!("{why}\n\n{USAGE}");
-        2
-    })?;
-    if let Some(folder) = args
-        .get("--tf-dir")
-        .filter(|f| !f.is_empty() && !Path::new(f).is_dir())
-    {
-        eprintln!("--tf-dir is not a directory: {folder}");
-        return Err(2);
-    }
-    let style = match args.get("--format").unwrap_or("text") {
-        "text" => Some(report::Style::Text),
-        "json" => Some(report::Style::Json),
-        "markdown" => Some(report::Style::Markdown),
-        _ => None,
-    };
-    let refused = [
-        "--against",
-        "--kubernetes",
-        "--tf-dir",
-        "--environment",
-        "--check",
-        "--update-approval",
-        "--strict",
-    ];
-    let pinned = args.has("--locked") && args.has("--update-standards");
-    let (Some(style), [file]) = (style, files.as_slice()) else {
-        return Err(usage());
-    };
-    if refused.iter().any(|name| args.has(name))
-        || pinned
-        || command == "watch" && args.has("--update-standards")
-    {
-        return Err(usage());
-    }
-    if !file.to_ascii_lowercase().ends_with(".yaml") && !file.to_ascii_lowercase().ends_with(".yml")
-    {
-        eprintln!("the input must be a .yaml or .yml file");
-        return Err(2);
-    }
-    if !Path::new(file).exists() {
-        eprintln!("no such file: {file}");
-        return Err(2);
-    }
-    if let Some(named) = args.get("--design").filter(|d| !Path::new(d).exists()) {
-        eprintln!("no such file: {named}");
-        return Err(2);
-    }
-    if args.has("--views") {
-        return Err(refused_views());
-    }
-    let options = design::load::Options {
-        library: args.all("--library").iter().map(PathBuf::from).collect(),
-        update: args.has("--update-standards"),
-        locked: args.has("--locked"),
-        offline: args.has("--offline"),
-    };
-    Ok(Drawing {
-        file: file.into(),
-        options,
-        style,
-    })
-}
-
-fn refused_views() -> u8 {
-    refused("this build does not yet draw --views")
-}
-
-fn render_command(args: &[String]) -> u8 {
-    let asked = match drawing("render", args) {
-        Ok(asked) => asked,
-        Err(code) => return code,
-    };
-    let svg = write::beside(&asked.file, ".svg");
-    // A reader that stops early, as `head` does, loses the rest and nothing else.
-    let say = |text: &str| {
-        let _ = writeln!(std::io::stdout(), "{text}");
-    };
-    let mut unwritten = false;
-    let mut save = |file: &Path, data: &str| {
-        write::named(file, data.as_bytes()).map_err(|why| {
-            unwritten = true;
-            design::load::Failed::Other(why)
-        })
-    };
-    let against = check::Against::Design;
-    let done =
-        check::run(&asked.file, &asked.options, &against, &mut |_, _| Ok(())).and_then(|outcome| {
-            let arch = format!("{}\n", design::js::pretty(&outcome.arch));
-            save(&write::beside(&asked.file, ".architecture.json"), &arch)?;
-            save(&svg, &outcome.svg)?;
-            Ok(outcome)
-        });
-    let outcome = match done {
-        Ok(outcome) => outcome,
-        Err(failed) => {
-            // Whatever went wrong, an earlier picture must not be left looking like the result of this run.
-            let design = matches!(failed, design::load::Failed::Design(_));
-            let (message, line) = failed.parts();
-            let at = line.map_or_else(String::new, |line| format!(":{line}"));
-            let name = asked.file.file_name().unwrap_or_default().to_string_lossy();
-            let message = format!("{name}{at}: {}", report::lines(&message));
-            if design {
-                say(&message);
-            } else {
-                eprintln!("{message}");
-            }
-            let banner = draw::with_banner(write::last(&svg).as_deref(), &[message]);
-            return match write::named(&svg, banner.as_bytes()) {
-                Ok(()) if design => 1,
-                Ok(()) => 2,
-                Err(why) => {
-                    // Already said, when it was writing that failed.
-                    if !unwritten {
-                        eprintln!("{}", report::lines(&why));
-                    }
-                    2
-                }
-            };
-        }
-    };
-    if !outcome.findings.is_empty() || outcome.ran {
-        say(&report::format(&outcome.findings, asked.style));
-    }
-    for line in &outcome.not_yet {
-        eprintln!("{line}");
-    }
-    if !outcome.ran || !outcome.not_yet.is_empty() {
-        return 2;
-    }
-    u8::from(outcome.findings.iter().any(|f| f["severity"] == "error"))
-}
-
-fn watch_command(args: &[String]) -> u8 {
-    let asked = match drawing("watch", args) {
-        Ok(asked) => asked,
-        Err(code) => return code,
-    };
-    let say = |text: &str| {
-        let _ = writeln!(std::io::stdout(), "{text}");
-    };
-    say(&format!(
-        "Watching {}. Ctrl+C to stop.",
-        asked.file.display()
-    ));
-    let done = |pass| {
-        let now = chrono::Local::now().format("%H:%M:%S");
-        match pass {
-            watch::Pass::Failed(message) => say(&format!("[{now}] {message}")),
-            watch::Pass::Checked {
-                findings,
-                ran,
-                not_yet,
-            } => {
-                let text = if ran || !findings.is_empty() {
-                    report::format(&findings, asked.style)
-                } else {
-                    "checks did not run".into()
-                };
-                say(&format!("[{now}] {text}"));
-                for line in not_yet {
-                    eprintln!("{line}");
-                }
-            }
-        }
-    };
-    watch::watch(&asked.file, &asked.options, done, &AtomicBool::new(false));
-    0
 }
 
 /// One line of JSON for each design named. Exit 1 if any could not be read.
@@ -416,7 +206,7 @@ fn report(options: &Options) -> Result<validate::Report, String> {
 }
 
 /// A call that cannot be run at all.
-fn refused(why: &str) -> u8 {
+pub(crate) fn refused(why: &str) -> u8 {
     eprintln!("tenet: {why}");
     2
 }
