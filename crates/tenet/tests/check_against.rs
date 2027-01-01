@@ -266,3 +266,26 @@ fn an_unreadable_plan_is_not_a_pass() {
     );
     assert!(!outcome.svg.contains("class=\"tenet-pass\""));
 }
+
+#[test]
+fn a_change_the_plan_does_not_spell_out_stops_the_check() {
+    // Today's tool stops on each of these; what is not known until apply must not be read as nothing.
+    for change in [r#""change": "Http","#, r#""change": null,"#, ""] {
+        let resource = r#"{"address": "azurerm_postgresql_flexible_server.db", "mode": "managed", "type": "azurerm_postgresql_flexible_server", "name": "db", "values": {}}"#;
+        let plan = format!(
+            r#"{{"planned_values": {{"root_module": {{"resources": [{resource}]}}}}, "resource_changes": [{{{change} "address": "azurerm_postgresql_flexible_server.db"}}]}}"#
+        );
+        let project = Project::new(&[("design.tenet.yaml", DATABASE), ("plan.json", &plan)]);
+        let mut repo = project.repo();
+        repo.tfshow = Some(project.path("plan.json"));
+        let outcome = project.run(&Against::Repo(repo)).unwrap();
+        assert!(!outcome.ran, "{change}: {:?}", outcome.findings);
+        assert!(
+            from(&outcome, "enforce")
+                .iter()
+                .any(|f| message(f).ends_with("a resource change of the plan is not a map")),
+            "{change}: {:?}",
+            outcome.findings
+        );
+    }
+}

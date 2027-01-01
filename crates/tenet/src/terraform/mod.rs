@@ -244,6 +244,8 @@ impl Plan {
             if truthy(&change["deposed"]) {
                 continue;
             }
+            // Read as nothing, a change that is none would say that all is known.
+            object(&change["change"], "a resource change")?;
             let marks = &change["change"]["after_unknown"];
             if truthy(marks) {
                 object(marks, "\"after_unknown\"")?;
