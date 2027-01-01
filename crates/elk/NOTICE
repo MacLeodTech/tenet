@@ -8,3 +8,5 @@ Changed from the original:
 - the command-line program and the package's tests are left out;
 - formatted with cargo fmt, and its lints are turned off;
 - the input reader has no depth limit (src/core/mod.rs).
+
+The licence that came with elkrs is in LICENSE-elkrs.

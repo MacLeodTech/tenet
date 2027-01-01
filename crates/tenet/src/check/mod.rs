@@ -4,9 +4,7 @@
 pub mod waivers;
 
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
-use fancy_regex::Regex;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -102,32 +100,6 @@ fn describe(output: &Output) -> String {
     }
 }
 
-/// A URL that was not loaded is no fault of the design, but what it holds was not checked.
-fn not_loaded(mut found: Value) -> Value {
-    static NOT_LOADED: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-            r"Failed to load document from URL: |Direct URL loading is restricted[\s\S]*?Host ",
-        )
-        .expect("a fixed pattern")
-    });
-    static URL: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"https?://[^'\s]+|Host '[^']+'").expect("a fixed pattern"));
-    let message = found["message"].as_str().unwrap_or_default();
-    if NOT_LOADED.is_match(message).unwrap_or(false) {
-        let url = URL
-            .find(message)
-            .ok()
-            .flatten()
-            .map_or("a URL", |m| m.as_str());
-        let message = format!(
-            "not checked here, because the editor loads no URLs ({url}); `tenet check` does"
-        );
-        found["severity"] = "warning".into();
-        found["message"] = message.into();
-    }
-    found
-}
-
 fn folder(file: &Path) -> PathBuf {
     match file.parent() {
         Some(folder) if !folder.as_os_str().is_empty() => folder.to_path_buf(),
@@ -176,7 +148,19 @@ fn validated(
     let docs = documents_for(file, pattern, url_map)?;
     let pattern = match pattern {
         Some(path) => Some((*docs.load(&path.to_string_lossy())?).clone()),
-        None => validate::own_pattern(arch, &folder(file), &docs)?,
+        None => {
+            // `render` has never read beside the design here, and a file there could stand in for CALM's schema.
+            if let Some(named) = arch["$schema"].as_str()
+                && !named.is_empty()
+                && !named.contains("://")
+                && !Path::new(named).is_absolute()
+            {
+                return Err(format!(
+                    "a $schema by a relative path is not loaded: {named} (name the file in `pattern:`)"
+                ));
+            }
+            validate::own_pattern(arch, &folder(file), &docs)?
+        }
     };
     let report = validate::validate(arch, pattern.as_ref(), &docs)?;
     Ok(report
@@ -199,11 +183,9 @@ fn check_design(
     file: &Path,
     pattern: Option<&Path>,
     url_map: &[(String, Schema)],
-    offline: bool,
 ) -> (Vec<Value>, bool) {
     let (mut findings, mut ran) = (Vec::new(), true);
     match validated(arch, file, pattern, url_map) {
-        Ok(found) if offline => findings.extend(found.into_iter().map(not_loaded)),
         Ok(found) => findings.extend(found),
         Err(why) => {
             findings.push(failure("validate", &why));
@@ -329,13 +311,7 @@ pub fn run(
     };
     for pattern in patterns {
         let pattern = pattern.map(PathBuf::as_path);
-        let (found, done) = check_design(
-            &read,
-            file,
-            pattern,
-            &loaded.library.url_map,
-            options.offline,
-        );
+        let (found, done) = check_design(&read, file, pattern, &loaded.library.url_map);
         checks.extend(found);
         ran &= done;
     }

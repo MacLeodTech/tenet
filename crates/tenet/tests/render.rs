@@ -221,3 +221,51 @@ fn a_read_only_folder_is_one_line_and_exit_2() {
         assert!(!folder.join("orders.svg").exists());
     }
 }
+
+#[test]
+fn offline_does_not_excuse_a_reference_that_is_not_loaded() {
+    let (_, file) = project(
+        "nodes:\n  a: {type: service, details: {detailed-architecture: \"https://example.invalid/d.json\"}}\n",
+    );
+    for more in [&[][..], &["--offline"][..]] {
+        let run = render(&file, more);
+        assert_eq!(run.code, 1, "{more:?}: {}", run.out);
+        assert!(run.out.contains("ERROR"), "{more:?}: {}", run.out);
+        assert!(!run.out.contains("editor"), "{more:?}: {}", run.out);
+    }
+}
+
+#[test]
+fn a_schema_named_by_a_relative_path_is_not_loaded() {
+    let (folder, file) = project("$schema: ./loose.json\nnodes:\n  a: {type: service}\n");
+    std::fs::write(
+        folder.join("loose.json"),
+        r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://example.invalid/loose.json","type":"object"}"#,
+    )
+    .unwrap();
+    let run = render(&file, &[]);
+    assert_eq!(run.code, 2, "{}", run.out);
+    assert!(run.out.contains("validate did not run"), "{}", run.out);
+    assert!(!read(folder.join("orders.svg")).contains("All design checks pass"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_picture_cut_short_is_not_left_behind() {
+    let (folder, file) = project(GOOD);
+    // A file may grow to 1 KiB: the architecture fits, the picture does not.
+    let done = Command::new("sh")
+        .args(["-c", r#"trap "" XFSZ; ulimit -f 2; exec "$0" render "$1""#])
+        .arg(env!("CARGO_BIN_EXE_tenet"))
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert_eq!(done.status.code(), Some(2), "{done:?}");
+    if let Ok(left) = std::fs::read_to_string(folder.join("orders.svg")) {
+        assert!(
+            left.trim_end().ends_with("</svg>"),
+            "half a picture: {} bytes",
+            left.len()
+        );
+    }
+}

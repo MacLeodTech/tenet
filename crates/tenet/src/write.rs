@@ -1,6 +1,6 @@
 //! The files tenet names itself, beside a design (`write.mjs`, and `outputsFor` of `pipeline.mjs`).
 
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 /// `x.yaml` and `x.tenet.yaml` both give `x` and the suffix, beside the input.
@@ -24,9 +24,12 @@ pub fn own(file: &Path, data: &[u8]) -> io::Result<()> {
         // A link to a folder is removed as a folder on Windows.
         std::fs::remove_file(file).or_else(|_| std::fs::remove_dir(file))?;
     }
-    let written = std::fs::write(file, data);
-    // On a full disk the start of the file is there: half a picture is worse than none.
-    if written.as_ref().is_err_and(|e| full(e.kind())) {
+    // Opened first: a file that cannot be opened is left as it was.
+    let mut out = std::fs::File::create(file)?;
+    let written = out.write_all(data);
+    // Whatever stopped it, half a picture is worse than none.
+    if written.is_err() {
+        drop(out);
         let _ = std::fs::remove_file(file);
     }
     written
