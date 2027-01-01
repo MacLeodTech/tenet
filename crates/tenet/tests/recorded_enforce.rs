@@ -46,6 +46,13 @@ fn what_was_recorded_from_the_python_tools_is_printed() {
             .count()
             > 80
     );
+    assert!(
+        cases
+            .iter()
+            .filter(|c| c["options"]["terraform"].is_string())
+            .count()
+            > 40
+    );
     let mut wrong = Vec::new();
     for case in &cases {
         // Windows takes a name in any case for the pattern, there as Python does, and these
@@ -67,11 +74,18 @@ fn what_was_recorded_from_the_python_tools_is_printed() {
         let tool = case["tool"].as_str().unwrap();
         run.arg(tool).arg("--arch").arg(&design);
         if tool == "drift" {
-            let given = ["compose", "kubernetes"]
+            let given = ["compose", "kubernetes", "terraform"]
                 .iter()
                 .find_map(|name| Some((*name, options[*name].as_str()?)));
             let (name, value) = given.unwrap();
             run.arg(format!("--{name}")).arg(repo.join(value));
+            if let Some(types) = options["tf_types"].as_array() {
+                let types: Vec<&str> = types.iter().filter_map(Value::as_str).collect();
+                run.arg("--tf-types").arg(types.join(","));
+            }
+            if let Some(folder) = options["tf_dir"].as_str() {
+                run.arg("--tf-dir").arg(repo.join(folder));
+            }
         } else {
             if options["model_only"] == true {
                 run.arg("--model-only");

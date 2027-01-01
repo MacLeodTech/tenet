@@ -40,7 +40,7 @@ def record(tool, arch, repo, options):
     repo = Path(repo)
     if not repo.is_dir() or under(repo, ROOT) is not None:
         return
-    for name in ("compose", "tfshow", "kubernetes", "tf_dir"):
+    for name in ("compose", "tfshow", "terraform", "kubernetes", "tf_dir"):
         given = options.get(name)
         if given is None:
             options.pop(name, None)
@@ -82,7 +82,26 @@ def load_compose(path):
     return real_load(path)
 
 
+def terraform_check(arch, report_types=None, plan=None, tf_dir=None):
+    """A comparison with a plan, kept as the command would be given it."""
+    folder = Path(tempfile.mkdtemp(dir=held_dir.name))
+    (folder / "show.json").write_text(json.dumps(plan), encoding="utf-8")
+    options = {"terraform": "show.json"}
+    if report_types:
+        options["tf_types"] = list(report_types)
+    if tf_dir is not None:
+        if not Path(tf_dir).is_dir():
+            return
+        shutil.copytree(tf_dir, folder / "tf", ignore=ignore)
+        options["tf_dir"] = "tf"
+    record("drift", arch, folder, options)
+
+
 def check(arch, inv, kind, *args, **kwargs):
+    if kind == "terraform":
+        given = dict(zip(("report_types", "plan", "tf_dir"), args), **kwargs)
+        if given.get("plan") is not None:
+            terraform_check(arch, **given)
     if kind == "compose" and loaded is not None and loaded.exists():
         record("drift", arch, loaded.parent, {"compose": loaded.name})
     return real_check(arch, inv, kind, *args, **kwargs)
@@ -135,6 +154,16 @@ def subprocess_run(args, *rest, **kwargs):
             given = (cwd / value("--kubernetes")).resolve()
             if given.exists():
                 record(tool, arch, given.parent, {"kubernetes": given.name})
+        elif arch is not None and tool == "drift" and value("--terraform"):
+            try:
+                text = (cwd / value("--terraform")).read_bytes()
+                plan = json.loads(text.decode("utf-16" if text[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"))
+            except (OSError, ValueError):
+                pass
+            else:
+                types = value("--tf-types")
+                terraform_check(arch, types.split(",") if types else None, plan,
+                                cwd / value("--tf-dir") if value("--tf-dir") else None)
         elif arch is not None and tool == "drift" and value("--compose"):
             given = (cwd / value("--compose")).resolve()
             if given.is_file():

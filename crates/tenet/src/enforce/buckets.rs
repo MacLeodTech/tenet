@@ -314,7 +314,7 @@ impl<'a> Buckets<'a> {
         }
         let configuration = if truthy(plan.configuration()) {
             let data = ["aws_iam_policy_document"];
-            traced(plan, &arguments(plan, &data)?, None)?.0
+            traced(plan, &arguments(plan, &data, &[])?, None)?.0
         } else {
             Configuration::new()
         };

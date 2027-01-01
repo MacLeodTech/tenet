@@ -12,9 +12,9 @@ the documents in `docs/` describe that.
 | `design` (hidden) | Reads designs, standards and blocks |
 | `paths`, `add-control` | Ported |
 | `enforce` | Repository files, Compose, `--tfshow` and `--kubernetes` |
-| `drift` | Compose and `--kubernetes`. `--terraform` is next |
+| `drift` | Ported: Compose, `--terraform` and `--kubernetes` |
 
-`check` and `compare` are not ported.
+`check` and `compare` are not ported. Stage 4 (layout and drawing) is next.
 
 ## The rule for changes
 
@@ -34,6 +34,7 @@ needs `npm ci --prefix tenet` and Python with PyYAML and python-hcl2:
 
 ```sh
 cargo build --release --examples && cargo build --release
+python3 tests/compare/record_drift.py             # the Python tests of `drift --terraform`, replayed by cargo test
 python3 tests/compare/record.py <empty folder>    # then:
 node tests/compare/enforce.mjs <that folder>      # enforce and drift
 node tests/compare/validate.mjs                   # validate
