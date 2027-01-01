@@ -10,7 +10,7 @@ use crate::terraform::{Plan, items, map, mark, modules, object, without_index};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
-const PORTS: [i128; 25] = [
+pub(crate) const PORTS: [i128; 25] = [
     22, 23, 445, 1433, 1521, 2375, 2376, 2379, 3306, 3389, 5432, 5439, 5900, 5984, 5985, 5986,
     6379, 6380, 8182, 9042, 9200, 9300, 10250, 11211, 27017,
 ];
@@ -97,7 +97,7 @@ fn number(text: &str) -> Option<u128> {
 }
 
 /// Whether a source stands for the whole internet.
-fn anywhere(source: &Value) -> bool {
+pub(crate) fn anywhere(source: &Value) -> bool {
     let text = py::strip(&py::string(source)).to_lowercase();
     if text == "*"
         || text == "any"

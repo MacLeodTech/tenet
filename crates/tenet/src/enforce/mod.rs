@@ -10,7 +10,7 @@ pub mod findings;
 mod fronts;
 mod kubernetes;
 mod model;
-mod ports;
+pub(crate) mod ports;
 pub mod repo;
 mod servers;
 mod settings;
@@ -245,9 +245,19 @@ type Setting = (String, String, String);
 impl<'a> Run<'a> {
     /// `SEC-PORT-01`, each finding named to the parts that are the resource.
     fn ports(&mut self, about: Subject, check: &Value) -> Result<(), String> {
+        let manifests = self.options.kubernetes.is_some();
+        if manifests && !kubernetes::ports(self, about) {
+            return Ok(());
+        }
         let plan = match loaded(&self.plan, self.options) {
             None => {
-                if self.options.only != Some(Input::Kubernetes) {
+                // The manifests stand alone unless the design says Terraform deploys something too.
+                let terraform = || {
+                    self.nodes.iter().any(|node| {
+                        compose::runtime(node).is_some_and(|r| r.contains_key("terraform-address"))
+                    })
+                };
+                if self.options.only != Some(Input::Kubernetes) && (!manifests || terraform()) {
                     self.out.skipped(about, NO_PLAN);
                 }
                 return Ok(());

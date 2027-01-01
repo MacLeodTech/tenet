@@ -1,6 +1,8 @@
 //! `tools/kube.py`: rendered Kubernetes manifests, the files and never a cluster. Only names,
 //! labels and a few settings are kept; Secrets, ConfigMaps and environment values are not.
 
+pub mod ports;
+
 use crate::compose::{self, InputError, yaml_refused};
 use crate::py::{self, files, truthy};
 use crate::yaml11;
@@ -74,6 +76,15 @@ pub struct Port {
 impl PartialEq for Port {
     fn eq(&self, other: &Port) -> bool {
         self.number == other.number
+    }
+}
+
+impl Port {
+    fn whole(number: i128) -> Port {
+        Port {
+            number,
+            truth: false,
+        }
     }
 }
 

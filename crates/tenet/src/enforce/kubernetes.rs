@@ -1,6 +1,6 @@
 //! The checks of rendered Kubernetes manifests.
 
-use super::findings::{Findings, Subject};
+use super::findings::{Element, Findings, Subject};
 use super::{Run, compose, exposure, settings};
 use crate::compose::InputError;
 use crate::kube::{self, Inventory, Workload};
@@ -137,4 +137,65 @@ pub fn images(run: &mut Run, about: Subject, check: &Value) -> Result<bool, Stri
         )]);
     }
     Ok(true)
+}
+
+/// `tf-ports` on the manifests, each fault on the parts whose workload it is. False where they
+/// could not be read.
+pub fn ports(run: &mut Run, about: Subject) -> bool {
+    run.manifests_read = true;
+    let inventory = match loaded(&run.manifests, run.options) {
+        Some(Ok(inventory)) => inventory,
+        Some(Err(why)) => {
+            run.out.add(about, why);
+            return false;
+        }
+        None => return true,
+    };
+    let (faults, unverified) = kube::ports::open_ports(inventory);
+    let file = file(run.options);
+    for (workload, text) in faults {
+        let on = workload.map(|w| owners(run.nodes, w)).unwrap_or_default();
+        let text = match workload {
+            Some(workload) => format!("{}: {text}", kube::label(workload)),
+            None => text,
+        };
+        let on: Vec<&Element> = match on.is_empty() {
+            true => vec![about.element],
+            false => on.iter().collect(),
+        };
+        for element in on {
+            run.out
+                .add_at(Subject { element, ..about }, &text, &file, None);
+        }
+    }
+    for text in unverified {
+        run.out.skipped(about, &text);
+    }
+    true
+}
+
+/// The parts this workload is deployed for.
+fn owners(nodes: &[Value], workload: &Workload) -> Vec<Element> {
+    let owns = |node: &Value| {
+        let runtime = compose::runtime(node);
+        let get = |key: &str| runtime.and_then(|r| r.get(key));
+        // A terraform-address beside a workload is the identity it signs in as, so it does not
+        // rule one out.
+        let elsewhere = get("external").is_some_and(truthy) || get("compose-service").is_some();
+        if get("kubernetes-workload").is_none() && elsewhere {
+            return false;
+        }
+        match get("kubernetes-workload").unwrap_or(&node["unique-id"]) {
+            Value::Array(named) => named.iter().any(|n| kube::matches(workload, n)),
+            named => kube::matches(workload, named),
+        }
+    };
+    nodes
+        .iter()
+        .filter(|node| owns(node))
+        .map(|node| Element {
+            kind: "node",
+            id: node["unique-id"].clone(),
+        })
+        .collect()
 }
