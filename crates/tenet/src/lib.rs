@@ -4,6 +4,7 @@ pub mod args;
 pub mod cli;
 pub mod compose;
 pub mod design;
+pub mod draw;
 pub mod drift;
 pub mod enforce;
 pub mod git;
