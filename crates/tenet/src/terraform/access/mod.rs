@@ -1,6 +1,7 @@
 //! `tools/access.py`: what the parts of a Terraform plan are given access to. A plan shows what is
 //! allowed, not what talks to what.
 
+pub mod forms;
 pub mod grants;
 
 use super::refs::{self, arguments};
@@ -95,6 +96,7 @@ pub fn find(
                 .into(),
         );
     }
+    let (configuration, granted, unclear) = forms::expand(plan, configuration, resources)?;
     let (configuration, lost) = refs::traced(plan, &configuration, tf_dir)?;
     notes.extend(lost);
     let not_run_as = grants::platform_only(plan, &configuration, tf_dir)?;
@@ -106,7 +108,7 @@ pub fn find(
     let mut holding = grants::Holding::new();
     let given = grants::grants_given(
         &configuration,
-        resources,
+        &granted,
         holders,
         part_types,
         &mut skipped,
@@ -117,14 +119,25 @@ pub fn find(
         let targets: Vec<&str> = targets.iter().map(String::as_str).collect();
         paths.add(source, &targets, grant, false);
     }
+    let (invoked, unsure) = forms::invocations(&configuration, &granted, holders);
+    for (source, target, permission) in &invoked {
+        paths.add(source, &[target], permission, true);
+    }
+    skipped.extend(unsure);
+    skipped.extend(unclear);
     if !skipped.is_empty() {
+        let skipped: BTreeSet<String> = skipped.iter().map(|s| forms::plain(s)).collect();
         let skipped: Vec<String> = skipped.into_iter().collect();
         notes.push(format!("grants not traced: {}", skipped.join(", ")));
     }
     let paths = paths
         .found
         .into_values()
-        .map(|(a, b, evidence)| (a, b, evidence.into_iter().collect()))
+        .map(|(a, b, evidence)| {
+            let evidence: BTreeSet<String> = evidence.iter().map(|e| forms::plain(e)).collect();
+            (a, b, evidence.into_iter().collect())
+        })
         .collect();
+    let notes = notes.iter().map(|n| forms::plain(n)).collect();
     Ok((paths, notes))
 }

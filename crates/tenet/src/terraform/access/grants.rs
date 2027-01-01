@@ -107,7 +107,7 @@ fn picked_keys(written: &[&str], block: &str) -> HashSet<String> {
     picked(&written, block).iter().map(py::hashed).collect()
 }
 
-fn starts(reference: &str, prefixes: &[&str]) -> bool {
+pub fn starts(reference: &str, prefixes: &[&str]) -> bool {
     prefixes.iter().any(|p| reference.starts_with(p))
 }
 

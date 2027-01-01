@@ -102,3 +102,61 @@ class Untraced(unittest.TestCase):
         document = block("data.aws_iam_policy_document.d", "aws_iam_policy_document", {}, mode="data")
         self.base({"policy": refs("data.aws_iam_policy_document.d.json", "data.aws_iam_policy_document.d")},
                   [document])
+
+
+def holds(values, expressions, statement=None):
+    """A role and a bucket a service holds, with these on the role's policy."""
+    resources = [instance(f"{SERVICE}.s", SERVICE), instance(f"{TASK}.t", TASK), instance(f"{ROLE}.r", ROLE),
+                 instance(f"{POLICY}.p", POLICY, values), instance(f"{BUCKET}.b", BUCKET)]
+    config = [
+        block(f"{SERVICE}.s", SERVICE, {"task_definition": refs(f"{TASK}.t.arn", f"{TASK}.t")}),
+        block(f"{TASK}.t", TASK, {"task_role_arn": refs(f"{ROLE}.r.arn", f"{ROLE}.r")}),
+        block(f"{ROLE}.r", ROLE, {}),
+        block(f"{POLICY}.p", POLICY, {"role": refs(f"{ROLE}.r.id", f"{ROLE}.r"), **expressions}),
+        block(f"{BUCKET}.b", BUCKET, {})]
+    if statement is not None:
+        config.append(block("data.aws_iam_policy_document.d", "aws_iam_policy_document",
+                            {"statement": statement}, mode="data"))
+    run(resources, config, {"s": f"{SERVICE}.s", "b": f"{BUCKET}.b"})
+
+
+def document(text):
+    return {"policy": text if isinstance(text, str) else json.dumps(text)}
+
+
+class Shapes(unittest.TestCase):
+    def test_roles_that_is_text(self):
+        holds({"roles": "x"}, {"roles": refs(f"{ROLE}.r.name", f"{ROLE}.r")})
+
+    def test_a_statement_that_is_a_map(self):
+        holds({}, {"policy": refs("data.aws_iam_policy_document.d.json")}, statement={})
+
+    def test_a_policy_whose_statement_is_text(self):
+        holds(document({"Statement": "Allow"}), {})
+
+    def test_a_policy_whose_statement_is_one_map(self):
+        holds(document({"Statement": {"Effect": "Allow", "Action": "s3:*", "Resource": "*"}}), {})
+
+    def test_a_policy_that_is_a_list(self):
+        holds(document([1, 2]), {})
+
+    def test_a_policy_that_is_not_json(self):
+        holds(document("not json {"), {})
+
+    def test_actions_and_resources_of_other_types(self):
+        holds(document({"Statement": [{"Effect": "Allow", "Action": 3, "Resource": {"a": 1}}, "x", None]}), {})
+
+    def test_inline_policy_that_is_no_list(self):
+        resources = [instance(f"{ROLE}.r", ROLE, {"inline_policy": "x", "managed_policy_arns": "y"}),
+                     instance(f"{BUCKET}.b", BUCKET)]
+        config = [block(f"{ROLE}.r", ROLE, {"inline_policy": {"references": []},
+                                            "managed_policy_arns": {"references": []}}),
+                  block(f"{BUCKET}.b", BUCKET, {})]
+        run(resources, config, {"r": f"{ROLE}.r", "b": f"{BUCKET}.b"})
+
+
+class Secrets(unittest.TestCase):
+    def test_a_secret_in_a_condition(self):
+        text = {"Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*",
+                               "Condition": {"StringEquals": {"aws:Referer": "hunter2"}}}]}
+        holds(document(text), {"policy": refs(f"{BUCKET}.b.arn", f"{BUCKET}.b")})
