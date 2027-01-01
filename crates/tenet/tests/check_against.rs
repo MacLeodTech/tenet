@@ -289,3 +289,43 @@ fn a_change_the_plan_does_not_spell_out_stops_the_check() {
         );
     }
 }
+
+#[test]
+fn a_reference_that_is_no_name_stops_the_check() {
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/azure-claims-platform");
+    let plan: Value =
+        serde_json::from_str(&std::fs::read_to_string(example.join("plan.json")).unwrap()).unwrap();
+    // On a resource, and on what a module call is given: today's tool stops on either.
+    let call = serde_json::json!({"m": {"expressions": {"x": {"references": [5]}}, "module": {}}});
+    let path = "/configuration/root_module/resources/10/expressions/resource_group_name/references";
+    for (at, wrong) in [
+        (path, serde_json::json!([5])),
+        (path, serde_json::json!(5)),
+        ("/configuration/root_module/module_calls", call),
+    ] {
+        let mut plan = plan.clone();
+        match plan.pointer_mut(at) {
+            Some(found) => *found = wrong.clone(),
+            None => plan["configuration"]["root_module"]["module_calls"] = wrong.clone(),
+        }
+        let project = Project::new(&[("plan.json", &plan.to_string())]);
+        let against = Against::Repo(Repo {
+            repo: example.clone(),
+            compose: None,
+            tfshow: Some(project.path("plan.json")),
+            kubernetes: None,
+        });
+        let design = example.join("design.tenet.yaml");
+        let outcome = check::run(&design, &Options::default(), &against, &mut |_, _| Ok(()))
+            .unwrap_or_else(|e| panic!("{}", e.parts().0));
+        assert!(!outcome.ran, "{at}: {wrong}");
+        assert!(
+            from(&outcome, "enforce")
+                .iter()
+                .any(|f| message(f).ends_with("\"references\" of the plan are not a list of names")),
+            "{at}: {:?}",
+            from(&outcome, "enforce")
+        );
+    }
+}
