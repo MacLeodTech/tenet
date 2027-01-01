@@ -1,6 +1,7 @@
 //! `tools/kube.py`: rendered Kubernetes manifests, the files and never a cluster. Only names,
 //! labels and a few settings are kept; Secrets, ConfigMaps and environment values are not.
 
+pub mod compare;
 pub mod policy;
 pub mod ports;
 

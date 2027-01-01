@@ -880,7 +880,7 @@ impl<'a> Checked<'a> {
 }
 
 /// The parts an actor connects to.
-fn entry_points(arch: &Value) -> Result<Vec<&Value>, String> {
+pub(crate) fn entry_points(arch: &Value) -> Result<Vec<&Value>, String> {
     let actors: Vec<&Value> = items(&arch["nodes"], "\"nodes\"")?
         .iter()
         .filter(|n| n["node-type"] == "actor")

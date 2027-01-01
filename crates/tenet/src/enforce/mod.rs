@@ -5,7 +5,7 @@
 mod buckets;
 mod code;
 pub(crate) mod compose;
-mod exposure;
+pub(crate) mod exposure;
 pub mod findings;
 mod fronts;
 mod kubernetes;

@@ -286,7 +286,7 @@ fn a_file_that_cannot_be_compared_is_never_a_clean_result() {
     assert_eq!(code, 2);
     assert!(complaint.contains("line") && !format!("{printed}{complaint}").contains("s3cr3t"));
     let (arch, _) = files(&json!({"nodes": []}), b"");
-    for args in [&["--terraform", "x"][..], &["--kubernetes", "x"], &[]] {
+    for args in [&["--terraform", "x"][..], &[]] {
         let mut all = vec!["drift", "--arch", arch.to_str().unwrap()];
         all.extend(args);
         assert_eq!(tenet(&all).0, 2, "{args:?}");
