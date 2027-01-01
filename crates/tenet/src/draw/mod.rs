@@ -1,5 +1,5 @@
 //! A design as a picture (`diagram.mjs`, `layout.mjs`, `shapes.mjs`, `kinds.mjs`). The marks, bands and notes of
-//! `diagram.mjs` belong to the views and to `compare`'s pictures, which this build does not draw yet.
+//! `diagram.mjs` belong to the views and to `diff`'s pictures, which this build does not draw yet.
 
 pub mod containment;
 pub mod icons;
