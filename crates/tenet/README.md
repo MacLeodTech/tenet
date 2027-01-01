@@ -13,8 +13,11 @@ the documents in `docs/` describe that.
 | `paths`, `add-control` | Ported |
 | `enforce` | Repository files, Compose, `--tfshow` and `--kubernetes` |
 | `drift` | Ported: Compose, `--terraform` and `--kubernetes` |
+| `render`, `watch` | Ported, except the zone, context and flow-style pictures and lists, and `--views`: these exit 2 |
 
-`check` and `compare` are not ported. Stage 4 (layout and drawing) is next.
+`check` and `compare` are not ported: they come next.
+
+The layout engine is `crates/elk`, a copy of `elkrs` (see its NOTICE).
 
 ## The rule for changes
 
@@ -40,4 +43,5 @@ node tests/compare/enforce.mjs <that folder>      # enforce and drift
 node tests/compare/validate.mjs                   # validate
 node tests/compare/design.mjs                     # designs, standards and blocks
 node tests/compare/yaml.mjs                       # YAML reading
+node tests/compare/draw.mjs                       # render: output, files and what the pictures show
 ```
