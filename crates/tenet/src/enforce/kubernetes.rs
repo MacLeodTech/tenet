@@ -28,16 +28,22 @@ fn file(options: &super::Options) -> String {
         .unwrap_or_default()
 }
 
-/// The workloads of a part and of what it holds: (those, the names not found, the parts deployed
-/// by other means).
+/// The workloads of a part and of what it holds.
+#[derive(Default)]
+struct Of<'i> {
+    found: Vec<&'i Workload>,
+    missing: Vec<String>,
+    /// The parts deployed by other means.
+    elsewhere: Vec<String>,
+}
+
 fn of_part<'i>(
     arch: &Value,
     nodes: &[Value],
     part: &Value,
     workloads: &'i [Workload],
-) -> Result<(Vec<&'i Workload>, Vec<String>, Vec<String>), String> {
-    let mut found: Vec<&Workload> = Vec::new();
-    let (mut missing, mut elsewhere) = (Vec::new(), Vec::new());
+) -> Result<Of<'i>, String> {
+    let mut of = Of::default();
     let members = exposure::inside(arch, part)?;
     for &id in std::iter::once(&part).chain(&members) {
         let node = nodes.iter().rev().find(|n| py::equal(&n["unique-id"], id));
@@ -47,7 +53,7 @@ fn of_part<'i>(
         let declared = has("kubernetes-workload");
         let external = runtime.and_then(|r| r.get("external")).is_some_and(truthy);
         if !declared && (external || has("compose-service") || has("terraform-address")) {
-            elsewhere.push(py::string(id));
+            of.elsewhere.push(py::string(id));
             continue;
         }
         let named = runtime
@@ -66,16 +72,16 @@ fn of_part<'i>(
                 .filter(|w| kube::matches(w, given))
                 .collect();
             if mine.is_empty() && expected {
-                missing.push(py::string(given));
+                of.missing.push(py::string(given));
             }
             for workload in mine {
-                if !found.contains(&workload) {
-                    found.push(workload);
+                if !of.found.contains(&workload) {
+                    of.found.push(workload);
                 }
             }
         }
     }
-    Ok((found, missing, elsewhere))
+    Ok(of)
 }
 
 /// `compose-images-pinned` on the manifests: the images of the workloads a control is on, all of
@@ -103,14 +109,17 @@ pub fn images(run: &mut Run, about: Subject, check: &Value) -> Result<bool, Stri
         }
         None => return Ok(true),
     };
-    let (workloads, missing, elsewhere) = match part {
+    let of = match part {
         Some(part) => of_part(run.arch, run.nodes, part, &inventory.workloads)?,
-        None => (inventory.workloads.iter().collect(), Vec::new(), Vec::new()),
+        None => Of {
+            found: inventory.workloads.iter().collect(),
+            ..Of::default()
+        },
     };
     let require_digest = truthy(&check["require-digest"]);
     let out: &mut Findings = &mut run.out;
     let file = file(run.options);
-    for workload in workloads {
+    for workload in of.found {
         for image in &workload.images {
             if !compose::pinned(image, require_digest) {
                 let why = format!("{} image '{image}'", kube::label(workload));
@@ -118,13 +127,13 @@ pub fn images(run: &mut Run, about: Subject, check: &Value) -> Result<bool, Stri
             }
         }
     }
-    for name in missing {
+    for name in of.missing {
         out.skipped(about, &format!("no workload in the manifests is '{name}'"));
     }
-    if !elsewhere.is_empty() {
+    if !of.elsewhere.is_empty() {
         out.assumed(&[format!(
             "{said}: {}: deployed by other means than Kubernetes, so no image of it was judged",
-            elsewhere.join(", ")
+            of.elsewhere.join(", ")
         )]);
     }
     Ok(true)
