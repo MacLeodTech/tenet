@@ -52,3 +52,108 @@ pub fn prefix(text: &str) -> Option<u32> {
         Some(width) => digits(width).filter(|w| *w <= 128),
     }
 }
+
+/// A network, its host bits cleared.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Network {
+    v6: bool,
+    base: u128,
+    prefix: u32,
+}
+
+impl Network {
+    pub fn parse(text: &str) -> Option<Network> {
+        let prefix = prefix(text)?;
+        let address = text.split('/').next()?;
+        let (v6, base) = match address.parse::<Ipv4Addr>() {
+            Ok(v4) => (false, u128::from(u32::from(v4))),
+            // A zone names an interface, not another range of addresses.
+            Err(_) => {
+                let address = address.split('%').next()?;
+                (true, u128::from(address.parse::<Ipv6Addr>().ok()?))
+            }
+        };
+        Some(
+            Network {
+                v6,
+                base: 0,
+                prefix,
+            }
+            .at(base),
+        )
+    }
+
+    fn width(&self) -> u32 {
+        if self.v6 { 128 } else { 32 }
+    }
+
+    /// The network of this size that holds an address.
+    fn at(self, address: u128) -> Network {
+        let shift = self.width() - self.prefix;
+        let base = address.checked_shr(shift).unwrap_or(0).checked_shl(shift);
+        Network {
+            base: base.unwrap_or(0),
+            ..self
+        }
+    }
+
+    pub fn subnet_of(&self, other: &Network) -> bool {
+        self.v6 == other.v6 && self.prefix >= other.prefix && other.at(self.base) == *other
+    }
+
+    pub fn overlaps(&self, other: &Network) -> bool {
+        self.subnet_of(other) || other.subnet_of(self)
+    }
+
+    /// What is left when a subnet of this network is taken out of it.
+    pub fn exclude(&self, out: &Network) -> Vec<Network> {
+        let (mut left, mut rest) = (Vec::new(), *self);
+        while rest != *out && rest.prefix < out.prefix {
+            let low = Network {
+                prefix: rest.prefix + 1,
+                ..rest
+            };
+            let high = Network {
+                base: low.base | 1 << (low.width() - low.prefix),
+                ..low
+            };
+            let (keep, go) = match out.subnet_of(&low) {
+                true => (high, low),
+                false => (low, high),
+            };
+            left.push(keep);
+            rest = go;
+        }
+        left
+    }
+}
+
+/// The fewest networks that cover the same addresses, in order.
+pub fn collapse(mut networks: Vec<Network>) -> Vec<Network> {
+    networks.sort();
+    let mut made: Vec<Network> = Vec::new();
+    for mut next in networks {
+        while let Some(last) = made.last().copied() {
+            if next.subnet_of(&last) {
+                next = last;
+                made.pop();
+                continue;
+            }
+            // Two halves of one network are that network.
+            let over = Network {
+                prefix: last.prefix.saturating_sub(1),
+                ..last
+            };
+            if last.prefix == 0 || last.prefix != next.prefix || last.v6 != next.v6 {
+                break;
+            }
+            if over.at(last.base) != over.at(next.base) {
+                break;
+            }
+            next = over.at(last.base);
+            made.pop();
+        }
+        made.push(next);
+    }
+    made
+}

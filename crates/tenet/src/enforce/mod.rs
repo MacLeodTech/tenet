@@ -5,17 +5,19 @@
 mod buckets;
 mod code;
 pub(crate) mod compose;
-mod exposure;
+pub(crate) mod exposure;
 pub mod findings;
 mod fronts;
+mod kubernetes;
 mod model;
-mod ports;
+pub(crate) mod ports;
 pub mod repo;
 mod servers;
 mod settings;
 mod terraform;
 
 use crate::compose::InputError;
+use crate::kube::Inventory;
 use crate::py::{self, truthy};
 use crate::terraform::{Plan, addresses as terraform_addresses, instances};
 use findings::{Element, Findings, NO_PLAN, Subject};
@@ -89,6 +91,8 @@ pub struct Options {
     pub tfshow: Option<PathBuf>,
     /// The folder of the root `.tf` files.
     pub tf_dir: Option<PathBuf>,
+    /// Rendered manifests, a file or a folder.
+    pub kubernetes: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -226,6 +230,9 @@ struct Run<'a> {
     searched: repo::Searched,
     /// The plan, read once.
     plan: OnceCell<Result<Plan, InputError>>,
+    /// The manifests, read once, and whether a check has read them.
+    manifests: OnceCell<Result<Inventory, InputError>>,
+    manifests_read: bool,
     /// Server settings a part that names its server was judged by.
     answered: HashSet<Setting>,
     /// What a part that names nothing was told about them, as ranges of the violations.
@@ -238,9 +245,19 @@ type Setting = (String, String, String);
 impl<'a> Run<'a> {
     /// `SEC-PORT-01`, each finding named to the parts that are the resource.
     fn ports(&mut self, about: Subject, check: &Value) -> Result<(), String> {
+        let manifests = self.options.kubernetes.is_some();
+        if manifests && !kubernetes::ports(self, about) {
+            return Ok(());
+        }
         let plan = match loaded(&self.plan, self.options) {
             None => {
-                if self.options.only != Some(Input::Kubernetes) {
+                // The manifests stand alone unless the design says Terraform deploys something too.
+                let terraform = || {
+                    self.nodes.iter().any(|node| {
+                        compose::runtime(node).is_some_and(|r| r.contains_key("terraform-address"))
+                    })
+                };
+                if self.options.only != Some(Input::Kubernetes) && (!manifests || terraform()) {
                     self.out.skipped(about, NO_PLAN);
                 }
                 return Ok(());
@@ -362,6 +379,26 @@ pub(crate) struct Judged {
 }
 
 impl<'a> Run<'a> {
+    fn services(&mut self, about: Subject, check: &Value) -> Result<(), String> {
+        compose::services(
+            &mut self.out,
+            &self.options.repo,
+            self.options.compose.as_deref(),
+            self.nodes,
+            about,
+            check,
+        )
+    }
+
+    fn compose_beside(&self) -> bool {
+        let named = self.options.compose.as_deref();
+        self.options.only != Some(Input::Kubernetes)
+            && (named.is_some_and(|c| !c.is_empty())
+                || crate::compose::NAMES
+                    .iter()
+                    .any(|name| self.options.repo.join(name).exists()))
+    }
+
     fn check(
         &mut self,
         control: &Control,
@@ -461,14 +498,13 @@ impl<'a> Run<'a> {
                 repo::require_pattern(&mut self.out, &self.options.repo, about, check)?;
             }
             "forbid-file" => repo::forbid_file(&mut self.out, &self.options.repo, about, check)?,
-            "compose-socket-holders" | "compose-images-pinned" => compose::services(
-                &mut self.out,
-                &self.options.repo,
-                self.options.compose.as_deref(),
-                self.nodes,
-                about,
-                check,
-            )?,
+            "compose-images-pinned" if self.options.kubernetes.is_some() => {
+                // The manifests are the deployment; a Compose file beside them is read as well.
+                if kubernetes::images(self, about, check)? && self.compose_beside() {
+                    self.services(about, check)?;
+                }
+            }
+            "compose-socket-holders" | "compose-images-pinned" => self.services(about, check)?,
             "compose-not-published" => compose::not_published(
                 &mut self.out,
                 judged,
@@ -551,6 +587,8 @@ pub fn run(arch: &Value, options: &Options) -> Result<Report, String> {
         },
         searched: Default::default(),
         plan: OnceCell::new(),
+        manifests: OnceCell::new(),
+        manifests_read: false,
         answered: HashSet::new(),
         unnamed: Vec::new(),
     };
@@ -558,6 +596,11 @@ pub fn run(arch: &Value, options: &Options) -> Result<Report, String> {
     for control in controls(arch)? {
         run.control(&control, &mut report)
             .map_err(|why| format!("control {}: {why}", py::string(&control.id)))?;
+    }
+    if options.kubernetes.is_some() && !run.manifests_read {
+        run.out.assumed(&[
+            "no control here reads the Kubernetes manifests (SEC-PIN-01 and SEC-PORT-01 do)".into(),
+        ]);
     }
     // A part that names nothing need not repeat what the server's own parts were told.
     let mut violations = run.out.violations;

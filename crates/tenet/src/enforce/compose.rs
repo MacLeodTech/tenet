@@ -19,7 +19,7 @@ pub fn runtime(node: &Value) -> Option<&Map<String, Value>> {
 }
 
 /// Whether an image carries a version tag other than latest, or a digest.
-fn pinned(image: &str, require_digest: bool) -> bool {
+pub(crate) fn pinned(image: &str, require_digest: bool) -> bool {
     // Not the name of an image at all.
     if image.is_empty() || image.chars().any(char::is_whitespace) {
         return false;

@@ -11,8 +11,8 @@ the documents in `docs/` describe that.
 | `validate` | Ported, compared with `calm validate` |
 | `design` (hidden) | Reads designs, standards and blocks |
 | `paths`, `add-control` | Ported |
-| `enforce` | Repository files, Compose and `--tfshow`. `--kubernetes` is next |
-| `drift` | Compose. `--terraform` is not ported |
+| `enforce` | Repository files, Compose, `--tfshow` and `--kubernetes` |
+| `drift` | Compose and `--kubernetes`. `--terraform` is next |
 
 `check` and `compare` are not ported.
 

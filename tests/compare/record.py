@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests"), str(ROOT)]
-import drift, enforce  # noqa: E402
+import drift, enforce, kube  # noqa: E402
 
 STARTED_WITH = dict(os.environ)
 RUN = subprocess.run
@@ -88,6 +88,31 @@ def check(arch, inv, kind, *args, **kwargs):
     return real_check(arch, inv, kind, *args, **kwargs)
 
 
+real_inventory, real_compare = kube.inventory, kube.compare
+
+
+held_dir = None
+
+
+def kube_inventory(path):
+    """The tests delete the manifests before they compare, so a copy is held with what was read."""
+    inv = real_inventory(path)
+    held = tempfile.mkdtemp(dir=held_dir.name)
+    source = Path(path)
+    if source.is_dir():
+        shutil.copytree(source, Path(held) / "k8s", symlinks=True, ignore=ignore)
+    else:
+        shutil.copy(source, Path(held) / "k8s")
+    inv["held"] = held
+    return inv
+
+
+def kube_compare(arch, inv, *args):
+    if "held" in inv:
+        record("drift", arch, inv["held"], {"kubernetes": "k8s"})
+    return real_compare(arch, inv, *args)
+
+
 def subprocess_run(args, *rest, **kwargs):
     """The tests that run the tools as commands."""
     words = [str(a) for a in args] if isinstance(args, (list, tuple)) else []
@@ -106,6 +131,10 @@ def subprocess_run(args, *rest, **kwargs):
             record(tool, arch, cwd / value("--repo"),
                    {"compose": value("--compose"), "tfshow": value("--tfshow"), "only": only,
                     "model_only": "--model-only" in words, "kubernetes": value("--kubernetes")})
+        elif arch is not None and tool == "drift" and value("--kubernetes"):
+            given = (cwd / value("--kubernetes")).resolve()
+            if given.exists():
+                record(tool, arch, given.parent, {"kubernetes": given.name})
         elif arch is not None and tool == "drift" and value("--compose"):
             given = (cwd / value("--compose")).resolve()
             if given.is_file():
@@ -119,6 +148,8 @@ if __name__ == "__main__":
     if any(out_dir.iterdir()):
         sys.exit(f"{out_dir} is not empty")
     enforce.run, drift.load_compose, drift.check, subprocess.run = run, load_compose, check, subprocess_run
+    kube.inventory, kube.compare = kube_inventory, kube_compare
+    held_dir = tempfile.TemporaryDirectory()
     os.chdir(ROOT)
     suite = unittest.defaultTestLoader.discover("tests", top_level_dir=".") if (ROOT / "tests/__init__.py").exists() \
         else unittest.defaultTestLoader.discover("tests")

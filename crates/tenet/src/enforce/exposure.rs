@@ -880,7 +880,7 @@ impl<'a> Checked<'a> {
 }
 
 /// The parts an actor connects to.
-fn entry_points(arch: &Value) -> Result<Vec<&Value>, String> {
+pub(crate) fn entry_points(arch: &Value) -> Result<Vec<&Value>, String> {
     let actors: Vec<&Value> = items(&arch["nodes"], "\"nodes\"")?
         .iter()
         .filter(|n| n["node-type"] == "actor")
@@ -906,7 +906,7 @@ fn among(all: &[&Value], id: &Value) -> bool {
 }
 
 /// The parts a part contains, at any depth.
-fn inside<'v>(arch: &'v Value, part: &'v Value) -> Result<Vec<&'v Value>, String> {
+pub(crate) fn inside<'v>(arch: &'v Value, part: &'v Value) -> Result<Vec<&'v Value>, String> {
     let mut holds: HashMap<String, Vec<&Value>> = HashMap::new();
     for r in items(&arch["relationships"], "\"relationships\"")? {
         for key in ["composed-of", "deployed-in"] {

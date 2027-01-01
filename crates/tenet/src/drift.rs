@@ -1,8 +1,10 @@
-//! `tools/drift.py` for Compose: how a deployment differs from the design. Environment variables
+//! `tools/drift.py` for Compose and Kubernetes: how a deployment differs from the design. Environment variables
 //! are never read into the result.
 
 use crate::compose::{self, InputError};
 use crate::enforce::compose::runtime;
+use crate::enforce::exposure::entry_points;
+use crate::kube;
 use crate::py::{self, listed, truthy};
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -23,8 +25,8 @@ const NOT_PROPS: [&str; 5] = [
 /// Node types that must be somewhere in a Compose file. Others are compared only if found.
 const EXPECTED_TYPES: [&str; 2] = ["service", "database"];
 
-#[derive(Clone, Copy)]
-enum Kind {
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kind {
     Missing,
     Drift,
     Unmodelled,
@@ -424,6 +426,23 @@ pub fn compose(arch: &Value, path: &Path) -> Result<Vec<Finding>, Failed> {
     check(arch, &project, &mut out).map_err(Failed::Design)?;
     for note in &project.notes {
         out.add(Kind::Skipped, &Value::Null, note.clone());
+    }
+    Ok(out.0)
+}
+
+pub fn kubernetes(arch: &Value, path: &Path) -> Result<Vec<Finding>, Failed> {
+    let inventory = kube::inventory(path).map_err(Failed::Input)?;
+    let found = || {
+        connections(arch)?;
+        let nodes = arch["nodes"]
+            .as_array()
+            .ok_or("the design has no list of nodes")?;
+        let entries = entry_points(arch)?;
+        kube::compare::compare(arch, nodes, &inventory, &entries, &EXPECTED_TYPES)
+    };
+    let mut out = Findings::default();
+    for (kind, element, message) in found().map_err(Failed::Design)? {
+        out.add(kind, &element, message);
     }
     Ok(out.0)
 }

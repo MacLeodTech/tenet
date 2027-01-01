@@ -86,14 +86,6 @@ fn a_clean_design_and_one_with_something_not_verified_say_so() {
 }
 
 #[test]
-fn what_is_not_ported_stops_before_anything_is_checked() {
-    let arch = control(json!([]));
-    let (code, printed, complaint) = enforce(&arch, &["--kubernetes", "x"]);
-    assert_eq!((code, printed.as_str()), (2, ""));
-    assert_eq!(complaint, "tenet: --kubernetes is not ported yet\n");
-}
-
-#[test]
 fn a_bad_call_exits_2() {
     let arch = data("design.json");
     let arch = arch.to_str().unwrap();
