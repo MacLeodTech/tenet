@@ -76,9 +76,9 @@ fn aliases_that_multiply_are_refused_and_not_expanded() {
     assert!(yaml11::load(&text).is_err());
 }
 
-/// Why a text whose aliases copy too much is not read.
+/// Why a manifest whose aliases copy too much is not read.
 fn too_much(text: &str) -> String {
-    let Err(error) = yaml11::load(text) else {
+    let Err(error) = yaml11::load_all(text) else {
         panic!("the text was read");
     };
     error.why.unwrap_or_default()
@@ -106,11 +106,19 @@ fn a_long_key_is_charged_too() {
 }
 
 #[test]
+fn a_compose_file_has_no_limit_on_what_its_aliases_copy() {
+    let aliases = vec!["*a"; 2_100].join(", ");
+    let text = format!("a: &a {}\nb: [{aliases}]\n", "x".repeat(100_000));
+    let read = yaml11::load(&text).unwrap();
+    assert_eq!(read["b"].as_array().unwrap().len(), 2_100);
+}
+
+#[test]
 fn aliases_within_the_limit_are_read() {
     let aliases = vec!["*a"; 100].join(", ");
     let text = format!("a: &a {}\nb: [{aliases}]\n", "x".repeat(100_000));
-    let read = yaml11::load(&text).unwrap();
-    assert_eq!(read["b"].as_array().unwrap().len(), 100);
+    let read = yaml11::load_all(&text).unwrap();
+    assert_eq!(read[0]["b"].as_array().unwrap().len(), 100);
 }
 
 /// A new folder holding each file named.

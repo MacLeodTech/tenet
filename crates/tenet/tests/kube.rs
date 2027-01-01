@@ -162,8 +162,11 @@ fn the_socket_and_the_folders_that_hold_it() {
     for (path, held) in [
         ("/var/run/docker.sock", true),
         ("/", true),
-        // posixpath.normpath keeps a double slash, so Python does not take this for the root.
-        ("//", false),
+        // A double slash is the same folder to the node, whatever posixpath.normpath keeps.
+        ("//", true),
+        ("//var/run", true),
+        ("//run/", true),
+        ("//var/log", false),
         ("///", true),
         ("/var/", true),
         ("/run/../var/run", true),
@@ -382,4 +385,34 @@ fn a_list_reached_through_aliases_is_opened_once() {
 fn a_workload_named_again_by_an_alias_is_there_again() {
     let text = format!("apiVersion: v1\nkind: List\nitems: [&p {POD}, *p]\n");
     assert_eq!(names(&one(&text)), ["Pod db", "Pod db"]);
+}
+
+#[test]
+fn binary_data_is_said_to_be_not_read_rather_than_broken() {
+    let why = refused(&[("a.yaml", "a: 1\nb: !!binary aHVudGVyMg==\n")]);
+    assert_eq!(why, "a.yaml: holds !!binary, which is not read, at line 2");
+}
+
+#[cfg(unix)]
+#[test]
+fn of_a_kustomization_and_an_unreadable_folder_the_first_met_is_said() {
+    use std::os::unix::fs::PermissionsExt;
+    let api = workload("api", "Deployment").to_string();
+    for (kustomized, closed, said) in [
+        ("a", "b", "a: holds a kustomization"),
+        ("b", "a", "a: cannot be read (PermissionError)"),
+    ] {
+        let kustomization = format!("{kustomized}/kustomization.yaml");
+        let dir = folder(&[
+            (&kustomization, b"resources: []"),
+            ("c.yaml", api.as_bytes()),
+        ]);
+        let shut = dir.join(closed);
+        std::fs::create_dir(&shut).unwrap();
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let why = kube::inventory(&dir).map_err(|e| e.0).map(|_| ());
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let why = why.unwrap_err();
+        assert!(why.starts_with(said), "{why}");
+    }
 }

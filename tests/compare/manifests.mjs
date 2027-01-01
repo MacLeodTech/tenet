@@ -1,11 +1,67 @@
 // Kubernetes manifests and designs made at random, for enforce.mjs. A manifest is written as
-// JSON, which is YAML too, so no YAML library is needed to make or to damage one.
+// JSON, which is YAML too, or as YAML by the few lines below, so no YAML library is needed.
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {random} from './random.mjs';
 
+/** One document as YAML, in the ways people write it: any scalar style, anchors, merges, comments. */
+function yaml(document, next) {
+  const pick = list => list[Math.floor(next() * list.length)];
+  const anchors = new Map();   // JSON text of what an anchor names -> the anchor
+  let named = 0;
+  // No redefined anchor and no tab before a comment: the Rust reader takes both, PyYAML neither.
+  const comment = () => next() < 0.06 ? pick(['  # note', ' #', ' # a: b']) : '';
+  const scalar = (value, indent) => {
+    if (value === null) return pick(['null', '~', 'Null', '']);
+    if (typeof value === 'boolean') return pick(value ? ['true', 'True', 'yes', 'on'] : ['false', 'FALSE', 'no', 'off']);
+    if (typeof value === 'number') {
+      if (!Number.isSafeInteger(value) || value <= 0 || next() < 0.7) return String(value);
+      return pick([`0x${value.toString(16)}`, `0${value.toString(8)}`, `0b${value.toString(2)}`, `+${value}`, `${value}_`]);
+    }
+    const chance = next();
+    if (chance < 0.5 && value && !/[\n\r]/.test(value)) return value;
+    if (chance < 0.65) return `'${value.replaceAll("'", "''")}'`;
+    if (chance < 0.72 && value && !/[\n\r]|^\s/.test(value)) return `${pick(['|-', '>-'])}\n${' '.repeat(indent + 2)}${value}`;
+    return JSON.stringify(value);
+  };
+  const node = (value, indent) => {
+    if (value === null || typeof value !== 'object') {
+      const written = scalar(value, indent);
+      // A comment after a block scalar would be part of it.
+      return ` ${written}${written.includes('\n') ? '' : comment()}`;
+    }
+    const text = JSON.stringify(value);
+    if (anchors.has(text) && next() < 0.7) return ` *${anchors.get(text)}`;
+    let anchor = '';
+    if (text.length > 2 && next() < 0.15) {
+      const name = `a${named++}`;
+      anchor = ` &${name}`;
+      // Named once it is whole: an alias inside would hold itself.
+      const whole = block(value, indent);
+      anchors.set(text, name);
+      return anchor + whole;
+    }
+    return anchor + block(value, indent);
+  };
+  const block = (value, indent) => {
+    const entries = Object.entries(value);
+    if (!entries.length || next() < 0.1) return ` ${JSON.stringify(value)}`;
+    const pad = ' '.repeat(indent);
+    // Taken before what is inside is written: a merge stands above it.
+    const maps = [...anchors].filter(([held]) => held.startsWith('{'));
+    if (Array.isArray(value)) return value.map(item => `\n${pad}-${node(item, indent + 2)}`).join('');
+    const lines = entries.map(([key, item]) => `\n${pad}${/^[A-Za-z][\w./-]*$/.test(key) ? key : JSON.stringify(key)}:${node(item, indent + 2)}`);
+    // A map given before, taken in again: the keys written here still win.
+    if (maps.length && next() < 0.04) lines.unshift(`\n${pad}<<: *${pick(maps)[1]}`);
+    return lines.join('');
+  };
+  return node(document, 0).replace(/^ /, '').replace(/^\n/, '');
+}
+
 export function manifests(count, work, root, seed) {
   const next = random(seed);
+  // Apart from `next`, so that what is made does not depend on how it is written.
+  const style = random(seed + 1000003);
   const pick = list => list[Math.floor(next() * list.length)];
   const some = (list, most) => Array.from({length: Math.floor(next() * (most + 1))}, () => pick(list));
   const often = (chance, value) => next() < chance ? value() : undefined;
@@ -82,10 +138,15 @@ export function manifests(count, work, root, seed) {
     }
     return found;
   };
-  const text = objects => {
+  const text = (objects, asYaml) => {
     const files = [[], []];
     for (const object of objects) files[next() < 0.85 ? 0 : 1].push(object);
-    return files.map(held => {
+    return files.map((held, i) => {
+      // Only the first file: the other is named .json.
+      if (asYaml && i === 0) {
+        const all = held.length > 1 && style() < 0.15 ? [{apiVersion: 'v1', kind: 'List', items: held}] : held;
+        return all.map(o => yaml(o, style)).join('\n---\n');
+      }
       if (held.length > 1 && next() < 0.15) return JSON.stringify({apiVersion: 'v1', kind: 'List', items: held});
       return held.map(o => JSON.stringify(o, null, next() < 0.2 ? 1 : 0)).join('\n---\n');
     });
@@ -142,7 +203,7 @@ export function manifests(count, work, root, seed) {
         else of[key] = structuredClone(pick(other));
       }
     }
-    const [one, two] = text(objects);
+    const [one, two] = text(objects, style() < 0.5);
     writeFileSync(join(repo, 'k8s', 'a.yaml'), next() < 0.02 ? one.slice(0, Math.floor(next() * one.length)) : one);
     if (two) writeFileSync(join(repo, 'k8s', 'b.json'), two);
     const tool = i % 2 ? 'drift' : 'enforce';

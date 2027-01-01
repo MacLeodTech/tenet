@@ -9,6 +9,7 @@ use crate::compose::{self, InputError, yaml_refused};
 use crate::py::{self, files, truthy};
 use crate::yaml11;
 use serde_json::{Map, Value};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::ffi::OsStr;
 use std::fmt;
@@ -246,11 +247,12 @@ fn manifests(path: &Path) -> Result<Vec<PathBuf>, InputError> {
     if !path.is_dir() {
         return Ok(vec![path.to_path_buf()]);
     }
-    let (mut found, mut wrong, mut unread) = (Vec::new(), None, None);
+    // The first thing wrong, in the order of the walk, is the one said.
+    let (mut found, wrong) = (Vec::new(), RefCell::new(None));
     files::walk(
         path,
         &mut |folder, folders, names| {
-            if wrong.is_some() {
+            if wrong.borrow().is_some() {
                 folders.clear();
                 return;
             }
@@ -259,7 +261,7 @@ fn manifests(path: &Path) -> Result<Vec<PathBuf>, InputError> {
                 .iter()
                 .any(|n| KUSTOMIZE.iter().any(|k| n.as_os_str() == OsStr::new(k)))
             {
-                wrong = Some(format!(
+                *wrong.borrow_mut() = Some(format!(
                     "{}: holds a kustomization, whose files are not what is deployed; compare the output of `kubectl kustomize` instead",
                     name_of(folder)
                 ));
@@ -274,7 +276,7 @@ fn manifests(path: &Path) -> Result<Vec<PathBuf>, InputError> {
                 .chain(&wanted)
                 .find(|n| folder.join(n).is_symlink())
             {
-                wrong = Some(format!(
+                *wrong.borrow_mut() = Some(format!(
                     "{}: is a link, which is not followed; compare a folder of real files",
                     link.to_string_lossy()
                 ));
@@ -283,20 +285,16 @@ fn manifests(path: &Path) -> Result<Vec<PathBuf>, InputError> {
             found.extend(wanted.iter().map(|n| folder.join(n)));
         },
         &mut |folder| {
-            unread.get_or_insert_with(|| folder.to_path_buf());
+            let kind = match std::fs::read_dir(folder).map_err(|e| e.kind()) {
+                Err(std::io::ErrorKind::PermissionDenied) => "PermissionError",
+                _ => "OSError",
+            };
+            wrong
+                .borrow_mut()
+                .get_or_insert_with(|| format!("{}: cannot be read ({kind})", name_of(folder)));
         },
     );
-    if let Some(folder) = unread {
-        let kind = match std::fs::read_dir(&folder).map_err(|e| e.kind()) {
-            Err(std::io::ErrorKind::PermissionDenied) => "PermissionError",
-            _ => "OSError",
-        };
-        return Err(InputError(format!(
-            "{}: cannot be read ({kind})",
-            name_of(&folder)
-        )));
-    }
-    match wrong {
+    match wrong.into_inner() {
         Some(why) => Err(InputError(why)),
         None => Ok(found),
     }
@@ -324,9 +322,9 @@ fn port(value: Option<&Value>) -> Result<Option<Port>, ()> {
     }
 }
 
-/// `posixpath.normpath`, which keeps a double slash at the start.
+/// `posixpath.normpath`, with any slashes at the start as one: the node takes `//var` for `/var`.
 fn normalized(path: &str) -> String {
-    let slashes = path.len() - path.trim_start_matches('/').len();
+    let rooted = path.starts_with('/');
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split('/') {
         match part {
@@ -334,15 +332,11 @@ fn normalized(path: &str) -> String {
             ".." if parts.last().is_some_and(|last| *last != "..") => {
                 parts.pop();
             }
-            ".." if slashes > 0 => {}
+            ".." if rooted => {}
             part => parts.push(part),
         }
     }
-    let root = match slashes {
-        0 => "",
-        2 => "//",
-        _ => "/",
-    };
+    let root = if rooted { "/" } else { "" };
     let joined = format!("{root}{}", parts.join("/"));
     if joined.is_empty() {
         ".".into()
