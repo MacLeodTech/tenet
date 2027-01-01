@@ -3,6 +3,7 @@
 
 pub mod forms;
 pub mod grants;
+pub mod wide;
 
 use super::refs::{self, arguments};
 use super::{Plan, Resources};
@@ -119,6 +120,11 @@ pub fn find(
         let targets: Vec<&str> = targets.iter().map(String::as_str).collect();
         paths.add(source, &targets, grant, false);
     }
+    let mut everywhere = wide::Wide::new(plan, &configuration, &granted, tf_dir)?;
+    for (source, target, grant) in everywhere.paths(&holding, holders)? {
+        paths.add(&source, &[target], &grant, true);
+    }
+    notes.extend(everywhere.notes());
     let (invoked, unsure) = forms::invocations(&configuration, &granted, holders);
     for (source, target, permission) in &invoked {
         paths.add(source, &[target], permission, true);

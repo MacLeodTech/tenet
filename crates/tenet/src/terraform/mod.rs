@@ -16,6 +16,29 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+/// Why JSON held as text in a plan (a policy) could not be taken as Python takes it.
+pub enum Unparsed {
+    /// Not JSON: Python reads nothing from it either.
+    No,
+    /// JSON only Python reads, or nested deeper than is read here.
+    OnlyPython,
+}
+
+/// JSON held as text inside a plan.
+pub fn held_json(text: &str) -> Result<Value, Unparsed> {
+    if too_deep(text) {
+        return Err(Unparsed::OnlyPython);
+    }
+    parse(text).ok_or_else(|| {
+        let only = ["NaN", "Infinity", "\\ud", "\\uD", "e308", "e309", "e400"];
+        if only.iter().any(|o| text.contains(o)) {
+            Unparsed::OnlyPython
+        } else {
+            Unparsed::No
+        }
+    })
+}
+
 /// How deep a plan may go. Terraform's are a few dozen; past this the stack is at risk.
 const DEPTH: usize = 500;
 
