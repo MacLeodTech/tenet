@@ -37,7 +37,7 @@ fn found(pattern: &Regex, text: &str) -> bool {
 /// The key inside `[...]`: a number or a text.
 fn key_in(index: &str) -> Value {
     let inside = &index[1..index.len() - 1];
-    serde_json::from_str(inside).unwrap_or_else(|_| inside.into())
+    crate::py::json(inside).unwrap_or_else(|_| inside.into())
 }
 
 /// The resource block of an address: without its own key. A module's index stays.

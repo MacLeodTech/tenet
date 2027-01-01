@@ -131,7 +131,7 @@ fn covers(pattern: &str, bucket: &Value) -> bool {
 /// `Some(true)` or `Some(false)` for a policy's text; `None` when it is not a policy that can be
 /// read.
 fn text_refuses(text: &str, bucket: &Value) -> Option<bool> {
-    let policy: Value = serde_json::from_str(text).ok()?;
+    let policy = py::json(text).ok()?;
     let statements = policy.as_object()?.get("Statement")?;
     for one in listed(statements) {
         let Some(one) = one.as_object() else { continue };

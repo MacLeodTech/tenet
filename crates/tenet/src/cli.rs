@@ -98,8 +98,8 @@ fn options(args: &[String]) -> Option<Options> {
 
 fn read(path: &Path) -> Result<Value, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let value: Value = serde_json::from_str(&text)
-        .map_err(|e| format!("{} is not valid JSON: {e}", path.display()))?;
+    let value =
+        py::json(&text).map_err(|e| format!("{} is not valid JSON: {e}", path.display()))?;
     if !value.is_object() {
         return Err(format!("{}: expected a JSON object", path.display()));
     }

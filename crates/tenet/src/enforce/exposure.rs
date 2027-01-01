@@ -913,17 +913,17 @@ fn inside<'v>(arch: &'v Value, part: &'v Value) -> Result<Vec<&'v Value>, String
             let held = &r["relationship-type"][key];
             if truthy(held) {
                 holds
-                    .entry(held["container"].to_string())
+                    .entry(py::hashed(&held["container"]))
                     .or_default()
                     .extend(items(&held["nodes"], "\"nodes\"")?);
             }
         }
     }
     let (mut found, mut pending) = (Vec::new(), vec![part]);
-    let mut seen = HashSet::from([part.to_string()]);
+    let mut seen = HashSet::from([py::hashed(part)]);
     while let Some(container) = pending.pop() {
-        for &member in holds.get(&container.to_string()).into_iter().flatten() {
-            if seen.insert(member.to_string()) {
+        for &member in holds.get(&py::hashed(container)).into_iter().flatten() {
+            if seen.insert(py::hashed(member)) {
                 found.push(member);
                 pending.push(member);
             }

@@ -554,10 +554,8 @@ pub fn check(
             run.out.skipped(about, &format!("{address}: {note}"));
         }
         if server_of_this(r).is_some() {
-            let rules = py::dumps(
-                &Value::Array(rules.iter().map(|r| (*r).clone()).collect()),
-                None,
-            );
+            let rules = rules.iter().map(|r| py::sorted(r)).collect();
+            let rules = py::dumps(&Value::Array(rules), None);
             let key = (about.control.to_string(), address.to_string(), rules);
             if named_part {
                 run.answered.insert(key);

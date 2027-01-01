@@ -116,15 +116,15 @@ fn set_aside(text: &str) -> (String, Vec<String>) {
 
 /// Writes the architecture again with the control on the element, and says what was added.
 pub fn add(asked: &Asked) -> Result<String, String> {
-    let snippet: Value = serde_json::from_str(&example(asked)?)
-        .map_err(|e| format!("the example is not valid JSON: {e}"))?;
+    let snippet =
+        py::json(&example(asked)?).map_err(|e| format!("the example is not valid JSON: {e}"))?;
     let shown = asked.arch;
     let text = std::fs::read_to_string(shown).map_err(|e| format!("{shown}: {e}"))?;
     let invalid = |e: serde_json::Error| format!("{shown} is not valid JSON: {e}");
-    serde_json::from_str::<Value>(&text).map_err(invalid)?;
+    py::json(&text).map_err(invalid)?;
     // Read again with the numbers that would change set aside, to be put back as written.
     let (text, numbers) = set_aside(&text);
-    let mut design: Value = serde_json::from_str(&text).map_err(invalid)?;
+    let mut design = py::json(&text).map_err(invalid)?;
     let lists = ["nodes", "relationships"];
     let found = lists.iter().find_map(|list| {
         let at = design[*list]

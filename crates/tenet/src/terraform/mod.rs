@@ -50,7 +50,7 @@ fn parse(text: &str) -> Option<Value> {
     reader.disable_recursion_limit();
     let value = Value::deserialize(&mut reader).ok()?;
     reader.end().ok()?;
-    Some(value)
+    crate::py::plain(value).ok()
 }
 
 /// A map, where nothing stands for an empty one.

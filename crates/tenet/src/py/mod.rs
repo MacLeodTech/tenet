@@ -63,6 +63,8 @@ fn number(n: &serde_json::Number) -> String {
     match (n.as_i64(), n.as_u64()) {
         (Some(i), _) => i.to_string(),
         (_, Some(u)) => u.to_string(),
+        // A whole number longer than 64 bits is held as its digits.
+        _ if !n.is_f64() => n.to_string(),
         _ => float(n.as_f64().unwrap_or(f64::NAN)),
     }
 }
@@ -115,6 +117,65 @@ pub fn repr_str(s: &str) -> String {
     }
     out.push(quote);
     out
+}
+
+/// One text for two values `==` holds as one, to compare numbers and look ids up by: a boolean is
+/// the number it stands for, and a whole number is its digits, however long.
+pub fn hashed(value: &Value) -> String {
+    let text = match value {
+        Value::Bool(b) => u8::from(*b).to_string(),
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if n.is_f64() && f.fract() == 0.0 => format!("{f:.0}"),
+            Some(f) if n.is_f64() => f.to_string(),
+            _ => n.to_string(),
+        },
+        other => other.to_string(),
+    };
+    if text == "-0" { "0".into() } else { text }
+}
+
+/// JSON text as a value. A float is held in its shortest form, and one out of range is refused;
+/// a whole number keeps every digit.
+pub fn json(text: &str) -> Result<Value, serde_json::Error> {
+    plain(serde_json::from_str(text)?)
+}
+
+/// What `json` does to a value already read.
+pub fn plain(mut value: Value) -> Result<Value, serde_json::Error> {
+    let mut pending = vec![&mut value];
+    while let Some(next) = pending.pop() {
+        match next {
+            // By its text: `is_f64` is false for a float out of range.
+            Value::Number(n) if n.to_string().contains(['.', 'e', 'E']) => {
+                *n = n
+                    .as_f64()
+                    .and_then(serde_json::Number::from_f64)
+                    .ok_or_else(|| serde::de::Error::custom("number out of range"))?;
+            }
+            Value::Array(items) => pending.extend(items),
+            Value::Object(map) => pending.extend(map.values_mut()),
+            _ => {}
+        }
+    }
+    Ok(value)
+}
+
+/// The value with the keys of every map in order.
+pub fn sorted(value: &Value) -> Value {
+    match value {
+        Value::Array(items) => items.iter().map(sorted).collect(),
+        Value::Object(map) => {
+            let mut entries: Vec<_> = map.iter().collect();
+            entries.sort_by_key(|(k, _)| k.as_str());
+            Value::Object(
+                entries
+                    .iter()
+                    .map(|(k, v)| ((*k).clone(), sorted(v)))
+                    .collect(),
+            )
+        }
+        one => one.clone(),
+    }
 }
 
 /// `str(value)`.
@@ -252,13 +313,9 @@ pub fn listed(value: Option<&Value>) -> Vec<Value> {
 }
 
 /// `left == right`: a boolean is the number it stands for, and one number is another whatever
-/// its kind.
+/// its kind, compared without rounding.
 pub fn equal(left: &Value, right: &Value) -> bool {
-    let number = |v: &Value| match v {
-        Value::Bool(b) => Some(f64::from(u8::from(*b))),
-        Value::Number(n) => n.as_f64(),
-        _ => None,
-    };
+    let number = |v: &Value| matches!(v, Value::Bool(_) | Value::Number(_));
     match (left, right) {
         (Value::Array(a), Value::Array(b)) => {
             a.len() == b.len() && a.iter().zip(b).all(|(a, b)| equal(a, b))
@@ -266,31 +323,9 @@ pub fn equal(left: &Value, right: &Value) -> bool {
         (Value::Object(a), Value::Object(b)) => {
             a.len() == b.len() && a.iter().all(|(k, v)| b.get(k).is_some_and(|w| equal(v, w)))
         }
-        // Whole numbers are compared exactly: a float cannot tell the largest apart.
-        _ if whole(left).is_some() && whole(right).is_some() => whole(left) == whole(right),
-        _ if left.is_f64() && whole(right).is_some() => same(left, right),
-        _ if right.is_f64() && whole(left).is_some() => same(right, left),
-        _ => match (number(left), number(right)) {
-            (Some(a), Some(b)) => a == b,
-            _ => left == right,
-        },
+        _ if number(left) && number(right) => hashed(left) == hashed(right),
+        _ => left == right,
     }
-}
-
-/// A whole number or a boolean, exactly.
-fn whole(value: &Value) -> Option<i128> {
-    match value {
-        Value::Bool(b) => Some(i128::from(*b)),
-        Value::Number(n) => n.as_i64().map(i128::from).or(n.as_u64().map(i128::from)),
-        _ => None,
-    }
-}
-
-/// Whether a float is that whole number, compared as Python does: without rounding either.
-fn same(float: &Value, other: &Value) -> bool {
-    float
-        .as_f64()
-        .is_some_and(|f| f.fract() == 0.0 && whole(other) == Some(f as i128))
 }
 
 /// Python's `str.strip()`: Unicode white space and the four separators before the space.

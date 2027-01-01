@@ -115,7 +115,7 @@ fn read(path: &Path) -> Result<Value, String> {
         }
         _ => format!("Failed to load {}: {e}", path.display()),
     })?;
-    serde_json::from_str(&text).map_err(|e| format!("{} is not valid JSON: {e}", path.display()))
+    crate::py::json(&text).map_err(|e| format!("{} is not valid JSON: {e}", path.display()))
 }
 
 /** A reference such as //host/share or \\host\share, which would reach another machine. */
