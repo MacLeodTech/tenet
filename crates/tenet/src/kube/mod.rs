@@ -1,6 +1,7 @@
 //! `tools/kube.py`: rendered Kubernetes manifests, the files and never a cluster. Only names,
 //! labels and a few settings are kept; Secrets, ConfigMaps and environment values are not.
 
+pub mod policy;
 pub mod ports;
 
 use crate::compose::{self, InputError, yaml_refused};
@@ -161,8 +162,7 @@ pub struct Inventory {
     pub services: Vec<Service>,
     pub backends: Vec<Backend>,
     pub unread: Vec<String>,
-    /// NetworkPolicies as the files write them.
-    pub policies: Vec<Value>,
+    pub policies: Vec<policy::Policy>,
     pub namespaces: Map<String, Value>,
     pub unjudged: Vec<String>,
     pub raw_routes: Vec<RawRoute>,
@@ -503,7 +503,7 @@ impl Inventory {
                 .iter()
                 .any(|p| version.starts_with(p))
         {
-            self.policies.push(one);
+            self.policies.push(policy::Policy::read(&one));
         } else if UNREAD_POLICIES.contains(&kind) || kind == "NetworkPolicy" {
             self.unjudged.push(format!("{kind} {named}"));
         } else if kind == "Namespace" {
