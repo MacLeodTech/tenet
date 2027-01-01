@@ -7,6 +7,7 @@ pub mod design;
 pub mod drift;
 pub mod enforce;
 pub mod git;
+pub mod kube;
 pub mod paths;
 pub mod py;
 pub mod terraform;

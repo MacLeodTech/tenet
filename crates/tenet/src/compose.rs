@@ -80,19 +80,25 @@ pub fn read(path: &Path) -> Result<(String, String), InputError> {
 }
 
 pub fn parse_yaml(text: &str, name: &str) -> Result<Value, InputError> {
-    yaml11::load(text).map_err(|error| {
-        let at = error.line.map(|l| format!(" at line {l}")).unwrap_or_default();
-        if let Some(why) = &error.why {
-            return InputError(format!("{name}: {why}{at}"));
-        }
-        // Compose's own tags, for taking a value out when files are merged.
-        match error.tag.as_deref() {
-            Some(tag @ ("!reset" | "!override")) => InputError(format!(
-                "{name}: uses {tag}{at}, which is not read; compare the output of `docker compose config --no-interpolate` instead"
-            )),
-            _ => InputError(format!("{name}: not valid YAML{at}")),
-        }
-    })
+    yaml11::load(text).map_err(|error| yaml_refused(&error, name))
+}
+
+/// What is said of a file that is not YAML: never a line or value of it.
+pub fn yaml_refused(error: &yaml11::Error, name: &str) -> InputError {
+    let at = error
+        .line
+        .map(|l| format!(" at line {l}"))
+        .unwrap_or_default();
+    if let Some(why) = &error.why {
+        return InputError(format!("{name}: {why}{at}"));
+    }
+    // Compose's own tags, for taking a value out when files are merged.
+    match error.tag.as_deref() {
+        Some(tag @ ("!reset" | "!override")) => InputError(format!(
+            "{name}: uses {tag}{at}, which is not read; compare the output of `docker compose config --no-interpolate` instead"
+        )),
+        _ => InputError(format!("{name}: not valid YAML{at}")),
+    }
 }
 
 /// A value of a map that is true in Python, or nothing.

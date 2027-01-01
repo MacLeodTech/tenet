@@ -549,6 +549,17 @@ fn unread(text: &str) -> Option<Error> {
 }
 
 pub fn load(text: &str) -> Result<Value, Error> {
+    Ok(documents(text, true)?.pop().unwrap_or(Value::Null))
+}
+
+/// Every document of a text, as PyYAML's `safe_load_all`. An anchor holds for its own document;
+/// the limit on values is for the whole text.
+pub fn load_all(text: &str) -> Result<Vec<Value>, Error> {
+    documents(text, false)
+}
+
+/// The documents of a text; `one` refuses a second.
+fn documents(text: &str, one: bool) -> Result<Vec<Value>, Error> {
     if let Some(error) = unread(text) {
         return Err(error);
     }
@@ -557,17 +568,18 @@ pub fn load(text: &str) -> Result<Value, Error> {
         anchors: HashMap::new(),
         values: 0,
     };
-    let mut document = None;
+    let mut found = Vec::new();
     loop {
         let (event, span) = reader.next()?;
         match event {
             Event::StreamEnd => break,
             Event::DocumentStart(_) => {
-                if document.is_some() {
+                if one && !found.is_empty() {
                     return Err(at(span.start.line()));
                 }
+                reader.anchors.clear();
                 let (event, span) = reader.next()?;
-                document = Some(match event {
+                found.push(match event {
                     Event::DocumentEnd => Value::Null,
                     event => reader.node(event, span, 0)?.value,
                 });
@@ -575,5 +587,5 @@ pub fn load(text: &str) -> Result<Value, Error> {
             _ => {}
         }
     }
-    Ok(document.unwrap_or(Value::Null))
+    Ok(found)
 }
