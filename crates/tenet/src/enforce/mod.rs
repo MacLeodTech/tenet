@@ -2,15 +2,27 @@
 //! repository. A design is read as that tool reads it; a setting it could not use stops the run
 //! and names the control, so nothing is judged by a guess.
 
+mod buckets;
 mod code;
 pub(crate) mod compose;
+mod exposure;
 pub mod findings;
+mod fronts;
 mod model;
+mod ports;
 pub mod repo;
+mod servers;
+mod settings;
+mod terraform;
 
+use crate::compose::InputError;
 use crate::py::{self, truthy};
+use crate::terraform::{Plan, addresses as terraform_addresses, instances};
 use findings::{Element, Findings, NO_PLAN, Subject};
 use serde_json::Value;
+use std::cell::OnceCell;
+use std::collections::HashSet;
+use std::ops::Range;
 use std::path::PathBuf;
 
 /// The deployment input that `--only` compares.
@@ -62,6 +74,8 @@ impl Input {
 }
 
 /// Checks that need no repository.
+const NOT_A_PLAN: &str =
+    "the file holds no planned or deployed resources: it is not `tofu show -json` output";
 const MODEL_CHECKS: [&str; 2] = ["paths-must-traverse", "zone-rule"];
 
 #[derive(Default)]
@@ -71,6 +85,10 @@ pub struct Options {
     pub compose: Option<String>,
     pub model_only: bool,
     pub only: Option<Input>,
+    /// The plan, as `tofu show -json` writes it.
+    pub tfshow: Option<PathBuf>,
+    /// The folder of the root `.tf` files.
+    pub tf_dir: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -206,6 +224,133 @@ struct Run<'a> {
     nodes: &'a [Value],
     out: Findings,
     searched: repo::Searched,
+    /// The plan, read once.
+    plan: OnceCell<Result<Plan, InputError>>,
+    /// Server settings a part that names its server was judged by.
+    answered: HashSet<Setting>,
+    /// What a part that names nothing was told about them, as ranges of the violations.
+    unnamed: Vec<(Setting, Range<usize>)>,
+}
+
+/// A control, the address of a settings resource, and the rules it was judged by.
+type Setting = (String, String, String);
+
+impl<'a> Run<'a> {
+    /// `SEC-PORT-01`, each finding named to the parts that are the resource.
+    fn ports(&mut self, about: Subject, check: &Value) -> Result<(), String> {
+        let plan = match loaded(&self.plan, self.options) {
+            None => {
+                if self.options.only != Some(Input::Kubernetes) {
+                    self.out.skipped(about, NO_PLAN);
+                }
+                return Ok(());
+            }
+            Some(Err(why)) => {
+                self.out.add(about, why);
+                return Ok(());
+            }
+            Some(Ok(plan)) => plan,
+        };
+        let held = plan.json.get("planned_values").or(plan.json.get("values"));
+        if !held.is_some_and(Value::is_object) {
+            self.out.add(about, NOT_A_PLAN);
+            return Ok(());
+        }
+        let managed: Vec<&Value> = plan
+            .resources()?
+            .into_iter()
+            .filter(|r| r["mode"] != "data")
+            .collect();
+        key(check, "resources")?;
+        let types = list(check, "resources")?
+            .iter()
+            .map(|rule| text(rule, "resource-type"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let unknown = plan.unknown()?;
+        let (faults, mut notes) = ports::check(&managed, &unknown, plan, &types)?;
+        if !managed
+            .iter()
+            .any(|r| r["type"].as_str().is_some_and(|t| types.contains(&t)))
+        {
+            notes.push((
+                None,
+                "no firewall or security group rules in the plan".into(),
+            ));
+        }
+        let all: Vec<&str> = managed
+            .iter()
+            .filter_map(|r| r["address"].as_str())
+            .collect();
+        let parts = naming(self.nodes, &all);
+        // The parts that name the resource, else where the control is.
+        let named = |address: &Option<String>| -> Vec<&Element> {
+            let found: Vec<&Element> = address
+                .as_deref()
+                .into_iter()
+                .flat_map(|a| parts.iter().filter(move |(_, held)| held.contains(a)))
+                .map(|(element, _)| element)
+                .collect();
+            if found.is_empty() {
+                vec![about.element]
+            } else {
+                found
+            }
+        };
+        for (address, why) in &faults {
+            let why = format!("{}: {why}", address.as_deref().unwrap_or("None"));
+            for element in named(address) {
+                self.out.add(Subject { element, ..about }, &why);
+            }
+        }
+        for (address, why) in &notes {
+            let why = match address {
+                Some(address) => format!("{address}: {why}"),
+                None => why.clone(),
+            };
+            for element in named(address) {
+                self.out.skipped(Subject { element, ..about }, &why);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Each part that names resources of a plan, and which.
+fn naming<'p>(nodes: &[Value], all: &[&'p str]) -> Vec<(Element, HashSet<&'p str>)> {
+    // The last node of an id stands for it.
+    let mut by_id: Vec<(&Value, &Value)> = Vec::new();
+    for node in nodes {
+        let id = &node["unique-id"];
+        match by_id.iter_mut().find(|(held, _)| py::equal(held, id)) {
+            Some(entry) => entry.1 = node,
+            None => by_id.push((id, node)),
+        }
+    }
+    by_id
+        .into_iter()
+        .filter_map(|(id, node)| {
+            let given = compose::runtime(node)?.get("terraform-address")?;
+            let held: HashSet<&str> = terraform_addresses(given)
+                .iter()
+                .flat_map(|a| instances(all, a))
+                .collect();
+            let element = Element {
+                kind: "node",
+                id: id.clone(),
+            };
+            truthy(given).then_some((element, held))
+        })
+        .collect()
+}
+
+/// The plan, or nothing when there is none to name; what is wrong with the file otherwise.
+fn loaded<'p>(
+    cell: &'p OnceCell<Result<Plan, InputError>>,
+    options: &Options,
+) -> Option<Result<&'p Plan, &'p str>> {
+    let path = options.tfshow.as_ref()?;
+    let read = cell.get_or_init(|| Plan::load(path));
+    Some(read.as_ref().map_err(|e| e.0.as_str()))
 }
 
 /// What a control's sources could not judge: the message of the check, and why.
@@ -231,28 +376,68 @@ impl<'a> Run<'a> {
             message: &message,
         };
         match kind {
-            "tf-attribute" => self.out.add(about, NO_PLAN),
+            "tf-attribute" => match loaded(&self.plan, self.options) {
+                None => self.out.add(about, NO_PLAN),
+                Some(Err(why)) => self.out.add(about, why),
+                Some(Ok(plan)) => terraform::attribute(&mut self.out, plan, about, check)?,
+            },
             "tf-ports" if control.element.kind != "design" => self.out.add(
                 about,
                 "SEC-PORT-01 reads every rule in the plan: put it on the design",
             ),
-            "tf-ports" => {
-                if self.options.only != Some(Input::Kubernetes) {
-                    self.out.skipped(about, NO_PLAN);
+            "tf-ports" => self.ports(about, check)?,
+            "tf-exposure" => {
+                let plan = match loaded(&self.plan, self.options) {
+                    None => {
+                        self.out.skipped(about, NO_PLAN);
+                        return Ok(());
+                    }
+                    Some(Err(why)) => {
+                        self.out.add(about, why);
+                        return Ok(());
+                    }
+                    Some(Ok(plan)) => plan,
+                };
+                let held = plan.json.get("planned_values").or(plan.json.get("values"));
+                if !held.is_some_and(Value::is_object) {
+                    self.out.add(about, NOT_A_PLAN);
+                    return Ok(());
+                }
+                let part = match about.element.kind {
+                    "design" => None,
+                    _ => match settings::part(self, about) {
+                        None if about.element.kind == "relationship" => {
+                            self.out.skipped(
+                                about,
+                                "the control is on a relationship that names no part",
+                            );
+                            return Ok(());
+                        }
+                        part => part,
+                    },
+                };
+                let managed: Vec<&Value> = plan
+                    .resources()?
+                    .into_iter()
+                    .filter(|r| r["mode"] != "data")
+                    .collect();
+                key(check, "resources")?;
+                let types = list(check, "resources")?
+                    .iter()
+                    .map(|rule| text(rule, "resource-type"))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let unknown = plan.unknown()?;
+                let (faults, notes) =
+                    exposure::check(self.arch, part, &managed, &unknown, &types, plan)?;
+                for fault in faults {
+                    self.out.add(about, &fault);
+                }
+                for note in notes {
+                    self.out.skipped(about, &note);
                 }
             }
-            "tf-exposure" => self.out.skipped(about, NO_PLAN),
             "tf-settings" | "tf-encrypted" | "tf-tls" => {
-                if kind == "tf-tls" && control.config["minimum-tls-version"] == "1.3" {
-                    self.out
-                        .skipped(about, "only TLS 1.2 or higher is checked, not 1.3");
-                }
-                let cannot = if kind == "tf-settings" {
-                    &mut judged.skipped
-                } else {
-                    &mut judged.unsaid
-                };
-                cannot.push((message.clone(), NO_PLAN.into()));
+                settings::check(self, judged, about, check, control.config)?;
             }
             "zone-rule" => model::zone_rule(&mut self.out, self.arch, about, check)?,
             "paths-must-traverse" => {
@@ -365,13 +550,29 @@ pub fn run(arch: &Value, options: &Options) -> Result<Report, String> {
             ..Findings::default()
         },
         searched: Default::default(),
+        plan: OnceCell::new(),
+        answered: HashSet::new(),
+        unnamed: Vec::new(),
     };
     let mut report = Report::default();
     for control in controls(arch)? {
         run.control(&control, &mut report)
             .map_err(|why| format!("control {}: {why}", py::string(&control.id)))?;
     }
-    report.violations = run.out.violations;
+    // A part that names nothing need not repeat what the server's own parts were told.
+    let mut violations = run.out.violations;
+    let repeated: HashSet<usize> = run
+        .unnamed
+        .iter()
+        .filter(|(setting, _)| run.answered.contains(setting))
+        .flat_map(|(_, range)| range.clone())
+        .collect();
+    let mut at = 0;
+    violations.retain(|_| {
+        at += 1;
+        !repeated.contains(&(at - 1))
+    });
+    report.violations = violations;
     report.unverified = run.out.unverified;
     Ok(report)
 }

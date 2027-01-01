@@ -6,9 +6,9 @@
 // --record writes some of the cases to enforce/, with what the Python tools print for each, which
 // crates/tenet/tests/recorded_enforce.rs replays without Python.
 import {execFile} from 'node:child_process';
-import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {availableParallelism, tmpdir} from 'node:os';
-import {basename, dirname, join, relative} from 'node:path';
+import {basename, dirname, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {random} from './random.mjs';
@@ -18,7 +18,8 @@ const TENET = join(ROOT, 'target/release/tenet' + (process.platform === 'win32' 
 const VENV = join(ROOT, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const PYTHON = existsSync(VENV) ? VENV : 'python3';
 const {values, positionals} = parseArgs({allowPositionals: true, options: {only: {type: 'string'},
-  show: {type: 'string', default: '5'}, random: {type: 'string', default: '1500'}, record: {type: 'boolean'}}});
+  show: {type: 'string', default: '5'}, random: {type: 'string', default: '1500'},
+  plans: {type: 'string', default: '3000'}, seed: {type: 'string', default: '1'}, record: {type: 'boolean'}}});
 
 const work = mkdtempSync(join(tmpdir(), 'tenet-enforce-'));
 
@@ -37,18 +38,21 @@ function argumentsFor(found, arch, repo, json) {
     args.push('--repo', repo);
     if (o.compose) args.push('--compose', o.compose);
     if (o.only) args.push('--only', o.only);
+    // A plan and a folder of `.tf` files are named from where the command runs.
+    if (o.tfshow) args.push('--tfshow', resolve(repo, o.tfshow));
+    if (o.tf_dir !== undefined && o.tf_dir !== null) args.push('--tf-dir', resolve(repo, o.tf_dir));
   }
   if (json) args.push('--json');
   return args;
 }
 
-const counts = {compared: 0, skipped: {}, crashed: 0, lines: 0, refused: 0, names: 0};
+const counts = {compared: 0, skipped: {}, crashed: 0, lines: 0, refused: 0, names: 0, shapes: 0};
 const differences = [];
 const kept = [];
 
 async function compare(found) {
   const {name, tool, options, env = {}, arch, repo} = found;
-  const unported = ['tfshow', 'kubernetes', 'tf_dir'].find(o => options[o] !== undefined);
+  const unported = ['kubernetes'].find(o => options[o] !== undefined);
   if (unported) { counts.skipped[unported] = (counts.skipped[unported] ?? 0) + 1; return; }
   const file = join(work, `${name}.json`);
   writeFileSync(file, JSON.stringify(arch));
@@ -73,6 +77,8 @@ async function compare(found) {
     else if (!same && now.code !== 0 && now.out.includes('which is not read,')) counts.refused++;
     // A name that is not text is printed otherwise; what is found, and where, must agree.
     else if (!same && found.names && old.code === now.code && old.out.split('\n').length === now.out.split('\n').length) counts.names++;
+    // Meant: a damaged plan with a block of the wrong kind stops the run, where Python got past it.
+    else if (!same && name.startsWith('plan-') && now.code === 1 && /^tenet: control .* of the plan is not a (list|map)$/m.test(now.err)) counts.shapes++;
     else if (!same) differences.push({name, json, old, now, args});
     else if (values.record) kept.push({found, json, old});
   }
@@ -245,7 +251,95 @@ function generated(count) {
   return found;
 }
 
-const all = [...(positionals[0] ? recorded(positionals[0]) : []), ...examples(), ...hard(), ...generated(Number(values.random))]
+/** Recorded calls that take a plan, each with its plan changed at random: values gone, not known
+ *  until apply or of another kind, addresses and ports rewritten, references dropped. */
+function mutated(from, count) {
+  const usable = from.flatMap(c => {
+    if (!c.options.tfshow) return [];
+    try { return [{...c, plan: JSON.parse(readFileSync(resolve(c.repo, c.options.tfshow), 'utf8'))}]; } catch { return []; }
+  });
+  const next = random(Number(values.seed));
+  const pick = list => list[Math.floor(next() * list.length)];
+  const other = [null, true, false, 0, 1, -1, 22, 5432, 1.5, '', '1', '1.2', 'true', 'on', 'off', 'TLS1_2', 'TLS1_0', 'Allow', 'Deny',
+    '*', 'Internet', 'AzureCloud.canadaeast', '0.0.0.0', '0.0.0.0/0', '::/0', '0.0.0.0/1', '128.0.0.0/1', '10.1.2.3/8', '1.2.3.4/255.0.0.0',
+    '0.0.0.0-255.255.255.255', '1.0.0.0 - 1.0.0.1', '22,3389', '1-65535', '80', 'x-y', 'http', 'HTTPS', 'Tcp', [], {}, [null], [true],
+    ['0.0.0.0/0'], [{}], {a: 1}, 'é', 'a["b.c"]', 'EXTERNAL', 'internal', 'all', '-1', 'tcp'];
+  // Every place in a tree: what holds it, and its key.
+  const places = (tree, found = []) => {
+    for (const key of Object.keys(tree ?? {})) {
+      found.push([tree, key]);
+      if (tree[key] && typeof tree[key] === 'object') places(tree[key], found);
+    }
+    return found;
+  };
+  const resources = (module, found = []) => {
+    found.push(...(module?.resources ?? []));
+    for (const child of module?.child_modules ?? []) resources(child, found);
+    return found;
+  };
+  const found = [];
+  for (let i = 0; usable.length && i < count; i++) {
+    const base = pick(usable);
+    const plan = structuredClone(base.plan);
+    const arch = structuredClone(base.arch);
+    const held = resources((plan.planned_values ?? plan.values)?.root_module);
+    for (let change = 1 + Math.floor(next() * 3); change > 0; change--) {
+      const r = held.length ? pick(held) : undefined;
+      const inside = places(r?.values);
+      const kind = Math.floor(next() * 8);
+      if (kind === 0 && inside.length) { const [of, key] = pick(inside); delete of[key]; }
+      else if (kind === 1 && inside.length) { const [of, key] = pick(inside); of[key] = structuredClone(pick(other)); }
+      else if (kind === 2 && r) {
+        const names = Object.keys(r.values ?? {});
+        plan.resource_changes ??= [];
+        let entry = plan.resource_changes.find(c => c.address === r.address);
+        if (!entry) plan.resource_changes.push(entry = {address: r.address, change: {after_unknown: {}}});
+        entry.change.after_unknown ??= {};
+        if (names.length) {
+          const name = pick(names);
+          entry.change.after_unknown[name] = next() < 0.6 || !Array.isArray(r.values[name]) ? true
+            : r.values[name].map(v => v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).map(k => [k, next() < 0.4])) : next() < 0.4);
+          if (next() < 0.5) delete r.values[name];
+        }
+      } else if (kind === 3 && r) {
+        // Another instance of it, under a key.
+        const copy = structuredClone(r);
+        copy.address = `${r.address.replace(/\[[^\]]*\]$/, '')}${pick(['[0]', '[1]', '["a"]', '["a.b"]', '["x[0]"]'])}`;
+        (plan.planned_values ?? plan.values).root_module.resources ??= [];
+        (plan.planned_values ?? plan.values).root_module.resources.push(copy);
+      } else if (kind === 4) {
+        const written = places(plan.configuration).filter(([of, key]) => ['expressions', 'references', 'outputs', 'count_expression', 'for_each_expression'].includes(key)
+          || Array.isArray(of));
+        if (written.length) {
+          const [of, key] = pick(written);
+          if (Array.isArray(of) && typeof of[key] === 'string') of[key] = pick(['var.x', 'local.y', 'each.key', 'count.index', 'each.value.id', 'module.m.id', of[key].replace(/\.[^.]*$/, ''), `data.${of[key]}`]);
+          else delete of[key];
+        }
+      } else if (kind === 5) {
+        const parts = arch.nodes?.filter(n => n['node-type'] !== 'actor') ?? [];
+        if (parts.length && held.length) {
+          pick(parts).metadata = next() < 0.8 ? [{runtime: {'terraform-address': pick([pick(held).address, pick(held).address.replace(/\[.*$/, ''), [pick(held).address, pick(held).address], 'aws_x.none'])}}]
+            : [{runtime: {'compose-service': 'api'}}];
+        }
+      } else if (kind === 6 && held.length) {
+        const module = (plan.planned_values ?? plan.values).root_module;
+        if (module.resources?.length) module.resources.splice(Math.floor(next() * module.resources.length), 1);
+      } else if (inside.length) {
+        const [of, key] = pick(inside);
+        const given = places(pick(held).values);
+        if (given.length) { const [from, at] = pick(given); of[key] = structuredClone(from[at]); }
+      }
+    }
+    const repo = join(work, `plan-${i}`);
+    cpSync(base.repo, repo, {recursive: true, verbatimSymlinks: true});
+    writeFileSync(resolve(repo, base.options.tfshow), JSON.stringify(plan));
+    found.push({name: `plan-${i}`, repo, arch, tool: base.tool, options: base.options, env: base.env});
+  }
+  return found;
+}
+
+const given = positionals[0] ? recorded(positionals[0]) : [];
+const all = [...given, ...examples(), ...hard(), ...generated(Number(values.random)), ...mutated(given, Number(values.plans))]
   .filter(c => !values.only || c.name.includes(values.only));
 let at = 0;
 await Promise.all(Array.from({length: availableParallelism()}, async () => {
@@ -258,13 +352,17 @@ if (values.record) {
   rmSync(out, {recursive: true, force: true});
   const said = new Set();
   const chosen = [];
+  const taken = {true: 0, false: 0};
   const size = ({repo}) => readdirSync(repo, {recursive: true, withFileTypes: true}).reduce((sum, e) =>
     sum + (e.isFile() ? statSync(join(e.parentPath, e.name)).size : e.isSymbolicLink() || e.name === '.git' ? 1e9 : 0), 0);
   for (const {found, json, old} of kept.sort((a, b) => a.found.name.localeCompare(b.found.name) || a.json - b.json)) {
-    if (json || Object.keys(found.env ?? {}).length || /^(example|hard)-/.test(found.name) || old.out.includes(work) || positionals[0] && old.out.includes(positionals[0])) continue;
-    const shape = `${found.tool} ${old.code} ${old.out.replaceAll(/'[^']*'|\[[^\]]*\]|\/\S*|\S*\.\S+|\d+/g, '~')}`;
-    if (said.has(shape) || chosen.length >= 160 || size(found) > 4000) continue;
+    if (json || Object.keys(found.env ?? {}).length || /^(example|hard|plan)-/.test(found.name) || old.out.includes(work) || positionals[0] && old.out.includes(positionals[0])) continue;
+    const planned = found.options.tfshow !== undefined && found.options.tfshow !== null;
+    // What a plan's findings say is inside the brackets, so those cases are told apart by all of it.
+    const shape = `${found.tool} ${old.code} ${planned ? old.out : old.out.replaceAll(/'[^']*'|\[[^\]]*\]|\/\S*|\S*\.\S+|\d+/g, '~')}`;
+    if (said.has(shape) || taken[planned] >= (planned ? 150 : 160) || size(found) > (planned ? 12000 : 4000)) continue;
     said.add(shape);
+    taken[planned]++;
     const files = {};
     for (const entry of readdirSync(found.repo, {recursive: true, withFileTypes: true})) {
       if (!entry.isFile()) continue;
@@ -284,7 +382,7 @@ for (const d of differences.slice(0, Number(values.show))) {
   for (const [who, r] of [['python', d.old], ['rust', d.now]]) console.log(`${who}: exit ${r.code}\n${r.out.slice(0, 1500)}${r.err.slice(-600)}`);
 }
 const names = [...new Set(differences.map(d => d.name))];
-console.log(`${counts.compared} compared (${counts.crashed} where the Python tools crashed), ${differences.length} differ in ${names.length} cases; ${counts.lines} differ only in the line of broken YAML; ${counts.refused} refused for a character, as meant; ${counts.names} differ in how a name that is not text is printed; skipped, not ported: ${JSON.stringify(counts.skipped)}`);
+console.log(`${counts.compared} compared (${counts.crashed} where the Python tools crashed), ${differences.length} differ in ${names.length} cases; ${counts.lines} differ only in the line of broken YAML; ${counts.refused} refused for a character, as meant; ${counts.names} differ in how a name that is not text is printed; ${counts.shapes} refused for a plan of the wrong shape, as meant; skipped, not ported: ${JSON.stringify(counts.skipped)}`);
 if (names.length) console.log(names.slice(0, 80).join(' '));
 // What differed is left in this run's own folder, to be run again.
 if (differences.length) console.log(`the cases are in ${work}`);

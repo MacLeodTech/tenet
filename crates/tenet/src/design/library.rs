@@ -82,8 +82,7 @@ fn domain_of(id: &str) -> String {
 }
 
 fn json(text: &str, name: &str) -> Result<Value, String> {
-    let value: Value =
-        serde_json::from_str(text).map_err(|e| format!("{name} is not valid JSON: {e}"))?;
+    let value = crate::py::json(text).map_err(|e| format!("{name} is not valid JSON: {e}"))?;
     Ok(js::normal(value))
 }
 

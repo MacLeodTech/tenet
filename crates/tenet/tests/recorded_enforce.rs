@@ -31,7 +31,14 @@ fn what_was_recorded_from_the_python_tools_is_printed() {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/compare/enforce/cases.json");
     let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-    assert!(cases.len() > 100);
+    assert!(cases.len() > 200);
+    assert!(
+        cases
+            .iter()
+            .filter(|c| c["options"]["tfshow"].is_string())
+            .count()
+            > 80
+    );
     let mut wrong = Vec::new();
     for case in &cases {
         // Windows takes a name in any case for the pattern, there as Python does, and these
@@ -63,6 +70,12 @@ fn what_was_recorded_from_the_python_tools_is_printed() {
             for name in ["compose", "only"] {
                 if let Some(value) = options[name].as_str() {
                     run.arg(format!("--{name}")).arg(value);
+                }
+            }
+            // A plan and a folder of `.tf` files are named from where the command runs.
+            for (option, name) in [("tfshow", "--tfshow"), ("tf_dir", "--tf-dir")] {
+                if let Some(value) = options[option].as_str() {
+                    run.arg(name).arg(repo.join(value));
                 }
             }
         }
