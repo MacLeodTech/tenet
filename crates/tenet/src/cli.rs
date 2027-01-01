@@ -14,7 +14,7 @@ const USAGE: &str = "usage:
   tenet validate --arch <file> [--pattern <file>] [--url-map <file>] [--strict] [--format text|json]
   tenet enforce --arch <file> --repo <dir> [--compose <file>] [--tfshow <plan.json>] [--tf-dir <dir>] [--kubernetes <path>] [--only compose|terraform|kubernetes] [--strict] [--json]
   tenet enforce --arch <file> --model-only [--strict] [--json]
-  tenet drift --arch <file> (--compose <file> | --kubernetes <path>) [--json]
+  tenet drift --arch <file> (--compose <file> | --terraform <show.json> [--tf-types <a,b>] [--tf-dir <dir>] | --kubernetes <path>) [--json]
   tenet paths --arch <file> --from <id> --to <id> [--must-pass-type <type>]... [--must-pass-id <id>]...
   tenet add-control --arch <file> --element <id> --control <id> [--domain <name>] [--examples <dir>]";
 
@@ -270,15 +270,15 @@ fn drift_command(args: &[String]) -> u8 {
         Ok(args) => args,
         Err(why) => return refused(&why),
     };
-    if args.has("--terraform") {
-        return refused("--terraform is not ported yet");
+    let given: Vec<(&str, &str)> = ["--compose", "--terraform", "--kubernetes"]
+        .into_iter()
+        .filter_map(|name| Some((name, args.get(name)?)))
+        .collect();
+    if given.len() > 1 {
+        return refused("only one of --compose, --terraform and --kubernetes can be given");
     }
-    let (compose, kubernetes) = (args.get("--compose"), args.get("--kubernetes"));
-    if compose.is_some() && kubernetes.is_some() {
-        return refused("only one of --compose and --kubernetes can be given");
-    }
-    let (Some(arch), Some(given)) = (args.get("--arch"), compose.or(kubernetes)) else {
-        return refused("--arch and --compose or --kubernetes are required");
+    let (Some(arch), [(flag, given)]) = (args.get("--arch"), given.as_slice()) else {
+        return refused("--arch and --compose, --terraform or --kubernetes are required");
     };
     let arch = match read(Path::new(arch)) {
         Ok(arch) => arch,
@@ -287,11 +287,20 @@ fn drift_command(args: &[String]) -> u8 {
             return 1;
         }
     };
-    let compare = match kubernetes {
-        Some(_) => drift::kubernetes,
-        None => drift::compose,
+    let given = Path::new(given);
+    let found = match *flag {
+        "--compose" => drift::compose(&arch, given),
+        "--kubernetes" => drift::kubernetes(&arch, given),
+        _ => {
+            let types: Option<Vec<String>> = args
+                .get("--tf-types")
+                .filter(|t| !t.is_empty())
+                .map(|t| t.split(',').map(str::to_string).collect());
+            let folder = args.get("--tf-dir").map(Path::new);
+            drift::terraform(&arch, given, types.as_deref(), folder)
+        }
     };
-    let found = match compare(&arch, Path::new(given)) {
+    let found = match found {
         Ok(found) => found,
         Err(drift::Failed::Input(error)) => {
             eprintln!("{}", py::shown(&error.0));

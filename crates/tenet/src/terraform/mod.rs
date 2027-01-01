@@ -1,6 +1,7 @@
 //! A plan of `tofu show -json` or `terraform show -json`, read as the Python tools read it: the
 //! plain values it holds. It is not trusted.
 
+pub mod access;
 pub mod follow;
 pub mod hcl;
 pub mod refs;
@@ -8,8 +9,10 @@ pub mod tied;
 
 use crate::compose::{self, InputError};
 use crate::py::truthy;
+use indexmap::IndexMap;
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -18,6 +21,70 @@ const DEPTH: usize = 500;
 
 pub struct Plan {
     pub json: Value,
+}
+
+/// A resource the plan holds, or a block made up for a grant written inside one.
+#[derive(Clone, Debug)]
+pub struct Resource<'a> {
+    pub kind: Cow<'a, str>,
+    pub managed: bool,
+    pub values: Cow<'a, Value>,
+    pub sensitive: &'a Value,
+}
+
+/// By address, in the order of the plan.
+pub type Resources<'a> = IndexMap<String, Resource<'a>>;
+
+/// Why the resources of a plan could not be listed: it is not a plan, or part of it is of a
+/// shape that cannot be read.
+pub enum Unlisted {
+    Refused(InputError),
+    Shape(String),
+}
+
+/// The resources of every module, as `drift.py` lists them: the object being replaced is left
+/// out, since the address names the other. `name` is the file's.
+pub fn resources<'a>(plan: &'a Plan, name: &str) -> Result<Resources<'a>, Unlisted> {
+    let refused = |why: &str| Unlisted::Refused(InputError(format!("{name}: {why}")));
+    let root = plan
+        .values()
+        .get("root_module")
+        .ok_or_else(|| refused("not the output of `terraform show -json` or `tofu show -json`"))?;
+    let mut found = Resources::new();
+    let mut pending = vec![root];
+    static NOTHING: Value = Value::Null;
+    while let Some(module) = pending.pop() {
+        object(module, "a module").map_err(Unlisted::Shape)?;
+        for r in items(&module["resources"], "\"resources\"").map_err(Unlisted::Shape)? {
+            if truthy(&r["deposed_key"]) {
+                continue;
+            }
+            let address =
+                text(&r["address"], "a resource's \"address\"").map_err(Unlisted::Shape)?;
+            let kind = text(&r["type"], "a resource's \"type\"").map_err(Unlisted::Shape)?;
+            for held in ["values", "sensitive_values"] {
+                map(&r[held], "a resource's values").map_err(Unlisted::Shape)?;
+            }
+            let resource = Resource {
+                kind: kind.into(),
+                managed: r.get("mode").is_none_or(|m| m == "managed"),
+                values: Cow::Borrowed(if truthy(&r["values"]) {
+                    &r["values"]
+                } else {
+                    &NOTHING
+                }),
+                sensitive: &r["sensitive_values"],
+            };
+            found.insert(address.to_string(), resource);
+        }
+        let children =
+            items(&module["child_modules"], "\"child_modules\"").map_err(Unlisted::Shape)?;
+        pending.extend(children.iter().rev());
+    }
+    if found.is_empty() {
+        return Err(refused("has no resources"));
+    }
+    Ok(found)
 }
 
 /// Whether brackets outside text ever nest further than a plan is read.

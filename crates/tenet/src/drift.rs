@@ -1,4 +1,4 @@
-//! `tools/drift.py` for Compose and Kubernetes: how a deployment differs from the design. Environment variables
+//! `tools/drift.py`: how a deployment differs from the design. Environment variables
 //! are never read into the result.
 
 use crate::compose::{self, InputError};
@@ -6,7 +6,10 @@ use crate::enforce::compose::runtime;
 use crate::enforce::exposure::entry_points;
 use crate::kube;
 use crate::py::{self, listed, truthy};
+use crate::terraform::access::{self, Holders};
+use crate::terraform::{self, Plan, Resources};
 use serde_json::{Map, Value, json};
+use std::collections::HashSet;
 use std::path::Path;
 
 const COMPOSE_PROPS: [&str; 4] = [
@@ -24,6 +27,82 @@ const NOT_PROPS: [&str; 5] = [
 ];
 /// Node types that must be somewhere in a Compose file. Others are compared only if found.
 const EXPECTED_TYPES: [&str; 2] = ["service", "database"];
+/// What a pod shows; a Terraform plan has no such thing.
+const POD_PROPS: [&str; 2] = ["privileged", "host-network"];
+/// Terraform resources worth reporting when the design leaves them out; a plan has many helpers.
+const TF_TYPES: &[&str] = &[
+    // Azure
+    "azurerm_postgresql_flexible_server",
+    "azurerm_mysql_flexible_server",
+    "azurerm_mssql_server",
+    "azurerm_mssql_managed_instance",
+    "azurerm_cosmosdb_account",
+    "azurerm_cosmosdb_postgresql_cluster",
+    "azurerm_mongo_cluster",
+    "azurerm_redis_cache",
+    "azurerm_managed_redis",
+    "azurerm_storage_account",
+    "azurerm_search_service",
+    "azurerm_kusto_cluster",
+    "azurerm_synapse_workspace",
+    "azurerm_linux_web_app",
+    "azurerm_windows_web_app",
+    "azurerm_linux_function_app",
+    "azurerm_windows_function_app",
+    "azurerm_function_app_flex_consumption",
+    "azurerm_container_app",
+    "azurerm_app_service",
+    "azurerm_function_app",
+    "azurerm_logic_app_standard",
+    "azurerm_static_web_app",
+    "azurerm_container_group",
+    "azurerm_linux_virtual_machine",
+    "azurerm_windows_virtual_machine",
+    "azurerm_kubernetes_cluster",
+    "azurerm_lb",
+    "azurerm_application_gateway",
+    // Google Cloud
+    "google_sql_database_instance",
+    "google_alloydb_instance",
+    "google_storage_bucket",
+    "google_spanner_database",
+    "google_bigquery_dataset",
+    "google_bigtable_instance",
+    "google_firestore_database",
+    "google_redis_instance",
+    "google_redis_cluster",
+    "google_memcache_instance",
+    "google_memorystore_instance",
+    "google_compute_instance",
+    "google_container_cluster",
+    "google_cloud_run_service",
+    "google_cloud_run_v2_service",
+    "google_cloudfunctions_function",
+    "google_cloudfunctions2_function",
+    "google_app_engine_standard_app_version",
+    "google_compute_forwarding_rule",
+    "google_compute_global_forwarding_rule",
+    // AWS
+    "aws_db_instance",
+    "aws_rds_cluster",
+    "aws_docdb_cluster",
+    "aws_neptune_cluster",
+    "aws_redshift_cluster",
+    "aws_redshiftserverless_workgroup",
+    "aws_lightsail_database",
+    "aws_timestreaminfluxdb_db_instance",
+    "aws_dynamodb_table",
+    "aws_opensearch_domain",
+    "aws_elasticache_cluster",
+    "aws_elasticache_replication_group",
+    "aws_memorydb_cluster",
+    "aws_s3_bucket",
+    "aws_instance",
+    "aws_lb",
+    "aws_ecs_service",
+    "aws_eks_cluster",
+    "aws_lambda_function",
+];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
@@ -445,4 +524,268 @@ pub fn kubernetes(arch: &Value, path: &Path) -> Result<Vec<Finding>, Failed> {
         out.add(kind, &element, message);
     }
     Ok(out.0)
+}
+
+/// The addresses of a plan in order of their text, to find the instances of an address without
+/// reading through them all.
+struct Addresses<'a>(Vec<(&'a str, usize)>);
+
+impl<'a> Addresses<'a> {
+    fn of(resources: &'a Resources) -> Self {
+        let mut all: Vec<(&str, usize)> = resources
+            .keys()
+            .enumerate()
+            .map(|(i, a)| (a.as_str(), i))
+            .collect();
+        all.sort_unstable();
+        Addresses(all)
+    }
+
+    /// The resources an address names: itself, or each instance made with `count` or
+    /// `for_each`, in the order of the plan.
+    fn named(&self, address: &Value) -> Vec<&'a str> {
+        let Some(address) = address.as_str() else {
+            return Vec::new();
+        };
+        if let Ok(i) = self.0.binary_search_by(|(a, _)| (*a).cmp(address)) {
+            return vec![self.0[i].0];
+        }
+        let each = format!("{address}[");
+        let from = self.0.partition_point(|(a, _)| *a < each.as_str());
+        let mut found: Vec<(&str, usize)> = self.0[from..]
+            .iter()
+            .take_while(|(a, _)| a.starts_with(&each))
+            .copied()
+            .collect();
+        found.sort_unstable_by_key(|(_, i)| *i);
+        found.into_iter().map(|(a, _)| a).collect()
+    }
+}
+
+/// The resources each part of the design names, as the Terraform comparison finds them.
+fn resources_against_parts(
+    nodes: &[Value],
+    resources: &Resources,
+    out: &mut Findings,
+) -> Result<(Holders, HashSet<String>), String> {
+    let addresses = Addresses::of(resources);
+    let mut holders = Holders::new();
+    let mut held = HashSet::new();
+    let mut known = HashSet::new();
+    for node in nodes {
+        let id = node.get("unique-id").ok_or("a node has no unique-id")?;
+        let named = py::string(id);
+        let none = Map::new();
+        let runtime = runtime(node).unwrap_or(&none);
+        if runtime.get("external").is_some_and(truthy) {
+            continue;
+        }
+        let declared = runtime.get("terraform-address");
+        let address = declared.unwrap_or(&Value::Null);
+        let several = address.is_array();
+        let mut seen = HashSet::new();
+        let mut found = Vec::new();
+        let mut gone = Vec::new();
+        for one in terraform::addresses(address) {
+            if one.is_array() || one.is_object() {
+                return Err(format!(
+                    "node '{named}': terraform-address is one address or a list of them"
+                ));
+            }
+            if !seen.insert(py::hashed(one)) {
+                continue;
+            }
+            let group = addresses.named(one);
+            if group.is_empty() {
+                gone.push(one);
+            }
+            found.extend(group);
+        }
+        if several && !found.is_empty() {
+            for gone in gone {
+                out.add(
+                    Kind::Missing,
+                    id,
+                    format!("node '{named}' maps to {}, not deployed", py::repr(gone)),
+                );
+            }
+        }
+        if found.is_empty() {
+            if declared.is_none() && runtime.contains_key("kubernetes-workload") {
+                out.add(
+                    Kind::Skipped,
+                    id,
+                    format!("node '{named}' is deployed by Kubernetes, so it was not compared"),
+                );
+            } else if declared.is_some() {
+                out.add(
+                    Kind::Missing,
+                    id,
+                    format!("node '{named}' maps to {}, not deployed", py::repr(address)),
+                );
+            } else if node["node-type"]
+                .as_str()
+                .is_some_and(|t| EXPECTED_TYPES.contains(&t))
+            {
+                out.add(
+                    Kind::Skipped,
+                    id,
+                    format!(
+                        "node '{named}' has no runtime.terraform-address, so it was not compared"
+                    ),
+                );
+            }
+            continue;
+        }
+        let id_hashed = py::hashed(id);
+        for resource in &found {
+            known.insert((*resource).to_string());
+            if held.insert((*resource, id_hashed.clone())) {
+                holders
+                    .entry((*resource).to_string())
+                    .or_default()
+                    .push(id.clone());
+            }
+        }
+        for (property, want) in runtime {
+            if NOT_PROPS.contains(&property.as_str())
+                || COMPOSE_PROPS.contains(&property.as_str())
+                || POD_PROPS.contains(&property.as_str())
+                    && runtime.contains_key("kubernetes-workload")
+            {
+                continue;
+            }
+            // Of several resources, only those with the attribute can say what it is.
+            let mut holding: Vec<&str> = if several {
+                found
+                    .iter()
+                    .copied()
+                    .filter(|r| resources[*r].values.get(property).is_some())
+                    .collect()
+            } else {
+                found.clone()
+            };
+            if holding.is_empty() {
+                holding.clone_from(&found);
+            }
+            for resource in holding {
+                let have = &resources[resource].values[property.as_str()];
+                if !differs(have, want) {
+                    continue;
+                }
+                let shown =
+                    if terraform::holds_true(&resources[resource].sensitive[property.as_str()]) {
+                        "(sensitive)".to_string()
+                    } else {
+                        py::repr(have)
+                    };
+                let at = if address.as_str() == Some(resource) {
+                    String::new()
+                } else {
+                    format!(" ({resource})")
+                };
+                out.add(
+                    Kind::Drift,
+                    id,
+                    format!(
+                        "node '{named}'{at}: {property} is {shown} deployed, model says {}",
+                        py::repr(want)
+                    ),
+                );
+            }
+        }
+    }
+    Ok((holders, known))
+}
+
+/// A finding for each access the plan allows and the design has no connection for.
+fn undocumented(connects: &[Connection], paths: Vec<access::Path>, out: &mut Findings) {
+    let edges: HashSet<(String, String)> = connects
+        .iter()
+        .map(|c| (py::hashed(c.from), py::hashed(c.to)))
+        .collect();
+    for (sources, targets, evidence) in paths {
+        let from: Vec<String> = sources.iter().map(py::hashed).collect();
+        let to: Vec<String> = targets.iter().map(py::hashed).collect();
+        let among: HashSet<&String> = from.iter().collect();
+        if to.iter().any(|t| among.contains(t)) {
+            continue;
+        }
+        let pairs = || {
+            from.iter()
+                .zip(&sources)
+                .flat_map(|a| to.iter().zip(&targets).map(move |b| (a, b)))
+        };
+        if pairs().any(|((a, _), (b, _))| edges.contains(&(a.clone(), b.clone()))) {
+            continue;
+        }
+        let reverse = pairs()
+            .filter(|((a, _), (b, _))| edges.contains(&((*b).clone(), (*a).clone())))
+            .map(|((_, a), (_, b))| (py::string(b), py::string(a)))
+            .min();
+        let only = reverse.map_or(String::new(), |(a, b)| format!(" (it has only {a} -> {b})"));
+        let quoted = |ids: &[Value]| {
+            let all: Vec<String> = ids.iter().map(|n| format!("'{}'", py::string(n))).collect();
+            all.join(" or ")
+        };
+        let plainly = |ids: &[Value]| {
+            let all: Vec<String> = ids.iter().map(py::string).collect();
+            all.join(" or ")
+        };
+        let message = format!(
+            "{} is given access to {} ({}), but the design has no connection {} -> {}{only}",
+            quoted(&sources),
+            quoted(&targets),
+            evidence.join(", "),
+            plainly(&sources),
+            plainly(&targets),
+        );
+        out.add(Kind::Path, &sources[0], message);
+    }
+}
+
+/// The design against the output of `terraform show -json`. `types` are the resource types to
+/// report when the design leaves them out.
+pub fn terraform(
+    arch: &Value,
+    path: &Path,
+    types: Option<&[String]>,
+    tf_dir: Option<&Path>,
+) -> Result<Vec<Finding>, Failed> {
+    let plan = Plan::load(path).map_err(Failed::Input)?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let resources = terraform::resources(&plan, &name).map_err(|why| match why {
+        terraform::Unlisted::Refused(error) => Failed::Input(error),
+        terraform::Unlisted::Shape(why) => Failed::Design(why),
+    })?;
+    let types: Vec<String> = match types {
+        Some(types) => types.to_vec(),
+        None => TF_TYPES.iter().map(|t| t.to_string()).collect(),
+    };
+    let found = || {
+        let mut out = Findings::default();
+        let nodes = arch["nodes"]
+            .as_array()
+            .ok_or("the design has no list of nodes")?;
+        let connects = connections(arch)?;
+        let (holders, known) = resources_against_parts(nodes, &resources, &mut out)?;
+        let reported: HashSet<&str> = types.iter().map(String::as_str).collect();
+        for (address, resource) in &resources {
+            if known.contains(address) || !resource.managed || !reported.contains(&*resource.kind) {
+                continue;
+            }
+            out.add(
+                Kind::Unmodelled,
+                &Value::Null,
+                format!("{address} is deployed but not in the architecture"),
+            );
+        }
+        let (paths, notes) = access::find(&plan, &resources, &holders, &types, tf_dir)?;
+        undocumented(&connects, paths, &mut out);
+        for note in notes {
+            out.add(Kind::Skipped, &Value::Null, note);
+        }
+        Ok::<_, String>(out.0)
+    };
+    found().map_err(Failed::Design)
 }
