@@ -89,7 +89,7 @@ fn references_are_followed_as_python_follows_them() {
             ("arguments", &[][..]),
             ("documents", &["aws_iam_policy_document"][..]),
         ] {
-            let ours = listed(&arguments(&plan, data).unwrap());
+            let ours = listed(&arguments(&plan, data, &[]).unwrap());
             if ours != case[name] {
                 differ.push(format!("case {i} {name}: {ours} != {}", case[name]));
             }

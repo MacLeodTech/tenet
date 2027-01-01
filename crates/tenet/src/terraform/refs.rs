@@ -11,9 +11,9 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 /// A count or `for_each` key in an address.
-const INDEX: &str = r#"\[(?:\d+|"(?:\\.|[^"\\])*")\]"#;
+pub const INDEX: &str = r#"\[(?:\d+|"(?:\\.|[^"\\])*")\]"#;
 
-fn regex(pattern: &str) -> Regex {
+pub fn regex(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a pattern of ours")
 }
 
@@ -24,13 +24,13 @@ static IN_MODULE: LazyLock<Regex> =
 static STEP: LazyLock<Regex> = LazyLock::new(|| regex(&format!(r"module\.([^.\[]+)({INDEX})?\.")));
 static INDEXED_MODULE: LazyLock<Regex> =
     LazyLock::new(|| regex(&format!(r"module\.([^.\[]+)({INDEX})")));
-static GRANTS: LazyLock<Regex> = LazyLock::new(|| {
+pub static GRANTS: LazyLock<Regex> = LazyLock::new(|| {
     regex(r"iam_role_policy|iam_policy_attachment$|_iam_member$|_iam_binding$|role_assignment$")
 });
-static IDENTITIES: LazyLock<Regex> =
+pub static IDENTITIES: LazyLock<Regex> =
     LazyLock::new(|| regex(r"iam_role$|service_account$|assigned_identity$"));
 
-fn found(pattern: &Regex, text: &str) -> bool {
+pub fn found(pattern: &Regex, text: &str) -> bool {
     pattern.is_match(text).unwrap_or(false)
 }
 
@@ -59,7 +59,7 @@ pub fn in_module(block: &str) -> &str {
 }
 
 /// Each module step of an address: its name and its index.
-fn steps(address: &str) -> Vec<(&str, Option<&str>)> {
+pub fn steps(address: &str) -> Vec<(&str, Option<&str>)> {
     STEP.captures_iter(address)
         .filter_map(Result::ok)
         .map(|c| {
@@ -199,7 +199,7 @@ pub type Configuration = IndexMap<String, Block>;
 
 /// For each resource block, the references of each argument. Data sources are left out, but for
 /// the types named.
-pub fn arguments(plan: &Plan, data: &[&str]) -> Result<Configuration, String> {
+pub fn arguments(plan: &Plan, data: &[&str], drop: &[&str]) -> Result<Configuration, String> {
     let mut found = Configuration::new();
     for (prefix, module) in modules(plan.configuration())? {
         for r in items(&module["resources"], "\"resources\"")? {
@@ -214,7 +214,11 @@ pub fn arguments(plan: &Plan, data: &[&str]) -> Result<Configuration, String> {
             }
             // A policy document's condition names what limits a statement, not what it is
             // granted on.
-            let left_out: &[&str] = if is_data { &["condition"] } else { &[] };
+            let mut left_out = drop.to_vec();
+            if is_data {
+                left_out.push("condition");
+            }
+            let left_out = left_out.as_slice();
             let mut named = IndexMap::new();
             for (argument, expression) in map(&r["expressions"], "\"expressions\"")?
                 .into_iter()

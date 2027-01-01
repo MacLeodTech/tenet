@@ -820,7 +820,7 @@ impl<'a> Checked<'a> {
             return Ok(found);
         }
         let configuration = if truthy(self.plan.configuration()) {
-            traced(self.plan, &arguments(self.plan, &[])?, None)?.0
+            traced(self.plan, &arguments(self.plan, &[], &[])?, None)?.0
         } else {
             Configuration::new()
         };

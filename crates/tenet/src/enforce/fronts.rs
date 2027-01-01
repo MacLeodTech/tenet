@@ -175,7 +175,7 @@ impl<'a> Fronts<'a> {
         written: &'a HashMap<String, HashSet<String>>,
     ) -> Result<Fronts<'a>, String> {
         let configuration = if truthy(plan.configuration()) {
-            traced(plan, &arguments(plan, &[])?, None)?.0
+            traced(plan, &arguments(plan, &[], &[])?, None)?.0
         } else {
             Configuration::new()
         };
