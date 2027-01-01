@@ -1,6 +1,7 @@
 //! One run of the checks on a design: `run` of `pipeline.mjs` and `checkDesign` of `check.mjs`. Repository checks,
 //! accepted findings and pipeline rules come with `check` itself.
 
+pub mod accepted;
 pub mod waivers;
 
 use std::path::{Path, PathBuf};
@@ -357,7 +358,7 @@ pub fn run(
             f["message"] = message.into();
         }
     }
-    all.extend(waivers::accepted_problems(&meta.accepted));
+    all.extend(accepted::problems(&meta.accepted));
     let svg = draw(&all, ran)?;
     Ok(Outcome {
         arch,

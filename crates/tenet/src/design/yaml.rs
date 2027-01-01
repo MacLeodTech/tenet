@@ -21,6 +21,8 @@ pub enum Step<'a> {
 
 struct Node {
     line: usize,
+    /// Where it is written: character offsets, of use for a scalar or an alias.
+    chars: (usize, usize),
     kind: Kind,
 }
 
@@ -34,6 +36,9 @@ enum Kind {
 pub struct Document {
     pub data: Value,
     root: Node,
+    /// The text as it was given, and what a byte order mark took from the front of it.
+    text: String,
+    mark: usize,
 }
 
 impl Node {
@@ -60,6 +65,21 @@ impl Document {
     fn get(&self, path: &[Step]) -> Option<&Node> {
         path.iter()
             .try_fold(&self.root, |node, step| node.step(*step))
+    }
+
+    /// The bytes of the scalar or alias written at exactly this path, in the text given to `parse`.
+    pub fn span(&self, path: &[Step]) -> Option<(usize, usize)> {
+        let node = self.get(path)?;
+        if matches!(node.kind, Kind::Seq(_) | Kind::Map(_)) {
+            return None;
+        }
+        let read = &self.text[self.mark..];
+        let byte = |at: usize| read.char_indices().nth(at).map_or(read.len(), |(i, _)| i);
+        let (start, end) = (byte(node.chars.0), byte(node.chars.1));
+        let written = value_of(read.get(start..end)?);
+        // `written` is a part of `read`: where it starts is how far into it it is.
+        let start = written.as_ptr() as usize - read.as_ptr() as usize;
+        Some((self.mark + start, self.mark + start + written.len()))
     }
 
     /// Whether a list is written at the path, itself and not by way of an alias.
@@ -99,6 +119,34 @@ impl Document {
         }
         self.line(path)
     }
+}
+
+/// The value alone, from what the parser says a scalar takes up: that can begin with an anchor or a tag, and, after a
+/// quoted value, end with a comment.
+fn value_of(mut text: &str) -> &str {
+    while text.starts_with(['&', '!']) {
+        let end = text.find(char::is_whitespace).unwrap_or(text.len());
+        text = text[end..].trim_start();
+        while text.starts_with('#') {
+            let end = text.find(['\n', '\r']).unwrap_or(text.len());
+            text = text[end..].trim_start();
+        }
+    }
+    let quote = text.chars().next().filter(|c| matches!(c, '"' | '\''));
+    let mut rest = text.char_indices().skip(1).peekable();
+    while let Some((at, c)) = quote.and_then(|_| rest.next()) {
+        if c == '\\' && quote == Some('"') {
+            rest.next();
+        } else if Some(c) == quote {
+            // In single quotes, two of them are one of them.
+            if quote == Some('\'') && rest.peek().is_some_and(|(_, next)| *next == '\'') {
+                rest.next();
+            } else {
+                return &text[..=at];
+            }
+        }
+    }
+    text.trim_end()
 }
 
 /// A key as the object it becomes names it.
@@ -145,6 +193,7 @@ impl<'t> Composer<'t> {
 
     fn node(&mut self, event: Event<'t>, span: Span, depth: usize) -> Composed {
         let line = span.start.line();
+        let chars = (span.start.index(), span.end.index());
         if depth > DEPTH {
             return Err(DesignError::new(
                 "the file is nested too deeply",
@@ -165,6 +214,7 @@ impl<'t> Composer<'t> {
                 self.remember(id, &value, 1);
                 let node = Node {
                     line,
+                    chars,
                     kind: Kind::Scalar(value.clone()),
                 };
                 Ok((node, value))
@@ -182,7 +232,7 @@ impl<'t> Composer<'t> {
                 }
                 let value = Value::Array(values);
                 let kind = Kind::Seq(items);
-                let node = Node { line, kind };
+                let node = Node { line, chars, kind };
                 let weight = self.weight(&node);
                 self.remember(id, &value, weight);
                 Ok((node, value))
@@ -216,7 +266,7 @@ impl<'t> Composer<'t> {
                 }
                 let value = Value::Object(js::ordered(map));
                 let kind = Kind::Map(pairs);
-                let node = Node { line, kind };
+                let node = Node { line, chars, kind };
                 let weight = self.weight(&node);
                 self.remember(id, &value, weight);
                 Ok((node, value))
@@ -224,7 +274,7 @@ impl<'t> Composer<'t> {
             Event::Alias(id) => {
                 let value = self.alias(id, line)?;
                 let kind = Kind::Alias(id);
-                Ok((Node { line, kind }, value))
+                Ok((Node { line, chars, kind }, value))
             }
             _ => Err(DesignError::new("it cannot be read as YAML", Some(line))),
         }
@@ -428,6 +478,7 @@ fn scalar(text: &str, style: ScalarStyle, tag: Option<&Tag>) -> Option<Value> {
 
 /// Reads a design, a block or a manifest. `text` is the file as it is.
 pub fn parse(text: &str) -> Result<Document, DesignError> {
+    let given = text;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut composer = Composer {
         parser: Parser::new_from_str(text),
@@ -466,11 +517,17 @@ pub fn parse(text: &str) -> Result<Document, DesignError> {
     let (root, data) = root.unwrap_or((
         Node {
             line: 1,
+            chars: (0, 0),
             kind: Kind::Scalar(Value::Null),
         },
         Value::Null,
     ));
-    Ok(Document { data, root })
+    Ok(Document {
+        data,
+        root,
+        text: given.to_string(),
+        mark: given.len() - text.len(),
+    })
 }
 
 /// A design file: a map, or an error that says what it is instead.
