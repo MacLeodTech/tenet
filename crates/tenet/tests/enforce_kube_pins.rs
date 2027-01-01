@@ -250,3 +250,11 @@ fn the_command_takes_the_manifests() {
             .starts_with("VIOLATION SEC-PIN-01 (design): m  [Deployment api image 'a:latest']")
     );
 }
+
+#[test]
+fn two_workloads_alike_are_each_reported_for_a_part_as_for_the_design() {
+    let twice = [workload("api", &["a"]), workload("api", &["a"])];
+    for on in [None, Some(0)] {
+        assert_eq!(images(on, &twice).violations.len(), 2, "{on:?}");
+    }
+}

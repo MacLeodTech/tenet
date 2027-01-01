@@ -39,6 +39,13 @@ fn what_was_recorded_from_the_python_tools_is_printed() {
             .count()
             > 80
     );
+    assert!(
+        cases
+            .iter()
+            .filter(|c| c["options"]["kubernetes"].is_string())
+            .count()
+            > 80
+    );
     let mut wrong = Vec::new();
     for case in &cases {
         // Windows takes a name in any case for the pattern, there as Python does, and these
@@ -60,8 +67,11 @@ fn what_was_recorded_from_the_python_tools_is_printed() {
         let tool = case["tool"].as_str().unwrap();
         run.arg(tool).arg("--arch").arg(&design);
         if tool == "drift" {
-            run.arg("--compose")
-                .arg(repo.join(options["compose"].as_str().unwrap()));
+            let given = ["compose", "kubernetes"]
+                .iter()
+                .find_map(|name| Some((*name, options[*name].as_str()?)));
+            let (name, value) = given.unwrap();
+            run.arg(format!("--{name}")).arg(repo.join(value));
         } else {
             if options["model_only"] == true {
                 run.arg("--model-only");
@@ -73,7 +83,11 @@ fn what_was_recorded_from_the_python_tools_is_printed() {
                 }
             }
             // A plan and a folder of `.tf` files are named from where the command runs.
-            for (option, name) in [("tfshow", "--tfshow"), ("tf_dir", "--tf-dir")] {
+            for (option, name) in [
+                ("tfshow", "--tfshow"),
+                ("tf_dir", "--tf-dir"),
+                ("kubernetes", "--kubernetes"),
+            ] {
                 if let Some(value) = options[option].as_str() {
                     run.arg(name).arg(repo.join(value));
                 }

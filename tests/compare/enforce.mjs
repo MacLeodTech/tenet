@@ -2,7 +2,7 @@
 // Runs `enforce` and `drift` as the Python tools do and as the Rust program does, and prints every
 // difference in text, JSON and exit code. Development only, while tenet is being rewritten in Rust.
 //   python3 tests/compare/record.py <dir>
-//   cargo build --release && node tests/compare/enforce.mjs <dir> [--only <text>] [--show <n>] [--random <n>] [--record]
+//   cargo build --release && node tests/compare/enforce.mjs <dir> [--only <text>] [--show <n>] [--random <n>] [--manifests <n>] [--record]
 // --record writes some of the cases to enforce/, with what the Python tools print for each, which
 // crates/tenet/tests/recorded_enforce.rs replays without Python.
 import {execFile} from 'node:child_process';
@@ -11,6 +11,7 @@ import {availableParallelism, tmpdir} from 'node:os';
 import {basename, dirname, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
+import {manifests} from './manifests.mjs';
 import {random} from './random.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -19,6 +20,7 @@ const VENV = join(ROOT, '.venv', process.platform === 'win32' ? 'Scripts/python.
 const PYTHON = existsSync(VENV) ? VENV : 'python3';
 const {values, positionals} = parseArgs({allowPositionals: true, options: {only: {type: 'string'},
   show: {type: 'string', default: '5'}, random: {type: 'string', default: '1500'},
+  manifests: {type: 'string', default: '4000'},
   plans: {type: 'string', default: '3000'}, seed: {type: 'string', default: '1'}, record: {type: 'boolean'}}});
 
 const work = mkdtempSync(join(tmpdir(), 'tenet-enforce-'));
@@ -32,7 +34,7 @@ const run = (command, args, env) => new Promise(done => {
 function argumentsFor(found, arch, repo, json) {
   const {tool, options: o} = found;
   const args = [tool, '--arch', arch];
-  if (tool === 'drift') args.push('--compose', join(repo, o.compose));
+  if (tool === 'drift') args.push(...o.kubernetes ? ['--kubernetes', join(repo, o.kubernetes)] : ['--compose', join(repo, o.compose)]);
   else {
     if (o.model_only) args.push('--model-only');
     args.push('--repo', repo);
@@ -41,19 +43,18 @@ function argumentsFor(found, arch, repo, json) {
     // A plan and a folder of `.tf` files are named from where the command runs.
     if (o.tfshow) args.push('--tfshow', resolve(repo, o.tfshow));
     if (o.tf_dir !== undefined && o.tf_dir !== null) args.push('--tf-dir', resolve(repo, o.tf_dir));
+    if (o.kubernetes) args.push('--kubernetes', resolve(repo, o.kubernetes));
   }
   if (json) args.push('--json');
   return args;
 }
 
-const counts = {compared: 0, skipped: {}, crashed: 0, lines: 0, refused: 0, names: 0, shapes: 0};
+const counts = {compared: 0, crashed: 0, lines: 0, refused: 0, names: 0, shapes: 0};
 const differences = [];
 const kept = [];
 
 async function compare(found) {
   const {name, tool, options, env = {}, arch, repo} = found;
-  const unported = ['kubernetes'].find(o => options[o] !== undefined);
-  if (unported) { counts.skipped[unported] = (counts.skipped[unported] ?? 0) + 1; return; }
   const file = join(work, `${name}.json`);
   writeFileSync(file, JSON.stringify(arch));
   for (const json of [false, true]) {
@@ -101,6 +102,10 @@ function examples() {
         const repo = dirname(path);
         found.push({name, tool: 'enforce', options: {}, arch, repo});
         found.push({name: `${name}-model`, tool: 'enforce', options: {model_only: true}, arch, repo});
+        if (existsSync(join(repo, 'k8s'))) {
+          found.push({name: `${name}-manifests`, tool: 'enforce', options: {kubernetes: 'k8s'}, arch, repo});
+          found.push({name: `${name}-drift`, tool: 'drift', options: {kubernetes: 'k8s'}, arch, repo});
+        }
       }
     }
   };
@@ -339,7 +344,8 @@ function mutated(from, count) {
 }
 
 const given = positionals[0] ? recorded(positionals[0]) : [];
-const all = [...given, ...examples(), ...hard(), ...generated(Number(values.random)), ...mutated(given, Number(values.plans))]
+const all = [...given, ...examples(), ...hard(), ...generated(Number(values.random)), ...mutated(given, Number(values.plans)),
+  ...manifests(Number(values.manifests), work, ROOT, Number(values.seed))]
   .filter(c => !values.only || c.name.includes(values.only));
 let at = 0;
 await Promise.all(Array.from({length: availableParallelism()}, async () => {
@@ -352,17 +358,20 @@ if (values.record) {
   rmSync(out, {recursive: true, force: true});
   const said = new Set();
   const chosen = [];
-  const taken = {true: 0, false: 0};
+  const most = {plan: 150, manifests: 150, other: 160};
+  const taken = {plan: 0, manifests: 0, other: 0};
   const size = ({repo}) => readdirSync(repo, {recursive: true, withFileTypes: true}).reduce((sum, e) =>
     sum + (e.isFile() ? statSync(join(e.parentPath, e.name)).size : e.isSymbolicLink() || e.name === '.git' ? 1e9 : 0), 0);
   for (const {found, json, old} of kept.sort((a, b) => a.found.name.localeCompare(b.found.name) || a.json - b.json)) {
     if (json || Object.keys(found.env ?? {}).length || /^(example|hard|plan)-/.test(found.name) || old.out.includes(work) || positionals[0] && old.out.includes(positionals[0])) continue;
     const planned = found.options.tfshow !== undefined && found.options.tfshow !== null;
     // What a plan's findings say is inside the brackets, so those cases are told apart by all of it.
-    const shape = `${found.tool} ${old.code} ${planned ? old.out : old.out.replaceAll(/'[^']*'|\[[^\]]*\]|\/\S*|\S*\.\S+|\d+/g, '~')}`;
-    if (said.has(shape) || taken[planned] >= (planned ? 150 : 160) || size(found) > (planned ? 12000 : 4000)) continue;
+    const group = found.options.kubernetes ? 'manifests' : planned ? 'plan' : 'other';
+    const plain = group === 'manifests' ? /\d+/g : /'[^']*'|\[[^\]]*\]|\/\S*|\S*\.\S+|\d+/g;
+    const shape = `${found.tool} ${old.code} ${planned ? old.out : old.out.replaceAll(plain, '~')}`;
+    if (said.has(shape) || taken[group] >= most[group] || size(found) > (group === 'other' ? 4000 : 12000)) continue;
     said.add(shape);
-    taken[planned]++;
+    taken[group]++;
     const files = {};
     for (const entry of readdirSync(found.repo, {recursive: true, withFileTypes: true})) {
       if (!entry.isFile()) continue;
@@ -382,7 +391,7 @@ for (const d of differences.slice(0, Number(values.show))) {
   for (const [who, r] of [['python', d.old], ['rust', d.now]]) console.log(`${who}: exit ${r.code}\n${r.out.slice(0, 1500)}${r.err.slice(-600)}`);
 }
 const names = [...new Set(differences.map(d => d.name))];
-console.log(`${counts.compared} compared (${counts.crashed} where the Python tools crashed), ${differences.length} differ in ${names.length} cases; ${counts.lines} differ only in the line of broken YAML; ${counts.refused} refused for a character, as meant; ${counts.names} differ in how a name that is not text is printed; ${counts.shapes} refused for a plan of the wrong shape, as meant; skipped, not ported: ${JSON.stringify(counts.skipped)}`);
+console.log(`${counts.compared} compared (${counts.crashed} where the Python tools crashed), ${differences.length} differ in ${names.length} cases; ${counts.lines} differ only in the line of broken YAML; ${counts.refused} refused for a character, as meant; ${counts.names} differ in how a name that is not text is printed; ${counts.shapes} refused for a plan of the wrong shape, as meant`);
 if (names.length) console.log(names.slice(0, 80).join(' '));
 // What differed is left in this run's own folder, to be run again.
 if (differences.length) console.log(`the cases are in ${work}`);

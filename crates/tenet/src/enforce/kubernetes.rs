@@ -74,11 +74,10 @@ fn of_part<'i>(
             if mine.is_empty() && expected {
                 of.missing.push(py::string(given));
             }
-            for workload in mine {
-                if !of.found.contains(&workload) {
-                    of.found.push(workload);
-                }
-            }
+            // As Python does it: one already taken for another name is left out, and two alike
+            // taken at once are both kept.
+            let new: Vec<&Workload> = mine.into_iter().filter(|w| !of.found.contains(w)).collect();
+            of.found.extend(new);
         }
     }
     Ok(of)

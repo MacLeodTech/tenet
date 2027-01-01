@@ -328,9 +328,14 @@ fn pairs_that_cannot_be_told_and_parts_open_to_any_pod_are_notes() {
         policy("web", json!({"egress": [{"to": [app("db")]}]})),
     ]);
     assert!(paths(&objects, &[]).is_empty());
-    assert!(said(parts(), &objects).contains(
-        "whether a NetworkPolicy lets 'web' reach 'db' could not be told from these files"
-    ));
+    // The note is about the pair, so it names no element.
+    let unsure = "NOT COMPARED  whether a NetworkPolicy lets 'web' reach 'db' could not be told from these files";
+    let noted = all(parts(), json!([]), &objects);
+    assert!(
+        noted
+            .iter()
+            .any(|(_, element, line)| element.is_null() && line == unsure)
+    );
     assert!(said(parts(), &three(&[policy("db", json!({"ingress": []}))])).contains(
         "no NetworkPolicy limits these to named sources, so any pod may reach them and connections to them were not compared: web, api"
     ));

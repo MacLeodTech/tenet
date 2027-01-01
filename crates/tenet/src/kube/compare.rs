@@ -350,7 +350,7 @@ fn between(arch: &Value, inventory: &Inventory, holders: &Holders) -> Vec<Found>
     for (a, b) in unsure {
         found.push((
             Kind::Skipped,
-            a.clone(),
+            Value::Null,
             format!(
                 "whether a NetworkPolicy lets '{}' reach '{}' could not be told from these files",
                 py::string(a),
