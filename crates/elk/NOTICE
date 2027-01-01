@@ -1,0 +1,10 @@
+This is a copy of elkrs 0.1.1 (https://crates.io/crates/elkrs, https://github.com/depetrol/elkrs), taken on
+2027-01-01. elkrs is a Rust version of the layout algorithms of the Eclipse Layout Kernel
+(https://github.com/eclipse-elk/elk), which is under the Eclipse Public License 2.0. The elkrs package states
+Apache-2.0; tenet treats the code as derived from the Eclipse Layout Kernel and distributes it under the Eclipse
+Public License 2.0, in LICENSE.
+
+Changed from the original:
+- the command-line program and the package's tests are left out;
+- formatted with cargo fmt, and its lints are turned off;
+- the input reader has no depth limit (src/core/mod.rs).
