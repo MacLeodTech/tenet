@@ -30,7 +30,7 @@ const plain = text => text.replace(/&(amp|lt|gt|quot|apos);/g, (_, e) => entitie
 function tree(svg) {
   const root = {tag: '', attrs: {}, children: [], text: ''};
   const open = [root];
-  for (const [, comment, closing, tag, rest, empty, text] of svg.matchAll(/(<!--[\s\S]*?-->)|<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>|([^<]+)/g)) {
+  for (const [, comment, closing, tag, rest, empty, text] of svg.matchAll(/(<!--[\s\S]*?--!?>)|<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>|([^<]+)/g)) {
     if (comment) continue;
     const top = open.at(-1);
     if (text !== undefined) top.text += plain(text);
