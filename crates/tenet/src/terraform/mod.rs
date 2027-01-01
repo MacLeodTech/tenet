@@ -147,10 +147,11 @@ impl Plan {
             if truthy(&change["deposed"]) {
                 continue;
             }
-            found.insert(
-                text(&change["address"], "a change's \"address\"")?,
-                &change["change"]["after_unknown"],
-            );
+            let marks = &change["change"]["after_unknown"];
+            if truthy(marks) {
+                object(marks, "\"after_unknown\"")?;
+            }
+            found.insert(text(&change["address"], "a change's \"address\"")?, marks);
         }
         Ok(found)
     }
@@ -205,6 +206,24 @@ pub fn mark(marks: &Value, i: usize) -> Result<&Value, String> {
         object(found, "\"after_unknown\"")?;
     }
     Ok(found.unwrap_or(&Value::Null))
+}
+
+/// Whether anything at a dotted path is marked sensitive: at it, under it or above it.
+pub fn sensitive(marks: &Value, path: &str) -> bool {
+    let mut values = vec![marks];
+    for name in path.split('.') {
+        if values.iter().any(|v| **v == Value::Bool(true)) {
+            return true;
+        }
+        values = values
+            .into_iter()
+            .flat_map(|v| match &v[name] {
+                Value::Array(items) => items.iter().collect(),
+                one => vec![one],
+            })
+            .collect();
+    }
+    values.into_iter().any(holds_true)
 }
 
 /// Terraform marks a sensitive value, or anything inside it, with true.

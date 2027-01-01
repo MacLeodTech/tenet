@@ -270,10 +270,20 @@ pub fn by_instance(reference: &str) -> bool {
 }
 
 /// The `each.` and `count.` a module call, or one above it, writes into a variable.
-fn passed_by(modules: &Modules, prefix: &str, name: &str, out: &mut Vec<String>) {
+fn passed_by(
+    modules: &Modules,
+    prefix: &str,
+    name: &str,
+    seen: &mut HashSet<(String, String)>,
+    out: &mut Vec<String>,
+) {
     let Some((parent, call)) = modules.calls.get(prefix) else {
         return;
     };
+    // One variable says the same however it is reached, and there are many ways up.
+    if !seen.insert((prefix.to_string(), name.to_string())) || !modules.step() {
+        return;
+    }
     for inner in every_reference(&call["expressions"][name]) {
         if by_instance(&inner) {
             out.push(format!("@{inner}"));
@@ -281,7 +291,7 @@ fn passed_by(modules: &Modules, prefix: &str, name: &str, out: &mut Vec<String>)
             && modules.calls.contains_key(parent)
             && let Some(outer) = follow::tokens(&inner).get(1)
         {
-            passed_by(modules, parent, &outer.text(), out);
+            passed_by(modules, parent, &outer.text(), seen, out);
         }
     }
 }
@@ -319,16 +329,20 @@ fn behind(
     prefix: &str,
     reference: &str,
     beside: &[String],
+    seen: &mut HashSet<(String, String)>,
     out: &mut Vec<(String, String, Vec<String>)>,
 ) {
     let path = follow::tokens(reference);
     let call = modules.calls.get(prefix);
     match call {
         Some((parent, call)) if path.len() >= 2 && path[0].text() == "var" => {
+            if !seen.insert((prefix.to_string(), path[1].text())) || !modules.step() {
+                return;
+            }
             let written = every_reference(&call["expressions"][path[1].text().as_str()]);
             for inner in follow::most_specific(&written) {
                 if !by_instance(&inner) {
-                    behind(modules, parent, &inner, &written, out);
+                    behind(modules, parent, &inner, &written, seen, out);
                 }
             }
         }
@@ -364,7 +378,15 @@ pub fn traced(
                 };
                 let targets = leads_to(prefix, &reference, &mut unfollowed);
                 let mut sources = Vec::new();
-                behind(&modules, prefix, &reference, references, &mut sources);
+                let mut seen = HashSet::new();
+                behind(
+                    &modules,
+                    prefix,
+                    &reference,
+                    references,
+                    &mut seen,
+                    &mut sources,
+                );
                 let hidden = sources.iter().any(|(at, inner, beside)| {
                     let found = leads_to(at, inner, &mut BTreeSet::new());
                     unclear(inner, &found, beside.iter().any(|r| by_instance(r)))
@@ -388,7 +410,8 @@ pub fn traced(
                 }
                 // A variable the module call fills per instance still picks by instance.
                 if path.len() > 1 && path[0].text() == "var" && modules.calls.contains_key(prefix) {
-                    passed_by(&modules, prefix, &path[1].text(), &mut found);
+                    let mut seen = HashSet::new();
+                    passed_by(&modules, prefix, &path[1].text(), &mut seen, &mut found);
                 }
             }
             let mut seen = HashSet::new();
@@ -409,6 +432,7 @@ pub fn traced(
             },
         );
     }
+    modules.check_spent()?;
     let mut notes = modules.problems.clone();
     if !lost.is_empty() {
         let hint = if tf_dir.is_none() && lost.iter().any(|n| n.contains("local.")) {

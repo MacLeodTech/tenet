@@ -81,6 +81,7 @@ pub fn configured_server<'a>(
         return Ok(None);
     }
     let written = sources.plainly(prefix, &block[prefix.len()..], argument);
+    sources.check_spent()?;
     if written == Some(false) {
         return Ok(None);
     }

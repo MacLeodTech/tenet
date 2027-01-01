@@ -10,7 +10,7 @@ use super::terraform::as_asked;
 use super::{Judged, Run, key, list, loaded, text};
 use crate::py::{self, truthy};
 use crate::terraform::follow::Modules;
-use crate::terraform::{Plan, addresses, holds_true, instances, map};
+use crate::terraform::{Plan, addresses, instances, map, object, sensitive};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -129,14 +129,21 @@ fn applies<'a>(
             let beside = |tree: &'a Value| -> &'a Value {
                 match block {
                     None => tree,
+                    // What is marked whole is so for every block of it.
+                    Some(_) if *tree == Value::Bool(true) => tree,
                     Some(block) => match &tree[block] {
+                        all @ Value::Bool(true) => all,
                         Value::Array(items) => items.get(i).unwrap_or(&Value::Null),
                         one if i == 0 => one,
                         _ => &Value::Null,
                     },
                 }
             };
-            if beside(unknown)["name"] == Value::Bool(true) {
+            let pending = beside(unknown);
+            if !pending.is_null() {
+                object(pending, "\"after_unknown\"")?;
+            }
+            if pending["name"] == Value::Bool(true) {
                 hidden.push("name".into());
                 continue;
             }
@@ -215,7 +222,7 @@ fn judge_set(
         } else {
             name.to_string()
         };
-        let sensitive = at(set.marks, name).into_iter().any(holds_true);
+        let sensitive = sensitive(set.marks, name);
         let wrong: Vec<String> = values
             .iter()
             .zip(&right)

@@ -45,7 +45,8 @@ pub fn attribute(
         let values = map(&r["values"], "\"values\"")?;
         let value = values.and_then(|v| v.get(name)).unwrap_or(&Value::Null);
         if !as_asked(value, check)? {
-            let shown = if holds_true(&r["sensitive_values"][name]) {
+            let marks = &r["sensitive_values"];
+            let shown = if *marks == Value::Bool(true) || holds_true(&marks[name]) {
                 "(sensitive)".to_string()
             } else {
                 py::repr(value)

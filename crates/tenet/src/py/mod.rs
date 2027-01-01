@@ -267,17 +267,30 @@ pub fn equal(left: &Value, right: &Value) -> bool {
             a.len() == b.len() && a.iter().all(|(k, v)| b.get(k).is_some_and(|w| equal(v, w)))
         }
         // Whole numbers are compared exactly: a float cannot tell the largest apart.
-        _ if left.is_i64() || left.is_u64() => {
-            match (right.is_i64() || right.is_u64(), number(right)) {
-                (true, _) => left == right,
-                (false, b) => number(left) == b && b.is_some(),
-            }
-        }
+        _ if whole(left).is_some() && whole(right).is_some() => whole(left) == whole(right),
+        _ if left.is_f64() && whole(right).is_some() => same(left, right),
+        _ if right.is_f64() && whole(left).is_some() => same(right, left),
         _ => match (number(left), number(right)) {
             (Some(a), Some(b)) => a == b,
             _ => left == right,
         },
     }
+}
+
+/// A whole number or a boolean, exactly.
+fn whole(value: &Value) -> Option<i128> {
+    match value {
+        Value::Bool(b) => Some(i128::from(*b)),
+        Value::Number(n) => n.as_i64().map(i128::from).or(n.as_u64().map(i128::from)),
+        _ => None,
+    }
+}
+
+/// Whether a float is that whole number, compared as Python does: without rounding either.
+fn same(float: &Value, other: &Value) -> bool {
+    float
+        .as_f64()
+        .is_some_and(|f| f.fract() == 0.0 && whole(other) == Some(f as i128))
 }
 
 /// Python's `str.strip()`: Unicode white space and the four separators before the space.

@@ -89,17 +89,19 @@ pub fn tokens(reference: &str) -> Vec<Token> {
 pub fn most_specific(written: &[String]) -> Vec<String> {
     let mut seen = HashSet::new();
     let unique: Vec<&String> = written.iter().filter(|r| seen.insert(r.as_str())).collect();
-    let mut longer = HashSet::new();
-    for other in &unique {
-        for (i, c) in other.char_indices() {
-            if c == '.' || c == '[' {
-                longer.insert(&other[..i]);
-            }
-        }
-    }
+    let mut ordered: Vec<&str> = unique.iter().map(|r| r.as_str()).collect();
+    ordered.sort_unstable();
+    // What starts with `r.` or `r[` stands together in order, at or after that text.
+    let longer = |r: &str| {
+        [".", "["].iter().any(|next| {
+            let start = format!("{r}{next}");
+            let at = ordered.partition_point(|o| *o < start.as_str());
+            ordered.get(at).is_some_and(|o| o.starts_with(&start))
+        })
+    };
     unique
         .iter()
-        .filter(|r| !longer.contains(r.as_str()))
+        .filter(|r| !longer(r))
         .map(|r| r.to_string())
         .collect()
 }
@@ -239,6 +241,8 @@ pub struct Modules<'a> {
     pub problems: Vec<String>,
     texts: HashMap<String, hcl::Texts>,
     steps: Cell<usize>,
+    /// Set once the steps ran out: what was followed is then not all there is.
+    spent: Cell<bool>,
 }
 
 impl<'a> Modules<'a> {
@@ -251,6 +255,7 @@ impl<'a> Modules<'a> {
             problems: Vec::new(),
             texts: HashMap::new(),
             steps: Cell::new(STEPS),
+            spent: Cell::new(false),
         };
         // As Python's `Path("")`, which is the folder the command runs in.
         let root = tf_dir.map(|d| {
@@ -428,10 +433,21 @@ impl<'a> Modules<'a> {
         all(&found)
     }
 
-    fn step(&self) -> bool {
+    pub(super) fn step(&self) -> bool {
         let left = self.steps.get();
         self.steps.set(left.saturating_sub(1));
+        if left == 0 {
+            self.spent.set(true);
+        }
         left > 0
+    }
+
+    /// An answer reached after the steps ran out is not to be used.
+    pub fn check_spent(&self) -> Result<(), String> {
+        if self.spent.get() {
+            return Err("the plan's references are too many to follow".into());
+        }
+        Ok(())
     }
 
     /// What a reference written in the module `prefix` stands for. What cannot be followed is

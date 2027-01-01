@@ -261,6 +261,7 @@ impl<'a> Run<'a> {
             .into_iter()
             .filter(|r| r["mode"] != "data")
             .collect();
+        key(check, "resources")?;
         let types = list(check, "resources")?
             .iter()
             .map(|rule| text(rule, "resource-type"))
@@ -420,6 +421,7 @@ impl<'a> Run<'a> {
                     .into_iter()
                     .filter(|r| r["mode"] != "data")
                     .collect();
+                key(check, "resources")?;
                 let types = list(check, "resources")?
                     .iter()
                     .map(|rule| text(rule, "resource-type"))
