@@ -235,8 +235,7 @@ fn measure(node: &Value, controls: &[String]) -> Measured {
         lines,
         inset,
         width: (left + ICON + content + 10.0 + right)
-            .max(MIN_WIDTH)
-            .min(MAX_WIDTH)
+            .clamp(MIN_WIDTH, MAX_WIDTH)
             .ceil(),
         height: (top + bottom + lines + 18.0).max(MIN_HEIGHT).ceil(),
     }

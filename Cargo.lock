@@ -599,6 +599,7 @@ dependencies = [
 name = "tenet"
 version = "0.1.0"
 dependencies = [
+ "elk",
  "fancy-regex",
  "hcl-edit",
  "icu_collator",
