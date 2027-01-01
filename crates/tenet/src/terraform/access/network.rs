@@ -6,6 +6,7 @@ use crate::py::{self, truthy};
 use crate::terraform::refs::{self, in_module, picked, unindexed};
 use crate::terraform::{self, Plan, Resources};
 use serde_json::Value;
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub(super) const NETWORK: &str = "google_compute_network";
@@ -52,11 +53,18 @@ impl<'v> Written<'v> {
         }
     }
 
-    /// The references an argument writes.
-    pub fn references(self, name: &str) -> Vec<String> {
-        let found = self.said()[name]["references"].as_array();
-        let found = found.into_iter().flatten();
-        found.filter_map(Value::as_str).map(String::from).collect()
+    /// The references an argument writes. Python stops where blocks are written in its place.
+    pub fn references(self, name: &str) -> Result<Vec<String>, String> {
+        let said = &self.said()[name];
+        if truthy(said) && !said.is_object() {
+            return Err("an argument of the plan is not written as one".into());
+        }
+        let found = iterated(&said["references"])?;
+        Ok(found
+            .iter()
+            .filter_map(Value::as_str)
+            .map(String::from)
+            .collect())
     }
 }
 
@@ -120,6 +128,8 @@ pub(super) struct Reader<'a> {
     by_type: HashMap<&'a str, Vec<&'a str>>,
     pub ids: HashMap<String, &'a str>,
     pub shorts: HashMap<(&'a str, String), BTreeSet<&'a str>>,
+    /// Why the rules cannot be judged, found where nothing can be returned.
+    stopped: RefCell<Option<String>>,
 }
 
 impl<'a> Reader<'a> {
@@ -131,6 +141,7 @@ impl<'a> Reader<'a> {
             by_type: HashMap::new(),
             ids: HashMap::new(),
             shorts: HashMap::new(),
+            stopped: RefCell::new(None),
         };
         for (address, resource) in resources {
             if !resource.managed {
@@ -328,7 +339,11 @@ impl<'a> Reader<'a> {
         if !truthy(value) && !truthy(&written.said()[name]) {
             return Some(BTreeSet::new());
         }
-        self.named(owner, value, &written.references(name), types)
+        let references = written.references(name).unwrap_or_else(|why| {
+            self.stopped.replace(Some(why));
+            Vec::new()
+        });
+        self.named(owner, value, &references, types)
     }
 
     /// A limit on following one resource to another: a plan's ids can name the resource itself.
@@ -348,9 +363,12 @@ pub fn allowed_in(
     holders: &Holders,
 ) -> Result<(Allowed, BTreeSet<String>), String> {
     let reader = Reader::new(plan, resources)?;
-    let mut allowed = Allowed::default();
+    let mut allowed = Allowed::of(holders);
     let connected = google::allowed_in(&reader, holders, &mut allowed)?;
     azure::allowed_in(&reader, holders, &mut allowed)?;
     azure::app_restrictions(&reader, holders, &mut allowed)?;
+    if let Some(why) = reader.stopped.take() {
+        return Err(why);
+    }
     Ok((allowed, connected))
 }

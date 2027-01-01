@@ -316,7 +316,7 @@ const GOOGLE: &[(&str, &[&str])] = &[
 const INDIRECTION: [&str; 5] = ["var.", "module.", "local.", "each.", "count."];
 /// How far what a resource is kept in is followed, and how many times in one plan.
 const DEEPEST: usize = 100;
-const STEPS: usize = 500_000;
+const STEPS: usize = 1_500_000;
 
 static GOOGLE_WIDE: LazyLock<Regex> =
     LazyLock::new(|| regex(r"^google_(project|folder)_iam_(member|binding)$"));
@@ -464,6 +464,9 @@ pub struct Wide<'a> {
     unpaired: BTreeSet<String>,
     unplaced: BTreeSet<String>,
     steps: usize,
+    /// Where each target was found to be, which every grant with a limit asks again.
+    group_blocks: HashMap<&'a str, At>,
+    group_names: HashMap<&'a str, &'a Value>,
 }
 
 impl<'a> Wide<'a> {
@@ -507,6 +510,8 @@ impl<'a> Wide<'a> {
             unpaired: BTreeSet::new(),
             unplaced: BTreeSet::new(),
             steps: 0,
+            group_blocks: HashMap::new(),
+            group_names: HashMap::new(),
         })
     }
 
@@ -535,17 +540,22 @@ impl<'a> Wide<'a> {
     }
 
     /// The blocks of one type an argument of a block names.
-    fn blocks(&self, block: &str, argument: &str, kind: &str) -> IndexSet<String> {
+    fn blocks(&self, block: &str, argument: &str, kind: &str) -> Result<IndexSet<String>, String> {
         let (prefix, references) = self.named(block, argument);
         let inner = format!(".{kind}.");
-        references
-            .iter()
-            .map(|r| block_named(prefix, r))
-            .filter(|b| {
-                let local = b.strip_prefix(prefix).unwrap_or(b);
-                local.rsplit('.').nth(1) == Some(kind) || format!(".{b}").contains(&inner)
-            })
-            .collect()
+        let mut found = IndexSet::new();
+        for reference in references {
+            let named = block_named(prefix, reference);
+            let local = named.strip_prefix(prefix).unwrap_or(&named);
+            // Python takes the piece before the last, and stops where there is none.
+            if !local.contains('.') {
+                return Err("a reference of the plan names no resource".into());
+            }
+            if local.rsplit('.').nth(1) == Some(kind) || format!(".{named}").contains(&inner) {
+                found.insert(named);
+            }
+        }
+        Ok(found)
     }
 
     /// The instances of `target` that this instance of `block` can mean by what `argument` says.
@@ -584,6 +594,18 @@ impl<'a> Wide<'a> {
         if near.is_empty() { found } else { near }
     }
 
+    /// Whether Terraform marks a value of a resource sensitive: a name read from it is not
+    /// printed. Python prints it.
+    fn hidden(&self, address: &str, argument: &str) -> bool {
+        let held = self.resources.get(address);
+        held.is_some_and(|r| terraform::holds_true(&r.sensitive[argument]))
+    }
+
+    fn unjudged(&mut self, name: &str, address: &str, hidden: bool) {
+        let name = if hidden { "(sensitive)" } else { name };
+        self.unknown.insert(format!("{name} ({address})"));
+    }
+
     /// (actions, resources) of the Allow statements of a block's policy, as far as the plan
     /// knows them.
     fn statements(&mut self, block: &str, address: &str) -> Result<Statements, String> {
@@ -615,7 +637,7 @@ impl<'a> Wide<'a> {
             }
             return Ok(out);
         }
-        for document in self.blocks(block, "policy", "aws_iam_policy_document") {
+        for document in self.blocks(block, "policy", "aws_iam_policy_document")? {
             let written = self.expressions(&unindexed(&document));
             let statements: &[Value] = match written.get("statement") {
                 None => &[],
@@ -653,7 +675,7 @@ impl<'a> Wide<'a> {
         {
             let name = arn.rsplit('/').next().unwrap_or_default();
             let Some((_, types)) = MANAGED.iter().find(|(n, _)| *n == name) else {
-                self.unknown.insert(format!("{name} ({address})"));
+                self.unjudged(name, address, self.hidden(address, "policy_arn"));
                 return Ok(Vec::new());
             };
             let types: &[&str] = if *types == EVERYTHING {
@@ -664,8 +686,9 @@ impl<'a> Wide<'a> {
             return Ok(types.iter().map(|t| (*t, None)).collect());
         }
         let mut held = Statements::new();
+        let mut hidden = self.hidden(address, "policy");
         if kind.ends_with("_attachment") {
-            for policy in self.blocks(block, "policy_arn", "aws_iam_policy") {
+            for policy in self.blocks(block, "policy_arn", "aws_iam_policy")? {
                 let found: Vec<String> = if self.of_block(&policy).is_empty() {
                     vec![policy.clone()]
                 } else {
@@ -674,6 +697,7 @@ impl<'a> Wide<'a> {
                 };
                 let mut texts = Vec::new();
                 for instance in &found {
+                    hidden |= self.hidden(instance, "policy");
                     texts.push(self.statements(&policy, instance)?);
                 }
                 // Several could be meant: only what they all say can be charged to this grant.
@@ -702,8 +726,7 @@ impl<'a> Wide<'a> {
                         }
                     }
                     if unknown {
-                        let action = py::string(action);
-                        self.unknown.insert(format!("{action} ({address})"));
+                        self.unjudged(&py::string(action), address, hidden);
                     }
                 }
             }
@@ -715,7 +738,9 @@ impl<'a> Wide<'a> {
     fn step(&mut self, by: usize) -> Result<(), String> {
         self.steps = self.steps.saturating_add(by.max(1));
         if self.steps > STEPS {
-            return Err("the plan's grants are too many to follow".into());
+            return Err(format!(
+                "the plan's grants are too many to follow (more than {STEPS} steps)"
+            ));
         }
         Ok(())
     }
@@ -775,6 +800,10 @@ impl<'a> Wide<'a> {
             if found.is_empty() {
                 found.push(target.clone());
             }
+            let written = self.expressions(&unindexed(&target)).get("name");
+            if written.is_some_and(|w| !w.is_object()) {
+                return Err("a resource group's name is not written as an argument".into());
+            }
             let constant = &self.expressions(&unindexed(&target))["name"]["constant_value"];
             let mut names: Vec<&Value> = found
                 .iter()
@@ -783,6 +812,9 @@ impl<'a> Wide<'a> {
                     if truthy(name) { name } else { constant }
                 })
                 .collect();
+            if names.iter().any(|n| n.is_array() || n.is_object()) {
+                return Err("a resource group's name in the plan is a list or a map".into());
+            }
             names.dedup();
             if let [name] = names.as_slice()
                 && !name.is_null()
@@ -852,7 +884,9 @@ impl<'a> Wide<'a> {
         } else {
             "a role given by id".into()
         };
-        self.unknown.insert(format!("{name} ({address})"));
+        let hidden = ["role_definition_name", "role"];
+        let hidden = hidden.iter().any(|a| self.hidden(address, a));
+        self.unjudged(&name, address, hidden);
         Ok(Vec::new())
     }
 
@@ -998,7 +1032,14 @@ impl<'a> Wide<'a> {
                 found.is_null() || found == value.as_str()
             }
             Some(Limit::GroupAt(value)) => {
-                let at = self.group_at(target, &mut Vec::new())?;
+                let at = match self.group_blocks.get(target) {
+                    Some(at) => at.clone(),
+                    None => {
+                        let at = self.group_at(target, &mut Vec::new())?;
+                        self.group_blocks.insert(target, at.clone());
+                        at
+                    }
+                };
                 if at == At::Unknown {
                     self.unplaced.insert(target.to_string());
                 }
@@ -1009,7 +1050,14 @@ impl<'a> Wide<'a> {
                 same
             }
             Some(Limit::Group(value)) => {
-                let group = self.group_of(target, &mut Vec::new())?;
+                let group = match self.group_names.get(target) {
+                    Some(group) => group,
+                    None => {
+                        let group = self.group_of(target, &mut Vec::new())?;
+                        self.group_names.insert(target, group);
+                        group
+                    }
+                };
                 if group.is_null() {
                     self.unplaced.insert(target.to_string());
                     return Ok(false);

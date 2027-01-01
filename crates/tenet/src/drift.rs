@@ -8,6 +8,7 @@ use crate::kube;
 use crate::py::{self, listed, truthy};
 use crate::terraform::access::{self, Holders};
 use crate::terraform::{self, Plan, Resources};
+use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use std::path::Path;
@@ -290,6 +291,20 @@ fn connections(arch: &Value) -> Result<Vec<Connection<'_>>, String> {
     Ok(found)
 }
 
+/// The parts of a design by id, as Python's map holds them: the last part of an id stands for
+/// it, at the place of the first.
+fn by_id(nodes: &[Value]) -> Result<Vec<&Value>, String> {
+    let mut found = IndexMap::new();
+    for node in nodes {
+        let id = node.get("unique-id").ok_or("a node has no unique-id")?;
+        if id.is_array() || id.is_object() {
+            return Err("a node's unique-id is a list or a map".into());
+        }
+        found.insert(py::hashed(id), node);
+    }
+    Ok(found.into_values().collect())
+}
+
 fn check(arch: &Value, project: &compose::Project, out: &mut Findings) -> Result<(), String> {
     let services = inventory(project);
     let service = |name: &str| services.iter().find(|(n, _)| *n == name);
@@ -300,7 +315,7 @@ fn check(arch: &Value, project: &compose::Project, out: &mut Findings) -> Result
     // Each part found in the file, and the service it is.
     let mut mapped: Vec<(&Value, &str)> = Vec::new();
     let mut known = Vec::new();
-    for node in nodes {
+    for node in by_id(nodes)? {
         let id = node.get("unique-id").ok_or("a node has no unique-id")?;
         let named = py::string(id);
         let none = Map::new();
@@ -572,7 +587,7 @@ fn resources_against_parts(
     let mut holders = Holders::new();
     let mut held = HashSet::new();
     let mut known = HashSet::new();
-    for node in nodes {
+    for node in by_id(nodes)? {
         let id = node.get("unique-id").ok_or("a node has no unique-id")?;
         let named = py::string(id);
         let none = Map::new();

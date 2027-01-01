@@ -257,3 +257,189 @@ class NullBlocks(unittest.TestCase):
                      {"role": refs("aws_iam_role.r.id", "aws_iam_role.r"),
                       "policy": refs("data.aws_iam_policy_document.d.json", "data.aws_iam_policy_document.d")})],
                    document=[None])
+
+
+class Numbers(unittest.TestCase):
+    """A number in a policy's text that only Python can hold."""
+
+    def policy(self, number):
+        text = ('{"Version":%s,"Statement":[{"Effect":"Allow","Action":"s3:*","Resource":"*"}]}' % number)
+        fn, role, bucket = "aws_lambda_function.fn", f"{ROLE}.r", f"{BUCKET}.files"
+        resources = [instance(fn, "aws_lambda_function"), instance(role, ROLE), instance(bucket, BUCKET),
+                     instance(f"{POLICY}.p", POLICY, {"policy": text})]
+        config = [block(fn, "aws_lambda_function", {"role": refs(f"{role}.arn", role)}), block(role, ROLE, {}),
+                  block(bucket, BUCKET, {}), block(f"{POLICY}.p", POLICY, {"role": refs(f"{role}.id", role)})]
+        run(resources, config, {"fn": fn, "files": bucket})
+
+    def test_a_number_too_big(self):
+        self.policy("1e999")
+
+    def test_a_number_too_big_in_capitals(self):
+        self.policy("1E400")
+
+    def test_a_number_too_big_written_out(self):
+        self.policy("%s.0" % ("9" * 400))
+
+
+def shaped(resources=(), config=(), calls=None, child=None, root=None, provider=None):
+    """A function, its role granted everything and a bucket, with these parts of the plan as given."""
+    fn, role, bucket = "aws_lambda_function.fn", f"{ROLE}.r", f"{BUCKET}.files"
+    policy = ('{"Statement":[{"Effect":"Allow","Action":"s3:*","Resource":"*"}]}')
+    held = [instance(fn, "aws_lambda_function"), instance(role, ROLE), instance(bucket, BUCKET),
+            instance(f"{POLICY}.p", POLICY, {"policy": policy})]
+    written = {c["address"]: c for c in
+               [block(fn, "aws_lambda_function", {"role": refs(f"{role}.arn", role)}), block(role, ROLE, {}),
+                block(bucket, BUCKET, {}), block(f"{POLICY}.p", POLICY, {"role": refs(f"{role}.id", role)})]}
+    for r in resources:
+        held = [h for h in held if h["address"] != r["address"]] + [r]
+    for c in config:
+        written[c["address"]] = c
+    arch = {"nodes": [{"unique-id": n, "node-type": "service", "metadata": [{"runtime": {"terraform-address": a}}]}
+                      for n, a in {"fn": fn, "files": bucket}.items()], "relationships": []}
+    plan = {"planned_values": {"root_module": {"resources": held}},
+            "configuration": {"root_module": {"resources": list(written.values()),
+                                              **({"module_calls": calls} if calls is not None else {})}}}
+    if child is not None:
+        plan["planned_values"]["root_module"]["child_modules"] = child
+    if provider is not None:
+        plan["configuration"]["provider_config"] = provider
+    plan.update(root or {})
+    drift.check(arch, {}, "terraform", plan=plan)
+
+
+def fn_role(expression):
+    shaped(config=[block("aws_lambda_function.fn", "aws_lambda_function", {"role": expression})])
+
+
+def one(kind, values=None, expressions=None, **kw):
+    shaped(resources=[instance(f"{kind}.x", kind, values)], config=[block(f"{kind}.x", kind, expressions or {})], **kw)
+
+
+class Configuration(unittest.TestCase):
+    """Parts of a plan of a type Terraform never writes."""
+
+    def test_a_reference_that_is_a_number(self):
+        fn_role({"references": [5]})
+
+    def test_references_that_are_text(self):
+        fn_role({"references": "var.x"})
+
+    def test_references_that_are_a_number(self):
+        fn_role({"references": 5})
+
+    def test_an_argument_that_is_text(self):
+        fn_role("x")
+
+    def test_an_argument_that_is_a_list_of_text(self):
+        one("google_compute_firewall", {"network": "n"}, {"source_tags": ["x"]})
+
+    def test_a_block_that_is_a_number(self):
+        one("google_cloud_run_v2_service", {"template": [{}]}, {"template": 5})
+
+    def test_a_type_that_is_a_number(self):
+        shaped(config=[{**block("aws_lambda_function.fn", "aws_lambda_function",
+                                {"role": refs(f"{ROLE}.r")}), "type": 5}])
+
+    def test_a_child_module_without_a_list(self):
+        shaped(child=[{"address": "module.m", "resources": None}])
+
+    def test_child_modules_that_are_false(self):
+        shaped(child=[{"address": "module.m", "resources": [], "child_modules": False}])
+
+    def test_a_module_call_that_is_null(self):
+        shaped(calls={"m": None})
+
+    def test_call_arguments_that_are_a_list(self):
+        shaped(calls={"m": {"expressions": ["x"], "module": {}}})
+
+    def test_outputs_that_are_a_list(self):
+        shaped(config=[block("aws_lambda_function.fn", "aws_lambda_function", {"role": refs("module.m.arn")})],
+               calls={"m": {"module": {"outputs": ["x"]}}})
+
+    def test_resource_changes_of_null(self):
+        shaped(root={"resource_changes": [None]})
+
+    def test_actions_that_are_null(self):
+        shaped(root={"resource_changes": [{"address": "a.b", "change": {"actions": None}}]})
+
+    def test_actions_that_are_a_number(self):
+        shaped(root={"resource_changes": [{"address": "a.b", "change": {"actions": 5}}]})
+
+    def test_a_changed_address_that_is_a_list(self):
+        shaped(root={"resource_changes": [{"address": ["a"], "change": {"actions": ["create"]}}]})
+
+    def test_ingress_that_is_a_number(self):
+        one("aws_security_group", {"id": "sg-1", "ingress": 5})
+
+    def test_group_ids_that_are_empty_lists(self):
+        one("azurerm_network_security_group",
+            {"security_rule": [{"access": "Allow", "direction": "Inbound",
+                                "source_application_security_group_ids": [[]]}]},
+            {"security_rule": [{}]})
+
+    def restricted(self, action, written=None):
+        one("azurerm_linux_web_app",
+            {"site_config": [{"ip_restriction": [{"action": action, "ip_address": "1.2.3.4/32"}]}]},
+            {"site_config": [{"ip_restriction": [{"action": written} if written else {}]}]})
+
+    def test_an_action_that_is_a_number(self):
+        self.restricted(5)
+
+    def test_an_action_written_as_a_list(self):
+        self.restricted(None, written=[{}])
+
+    def group(self, name_written, name=None):
+        app, role, group = "azurerm_linux_web_app.a", "azurerm_role_assignment.g", "azurerm_resource_group.rg"
+        shaped(resources=[instance(app, "azurerm_linux_web_app"),
+                          instance(role, "azurerm_role_assignment", {"role_definition_name": "Contributor"}),
+                          instance(group, "azurerm_resource_group", {"name": name} if name is not None else {})],
+               config=[block(app, "azurerm_linux_web_app", {}),
+                       block(group, "azurerm_resource_group", {"name": name_written}),
+                       block(role, "azurerm_role_assignment",
+                             {"scope": refs(f"{group}.id", group),
+                              "principal_id": refs("aws_lambda_function.fn.identity", "aws_lambda_function.fn")})])
+
+    def test_a_group_name_written_as_a_list(self):
+        self.group([{}])
+
+    def test_a_group_name_that_is_a_list(self):
+        self.group({"constant_value": "g"}, name=["g"])
+
+    def test_a_reference_of_one_piece(self):
+        shaped(resources=[instance("aws_iam_role_policy_attachment.a", "aws_iam_role_policy_attachment")],
+               config=[block("aws_iam_role_policy_attachment.a", "aws_iam_role_policy_attachment",
+                             {"role": refs(f"{ROLE}.r.name", f"{ROLE}.r"), "policy_arn": refs("x")})])
+
+    def test_a_provider_region_written_as_a_list(self):
+        shaped(config=[{**block(f"{BUCKET}.files", BUCKET, {}), "provider_config_key": "aws"},
+                       block(f"{POLICY}.p", POLICY, {"role": refs(f"{ROLE}.r.id", f"{ROLE}.r")})],
+               provider={"aws": {"expressions": {"region": [{}]}}})
+
+
+class Referred(unittest.TestCase):
+    """What is held under "references", and an argument written as blocks."""
+
+    def test_references_that_are_maps(self):
+        fn_role({"references": [{}]})
+
+    def test_a_number_referred_to_inside_a_constant(self):
+        fn_role({"constant_value": {"references": [5]}, "references": [f"{ROLE}.r"]})
+
+    def test_references_inside_a_constant_that_are_maps(self):
+        fn_role({"constant_value": [{"references": [{}]}]})
+
+    def test_a_network_argument_written_as_blocks(self):
+        firewalled(written={"source_tags": [{}]})
+
+    def test_an_app_argument_written_as_blocks(self):
+        app = "azurerm_linux_web_app"
+        values = {"site_config": [{"ip_restriction": [{"ip_address": "1.2.3.4/32"}]}]}
+        written = {"site_config": [{"ip_restriction": [{"virtual_network_subnet_id": [{}]}]}]}
+        run([instance(f"{app}.a", app, values)], [block(f"{app}.a", app, written)], {"a": f"{app}.a"})
+
+    def test_references_held_as_an_argument(self):
+        run_v2, connector = "google_cloud_run_v2_service", "google_vpc_access_connector"
+        written = {"template": [{"vpc_access": [{"connector": {"references": {"references": ["var.x"]}}}]}]}
+        run([instance(f"{run_v2}.a", run_v2, {"template": [{"vpc_access": [{}]}]}),
+             instance(f"{connector}.c", connector, {"name": "c"})],
+            [block(f"{run_v2}.a", run_v2, written), block(f"{connector}.c", connector, {})], {"a": f"{run_v2}.a"})

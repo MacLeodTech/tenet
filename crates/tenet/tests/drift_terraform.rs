@@ -121,3 +121,131 @@ fn a_file_that_is_no_plan_exits_2_and_json_exits_1_only_for_errors() {
     assert_eq!(run(json!([]), &plan, &["--json"]).code, 0);
     assert_eq!(run(json!([]), &plan, &[]).code, 1);
 }
+
+#[test]
+fn the_last_part_of_an_id_stands_for_it() {
+    let lambda = resource(
+        "aws_lambda_function.f",
+        "aws_lambda_function",
+        json!({}),
+        json!({}),
+    );
+    let bucket = resource("aws_s3_bucket.b", "aws_s3_bucket", json!({}), json!({}));
+    let ran = run(
+        json!([
+            part("f", json!({"terraform-address": "aws_lambda_function.f"})),
+            part("f", json!({"terraform-address": "aws_s3_bucket.b"})),
+        ]),
+        &state(json!([lambda, bucket])),
+        &[],
+    );
+    assert_eq!(ran.code, 1, "{}{}", ran.out, ran.err);
+    assert!(
+        ran.out.contains("UNMODELLED  aws_lambda_function.f"),
+        "{}",
+        ran.out
+    );
+}
+
+/// Unlike Python, which prints it: a value Terraform marks sensitive is never printed.
+#[test]
+fn a_name_held_in_a_sensitive_value_is_not_printed() {
+    let role = resource("aws_iam_role.r", "aws_iam_role", json!({}), json!({}));
+    let lambda = resource(
+        "aws_lambda_function.fn",
+        "aws_lambda_function",
+        json!({}),
+        json!({}),
+    );
+    let text = |action: &str| {
+        json!({"Statement": [{"Effect": "Allow", "Action": action, "Resource": "*"}]}).to_string()
+    };
+    let inline = resource(
+        "aws_iam_role_policy.p",
+        "aws_iam_role_policy",
+        json!({"policy": text("hunter2secret:x")}),
+        json!({"policy": true}),
+    );
+    let managed = resource(
+        "aws_iam_role_policy_attachment.m",
+        "aws_iam_role_policy_attachment",
+        json!({"policy_arn": "arn:aws:iam::aws:policy/hunter2secret"}),
+        json!({"policy_arn": true}),
+    );
+    let own = resource(
+        "aws_iam_policy.own",
+        "aws_iam_policy",
+        json!({"policy": text("hunter2secret:y")}),
+        json!({"policy": true}),
+    );
+    let attached = resource(
+        "aws_iam_role_policy_attachment.o",
+        "aws_iam_role_policy_attachment",
+        json!({}),
+        json!({}),
+    );
+    let azure = resource(
+        "azurerm_role_assignment.a",
+        "azurerm_role_assignment",
+        json!({"role_definition_name": "hunter2secret",
+               "scope": "/subscriptions/0"}),
+        json!({"role_definition_name": true}),
+    );
+    let role_of = json!({"references": ["aws_iam_role.r.name", "aws_iam_role.r"]});
+    let block = |address: &str, kind: &str, expressions: Value| json!({"address": address, "type": kind, "mode": "managed", "expressions": expressions});
+    let config = json!([
+        block(
+            "aws_lambda_function.fn",
+            "aws_lambda_function",
+            json!({"role": {"references": ["aws_iam_role.r.arn", "aws_iam_role.r"]}})
+        ),
+        block("aws_iam_role.r", "aws_iam_role", json!({})),
+        block(
+            "aws_iam_role_policy.p",
+            "aws_iam_role_policy",
+            json!({"role": role_of})
+        ),
+        block(
+            "aws_iam_role_policy_attachment.m",
+            "aws_iam_role_policy_attachment",
+            json!({"role": role_of})
+        ),
+        block("aws_iam_policy.own", "aws_iam_policy", json!({})),
+        block(
+            "aws_iam_role_policy_attachment.o",
+            "aws_iam_role_policy_attachment",
+            json!({"role": role_of,
+                     "policy_arn": {"references": ["aws_iam_policy.own.arn", "aws_iam_policy.own"]}})
+        ),
+        block(
+            "azurerm_role_assignment.a",
+            "azurerm_role_assignment",
+            json!({"principal_id": {"references": ["aws_iam_role.r.id", "aws_iam_role.r"]},
+                     "scope": {"constant_value": "/subscriptions/0"}})
+        ),
+    ]);
+    let plan = json!({
+        "planned_values": {"root_module": {"resources": [lambda, role, inline, managed, own, attached, azure]}},
+        "configuration": {"root_module": {"resources": config}}});
+    let parts = json!([part(
+        "fn",
+        json!({"terraform-address": "aws_lambda_function.fn"})
+    )]);
+    let ran = run(parts, &plan.to_string(), &[]);
+    assert!(!ran.out.contains("hunter2secret"), "{}", ran.out);
+    for grant in ["p", "m", "o"] {
+        assert!(
+            ran.out.lines().any(|l| l.contains("not known here")
+                && l.contains("(sensitive) (aws_iam_role")
+                && (l.contains(&format!("policy.{grant})"))
+                    || l.contains(&format!("attachment.{grant})")))),
+            "{grant}: {}",
+            ran.out
+        );
+    }
+    assert!(
+        ran.out.contains("(sensitive) (azurerm_role_assignment.a)"),
+        "{}",
+        ran.out
+    );
+}

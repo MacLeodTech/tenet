@@ -2,6 +2,7 @@
 //! in, and which rules let one group into another.
 
 use super::grants::ATTACHES;
+use super::network::iterated;
 use super::{Allowed, Holders, expressions_of};
 use crate::py::{self, truthy};
 use crate::terraform::refs::{self, block_named, every_reference, in_module, picked, unindexed};
@@ -195,7 +196,7 @@ impl<'a> Groups<'a> {
     }
 
     /// Each rule that lets a group in.
-    fn rules(&self) -> Vec<Rule> {
+    fn rules(&self) -> Result<Vec<Rule>, String> {
         let mut out = Vec::new();
         for (address, resource) in self.resources {
             let values = &*resource.values;
@@ -222,20 +223,26 @@ impl<'a> Groups<'a> {
                 });
                 out.push((address.clone(), a, b));
             } else if resource.kind == GROUP {
-                self.inline(address, values, written.get("ingress"), &mut out);
+                self.inline(address, values, written.get("ingress"), &mut out)?;
             }
         }
-        out
+        Ok(out)
     }
 
     /// The rules a group writes itself. A plan lists them in its values only once everything in
     /// them is known, and the configuration holds either blocks or, as `ingress = [...]`, bare
     /// references.
-    fn inline(&self, address: &str, values: &Value, written: Option<&Value>, out: &mut Vec<Rule>) {
+    fn inline(
+        &self,
+        address: &str,
+        values: &Value,
+        written: Option<&Value>,
+        out: &mut Vec<Rule>,
+    ) -> Result<(), String> {
         let mut sources = BTreeSet::new();
         let mut unclear = false;
-        let known = values["ingress"].as_array().into_iter().flatten();
-        for rule in known.filter(|r| r.is_object()) {
+        let known = iterated(&values["ingress"])?;
+        for rule in known.iter().filter(|r| r.is_object()) {
             if rule["self"] == true {
                 sources.insert(address.to_string());
             }
@@ -282,6 +289,7 @@ impl<'a> Groups<'a> {
         if unclear {
             out.push((address.to_string(), None, to()));
         }
+        Ok(())
     }
 }
 
@@ -306,9 +314,9 @@ pub fn allowed_in<'a>(
     }
     let mut allowed = Allowed {
         unclear,
-        ..Allowed::default()
+        ..Allowed::of(holders)
     };
-    for (rule, source, destination) in groups.rules() {
+    for (rule, source, destination) in groups.rules()? {
         // One rule has one group at each end: none, or a choice of several, is not an answer.
         let one = |end: &Option<BTreeSet<String>>| {
             end.as_ref()

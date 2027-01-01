@@ -29,14 +29,21 @@ pub fn held_json(text: &str) -> Result<Value, Unparsed> {
     if too_deep(text) {
         return Err(Unparsed::OnlyPython);
     }
-    parse(text).ok_or_else(|| {
-        let only = ["NaN", "Infinity", "\\ud", "\\uD", "e308", "e309", "e400"];
-        if only.iter().any(|o| text.contains(o)) {
-            Unparsed::OnlyPython
-        } else {
-            Unparsed::No
+    let mut reader = serde_json::Deserializer::from_str(text);
+    reader.disable_recursion_limit();
+    let read = Value::deserialize(&mut reader).and_then(|value| reader.end().map(|()| value));
+    match read {
+        // Read, and then refused for a number too big to hold: Python has it as infinity.
+        Ok(value) => crate::py::plain(value).map_err(|_| Unparsed::OnlyPython),
+        Err(_)
+            if ["NaN", "Infinity", "\\ud", "\\uD"]
+                .iter()
+                .any(|o| text.contains(o)) =>
+        {
+            Err(Unparsed::OnlyPython)
         }
-    })
+        Err(_) => Err(Unparsed::No),
+    }
 }
 
 /// How deep a plan may go. Terraform's are a few dozen; past this the stack is at risk.

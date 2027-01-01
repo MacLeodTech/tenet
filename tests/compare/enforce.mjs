@@ -84,6 +84,8 @@ async function compare(found) {
     else if (!same && found.names && old.code === now.code && old.out.split('\n').length === now.out.split('\n').length) counts.names++;
     // Meant: a damaged plan with a block of the wrong kind stops the run, where Python got past it.
     else if (!same && name.startsWith('plan-') && now.code === 1 && /^tenet: .* of the plan is not (a list|a map|text)$/m.test(now.err)) counts.shapes++;
+    // Meant: where the shape of a plan's configuration is damaged, one line may answer what Python got through.
+    else if (!same && name.startsWith('shape-') && now.code === 1 && !now.out && /^tenet: [^\n]*\n$/.test(now.err)) counts.shapes++;
     else if (!same) differences.push({name, json, old, now, args});
     else if (values.record) kept.push({found, json, old});
   }
@@ -358,10 +360,47 @@ function mutated(from, count) {
   return found;
 }
 
+/** `drift --terraform` cases with a part of the configuration, or of what is to change, of another kind. */
+function reshaped(cases, count) {
+  const usable = cases.flatMap(c => {
+    if (c.tool !== 'drift' || !c.options.terraform) return [];
+    try { return [{...c, plan: JSON.parse(readFileSync(resolve(c.repo, c.options.terraform), 'utf8'))}]; } catch { return []; }
+  }).filter(c => c.plan?.configuration);
+  const next = random(Number(values.seed) + 7);
+  const pick = list => list[Math.floor(next() * list.length)];
+  const other = [null, true, false, 0, 5, 1.5, '', 'x', 'var.x', [], {}, [null], ['x'], [5], [{}], [[]], {a: 1},
+    {references: 'abc'}, {references: ['var.x']}, {references: ['x']}, {references: [5]}, {constant_value: ['a']}];
+  const places = (tree, found = []) => {
+    for (const key of Object.keys(tree ?? {})) {
+      found.push([tree, key]);
+      if (tree[key] && typeof tree[key] === 'object') places(tree[key], found);
+    }
+    return found;
+  };
+  const found = [];
+  for (let i = 0; usable.length && i < count; i++) {
+    const base = pick(usable);
+    const plan = structuredClone(base.plan);
+    plan.resource_changes ??= [{address: 'aws_x.y', change: {actions: ['create']}}];
+    for (let change = 1 + Math.floor(next() * 2); change > 0; change--) {
+      const inside = places({configuration: plan.configuration, resource_changes: plan.resource_changes});
+      const [of, key] = pick(inside);
+      if (next() < 0.1 && !Array.isArray(of)) delete of[key];
+      else of[key] = structuredClone(pick(other));
+    }
+    const repo = join(work, `shape-${i}`);
+    cpSync(base.repo, repo, {recursive: true, verbatimSymlinks: true});
+    writeFileSync(resolve(repo, base.options.terraform), JSON.stringify(plan));
+    found.push({name: `shape-${i}`, repo, arch: base.arch, tool: 'drift', options: base.options, env: base.env});
+  }
+  return found;
+}
+
 const given = positionals[0] ? recorded(positionals[0]) : [];
 const checked = [...given, ...examples()];
 const changed = mutated(given, Number(values.plans));
 const all = [...checked, ...drifted(checked), ...hard(), ...generated(Number(values.random)), ...changed, ...drifted(changed),
+  ...reshaped([...given, ...drifted(checked)], Number(values.plans)),
   ...manifests(Number(values.manifests), work, ROOT, Number(values.seed))]
   .filter(c => !values.only || c.name.includes(values.only));
 let at = 0;

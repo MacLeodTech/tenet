@@ -422,3 +422,17 @@ fn an_empty_connects_is_no_connection() {
         "{complaint}"
     );
 }
+
+#[test]
+fn the_last_part_of_an_id_stands_for_it() {
+    let declared = |name: &str| node("f", "service", Some(json!({"compose-service": name})));
+    let (code, out, err) = drift(
+        json!([declared("a"), declared("b")]),
+        json!([]),
+        "services:\n  a:\n    image: x\n  b:\n    image: x\n",
+        &[],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("UNMODELLED  a is deployed"), "{out}");
+    assert!(!out.contains("UNMODELLED  b"), "{out}");
+}

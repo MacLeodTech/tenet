@@ -7,6 +7,7 @@ pub mod google;
 pub mod grants;
 pub mod groups;
 pub mod network;
+pub mod shape;
 pub mod wide;
 
 use super::refs::{self, arguments};
@@ -15,7 +16,7 @@ use super::{items, modules, text};
 use crate::py;
 use indexmap::IndexMap;
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path as FsPath;
 
 /// Arguments, at any depth, that name an identity the running code does not hold.
@@ -33,8 +34,10 @@ pub type Holders = IndexMap<String, Vec<Value>>;
 /// (source parts, destination parts, the grants or rules that say so)
 pub type Path = (Vec<Value>, Vec<Value>, Vec<String>);
 
-/// Paths network rules may allow between resources, in one plan.
+/// Paths network rules may allow between parts, in one plan, and the pairs of resources looked
+/// at to find them.
 const ALLOWED: usize = 1_000_000;
+const TRIED: usize = 20_000_000;
 
 /// {resource block: its expressions, as the configuration holds them}, data sources left out.
 fn expressions_of(plan: &Plan) -> Result<HashMap<String, &Value>, String> {
@@ -59,15 +62,40 @@ pub struct Allowed {
     pub untraced: BTreeSet<String>,
     /// Resources whose membership could not be told.
     pub unclear: BTreeSet<String>,
+    /// Which resources are held by the same parts; 0 is held by none.
+    class: HashMap<String, usize>,
+    said: HashSet<(usize, usize, String)>,
+    tried: usize,
 }
 
 impl Allowed {
+    /// For paths between resources these parts hold.
+    fn of(holders: &Holders) -> Allowed {
+        let mut classes = HashMap::new();
+        let class = holders.iter().map(|(address, ids)| {
+            let ids: BTreeSet<String> = ids.iter().map(py::hashed).collect();
+            let next = classes.len() + 1;
+            (address.clone(), *classes.entry(ids).or_insert(next))
+        });
+        Allowed {
+            class: class.collect(),
+            ..Allowed::default()
+        }
+    }
+
+    /// Only the parts at each end are reported, so one pair of resources stands for all of the
+    /// same parts.
     fn add(&mut self, from: &str, to: &str, rule: &str) -> Result<(), String> {
-        if self.paths.len() >= ALLOWED {
+        let class = |address: &str| self.class.get(address).copied().unwrap_or_default();
+        let said = (class(from), class(to), rule.to_string());
+        self.tried += 1;
+        if self.tried > TRIED || self.said.len() >= ALLOWED {
             return Err("the plan's rules allow too many paths to list".into());
         }
-        self.paths
-            .insert((from.to_string(), to.to_string(), rule.to_string()));
+        if self.said.insert(said) {
+            self.paths
+                .insert((from.to_string(), to.to_string(), rule.to_string()));
+        }
         Ok(())
     }
 }
@@ -123,6 +151,7 @@ pub fn find(
     part_types: &[String],
     tf_dir: Option<&FsPath>,
 ) -> Result<(Vec<Path>, Vec<String>), String> {
+    shape::check(plan)?;
     // Python orders the parts of a path by id, and stops where two cannot be compared.
     let mut ids = holders.values().flatten();
     if let Some(first) = ids.next()

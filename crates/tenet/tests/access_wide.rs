@@ -40,12 +40,12 @@ fn nothing_of_the_python_tables_is_missing() {
     assert!(missing.is_empty(), "{missing:?}");
 }
 
-#[test]
-fn a_large_plan_finishes() {
+/// So many functions, each with a role granted everything, and as many buckets.
+fn everything_granted(parts: usize) {
     let mut resources = Vec::new();
     let mut config = Vec::new();
     let mut nodes = Vec::new();
-    for i in 0..300 {
+    for i in 0..parts {
         let (f, r, p, b) = (
             format!("aws_lambda_function.f{i}"),
             format!("aws_iam_role.r{i}"),
@@ -88,12 +88,44 @@ fn a_large_plan_finishes() {
     let Ok(found) = tenet::drift::terraform(&arch, &path, None, None) else {
         panic!("refused");
     };
-    assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
+    assert!(started.elapsed().as_secs() < 90, "{:?}", started.elapsed());
     assert_eq!(
         found
             .iter()
             .filter(|f| f.line.contains("given access"))
             .count(),
-        90_000
+        parts * parts
     );
+}
+
+#[test]
+fn a_large_plan_finishes() {
+    everything_granted(300);
+}
+
+/// Python answers this, so it is not refused as too much.
+#[test]
+fn half_a_million_paths_are_listed() {
+    everything_granted(720);
+}
+
+#[test]
+fn a_name_of_any_length_is_picked_from_without_a_panic() {
+    let name = format!("aws_s3_bucket.{}", "n".repeat(1_000_000));
+    let written = [format!("{name}[1]"), format!("{name}.arn"), name.clone()];
+    let keys = tenet::terraform::refs::picked(&written, &format!("{name}[0]"));
+    assert_eq!(keys, [serde_json::json!(1)]);
+}
+
+#[test]
+fn a_number_only_python_holds_does_not_hide_a_grant() {
+    let seen = std::cell::Cell::new(0);
+    common::replayed("focus_terraform", |test, lines| {
+        if test.starts_with("Numbers.") {
+            let cannot = ["the policy of aws_iam_role_policy.p cannot be read"];
+            assert_eq!(lines, cannot, "{test}");
+            seen.set(seen.get() + 1);
+        }
+    });
+    assert_eq!(seen.get(), 3);
 }

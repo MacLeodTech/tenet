@@ -34,3 +34,28 @@ fn no_line_holds_the_mark_of_a_made_up_block_or_a_value_of_a_policy() {
         });
     }
 }
+
+#[test]
+fn a_configuration_of_another_shape_stops_where_python_stops() {
+    // Python happens to get through these; here they are refused like the rest.
+    const REFUSED_HERE: [&str; 6] = [
+        "Configuration.test_references_that_are_text",
+        "Configuration.test_a_block_that_is_a_number",
+        "Configuration.test_a_provider_region_written_as_a_list",
+        "Configuration.test_an_argument_that_is_a_list_of_text",
+        "Configuration.test_an_argument_that_is_text",
+        "Configuration.test_call_arguments_that_are_a_list",
+    ];
+    common::replay("focus_terraform", |t| {
+        (t.starts_with("Configuration.") || t.starts_with("Referred."))
+            && !REFUSED_HERE.contains(&t)
+    });
+    common::replayed("focus_terraform", |t, lines| {
+        if REFUSED_HERE.contains(&t) {
+            assert!(
+                lines.len() == 1 && lines[0].contains(" of "),
+                "{t}: {lines:?}"
+            );
+        }
+    });
+}

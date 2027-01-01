@@ -98,7 +98,7 @@ fn strings((values, written): Pair, name: &str) -> Result<(BTreeSet<String>, boo
         BTreeSet::new(),
         match written {
             Written::Unseen => values.get(name).is_some(),
-            _ => written.references(name).is_empty(),
+            _ => written.references(name)?.is_empty(),
         },
     ))
 }
@@ -188,7 +188,7 @@ impl<'r, 'a> Google<'r, 'a> {
         } else {
             "subnetwork"
         };
-        let references = written.references(said);
+        let references = written.references(said)?;
         let one = if references.is_empty() || references.iter().any(|r| refs::by_instance(r)) {
             Net::Unknown(address.to_string())
         } else {
@@ -299,7 +299,7 @@ impl<'r, 'a> Google<'r, 'a> {
                     }
                     value = &annotations[ANNOTATION];
                 } else {
-                    references = written.references(name);
+                    references = written.references(name)?;
                     // A condition or a data source beside the connector leaves open whether
                     // there is one.
                     let other = |r: &String| {
@@ -319,7 +319,7 @@ impl<'r, 'a> Google<'r, 'a> {
                 if matches!(written, Written::Unseen) && present.is_none() {
                     return Ok(None);
                 }
-                references = written.references(name);
+                references = written.references(name)?;
             }
             if !truthy(value) && references.is_empty() {
                 continue;

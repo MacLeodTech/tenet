@@ -321,6 +321,9 @@ fn rules(plan: &Reader) -> Result<(Vec<Rule>, Vec<String>), String> {
                 let name = format!("{end}_application_security_group_ids");
                 let mut found = BTreeSet::new();
                 for v in iterated(&rule[name.as_str()])? {
+                    if v.is_array() || v.is_object() {
+                        return Err("a security group's id is a list or a map".into());
+                    }
                     let own = plan.ids.get(&py::hashed(single(&v)?));
                     found.insert(own.map_or_else(|| py::string(&v), |a| a.to_string()));
                 }
@@ -413,11 +416,15 @@ fn restrictions(plan: &Reader, address: &str) -> Result<(BTreeSet<String>, bool)
                 return Err("an access restriction of the plan is written as null".into());
             }
             let action = &rule["action"];
+            let written = expressions.said().get("action");
+            if written.is_some_and(|w| truthy(w) && !w.is_object()) {
+                return Err("an access restriction's action is not written as an argument".into());
+            }
             let said_action = &expressions.said()["action"]["constant_value"];
-            let action = [action, said_action]
-                .into_iter()
-                .find(|a| truthy(a))
-                .map_or_else(|| "Allow".into(), py::string);
+            let action = match [action, said_action].into_iter().find(|a| truthy(a)) {
+                None => "Allow",
+                Some(said) => terraform::text(said, "an access restriction's action")?,
+            };
             if action.to_lowercase() != "allow" {
                 continue;
             }

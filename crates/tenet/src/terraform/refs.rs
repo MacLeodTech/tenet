@@ -135,11 +135,12 @@ pub fn block_named(prefix: &str, reference: &str) -> String {
 pub fn picked(written: &[String], block: &str) -> Vec<Value> {
     let block = unindexed(block);
     let inside = &block[in_module(&block).len()..];
-    let pattern = regex(&format!("^{}({INDEX})", fancy_regex::escape(inside)));
     let mut keys = Vec::new();
     for reference in written {
-        if let Ok(Some(c)) = pattern.captures(reference)
-            && let Some(index) = c.get(1)
+        // No pattern is made of the name: it is the plan's, of any length.
+        let rest = reference.strip_prefix(inside);
+        if let Some(index) = rest.and_then(|r| ONE_INDEX.find(r).ok().flatten())
+            && index.start() == 0
         {
             keys.push(key_in(index.as_str()));
         }
