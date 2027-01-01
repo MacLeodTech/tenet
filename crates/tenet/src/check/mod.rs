@@ -241,6 +241,27 @@ fn unique(findings: Vec<Value>) -> Vec<Value> {
     kept.into_values().collect()
 }
 
+/// What a design asks `render` for that this build does not write yet.
+pub fn not_yet(arch: &Value) -> Vec<String> {
+    let journeys = arch.get("flow-style").is_some()
+        && arch
+            .get("flows")
+            .and_then(Value::as_array)
+            .is_some_and(|f| !f.is_empty());
+    let asked = [
+        ("zone", zones::zones_of(arch).is_some()),
+        ("context", arch.get("context").is_some_and(truthy)),
+        ("flow", journeys),
+    ];
+    asked
+        .into_iter()
+        .filter(|(_, asked)| *asked)
+        .map(|(kind, _)| {
+            format!("tenet: this build does not yet write the {kind} pictures and lists")
+        })
+        .collect()
+}
+
 /// Today's date where the check runs, as YYYY-MM-DD.
 pub fn today() -> String {
     chrono::Local::now().format("%Y-%m-%d").to_string()

@@ -24,7 +24,31 @@ pub fn own(file: &Path, data: &[u8]) -> io::Result<()> {
         // A link to a folder is removed as a folder on Windows.
         std::fs::remove_file(file).or_else(|_| std::fs::remove_dir(file))?;
     }
-    std::fs::write(file, data)
+    let written = std::fs::write(file, data);
+    // On a full disk the start of the file is there: half a picture is worse than none.
+    if written.as_ref().is_err_and(|e| full(e.kind())) {
+        let _ = std::fs::remove_file(file);
+    }
+    written
+}
+
+fn full(kind: io::ErrorKind) -> bool {
+    matches!(
+        kind,
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    )
+}
+
+/// [`own`], with a message that names the file, and says what to do about a full disk.
+pub fn named(file: &Path, data: &[u8]) -> Result<(), String> {
+    own(file, data).map_err(|e| {
+        let hint = if full(e.kind()) {
+            "\nThe disk is full or over quota. Free space, or set TMPDIR to a folder elsewhere."
+        } else {
+            ""
+        };
+        format!("cannot write {}: {e}{hint}", file.display())
+    })
 }
 
 /// The last picture written, for a banner to sit on.
