@@ -9,6 +9,10 @@ const DEPTH: usize = 500;
 /// How many values a file may stand for, its aliases followed. Python shares what an alias names;
 /// here it is copied, so there is an end to it.
 const VALUES: u64 = 1_000_000;
+/// How much may be copied for anchors and aliases: text, and `VALUE` for each value of it. The
+/// count of values alone does not hold a long text that is named many times.
+const COPIED: u64 = 200_000_000;
+const VALUE: u64 = 32;
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Error {
@@ -27,11 +31,13 @@ fn at(line: usize) -> Error {
     }
 }
 
-/// A value, how many values it stands for, and whether it is the merge key `<<`.
+/// A value, how many values it stands for, what a copy of it costs, and whether it is the merge
+/// key `<<`.
 #[derive(Clone)]
 struct Node {
     value: Value,
     weight: u64,
+    bytes: u64,
     merge: bool,
 }
 
@@ -39,6 +45,7 @@ struct Reader<'t> {
     parser: Parser<'t, StrInput<'t>>,
     anchors: HashMap<usize, Node>,
     values: u64,
+    copied: u64,
 }
 
 impl<'t> Reader<'t> {
@@ -61,6 +68,17 @@ impl<'t> Reader<'t> {
         Ok(())
     }
 
+    fn copy(&mut self, bytes: u64, line: usize) -> Result<(), Error> {
+        self.copied = self.copied.saturating_add(bytes);
+        if self.copied > COPIED {
+            return Err(not_read(
+                line,
+                "its anchors and aliases copy more than 200 MB, which is not read,",
+            ));
+        }
+        Ok(())
+    }
+
     fn node(&mut self, event: Event<'t>, span: Span, depth: usize) -> Result<Node, Error> {
         let line = span.start.line();
         if depth > DEPTH {
@@ -73,6 +91,7 @@ impl<'t> Reader<'t> {
                 let node = Node {
                     value,
                     weight: 1,
+                    bytes: VALUE + text.len() as u64,
                     merge,
                 };
                 (id, node)
@@ -81,6 +100,7 @@ impl<'t> Reader<'t> {
                 let kind = collection(tag.as_deref(), &["seq", "omap", "pairs"], line)?;
                 self.count(1, line)?;
                 let (mut items, mut weight) = (Vec::new(), 1u64);
+                let mut bytes = VALUE;
                 loop {
                     let (event, span) = self.next()?;
                     if matches!(event, Event::SequenceEnd) {
@@ -88,6 +108,7 @@ impl<'t> Reader<'t> {
                     }
                     let item = self.node(event, span, depth + 1)?;
                     weight = weight.saturating_add(item.weight);
+                    bytes = bytes.saturating_add(item.bytes);
                     items.push(item.value);
                 }
                 // `!!omap` and `!!pairs`: each item is a map of one, taken as a pair.
@@ -105,6 +126,7 @@ impl<'t> Reader<'t> {
                 let node = Node {
                     value: Value::Array(items),
                     weight,
+                    bytes,
                     merge: false,
                 };
                 (id, node)
@@ -113,6 +135,7 @@ impl<'t> Reader<'t> {
                 collection(tag.as_deref(), &["map", "set"], line)?;
                 self.count(1, line)?;
                 let mut weight = 1u64;
+                let mut bytes = VALUE;
                 let (mut merged, mut pairs) = (None, Vec::new());
                 loop {
                     let (event, span) = self.next()?;
@@ -124,6 +147,7 @@ impl<'t> Reader<'t> {
                     let (event, span) = self.next()?;
                     let value = self.node(event, span, depth + 1)?;
                     weight = weight.saturating_add(key.weight + value.weight);
+                    bytes = bytes.saturating_add(key.bytes + value.bytes);
                     if key.merge {
                         // Of several `<<` keys, PyYAML keeps the last.
                         merged = Some((value.value, key_line));
@@ -151,6 +175,7 @@ impl<'t> Reader<'t> {
                 let node = Node {
                     value: Value::Object(map),
                     weight,
+                    bytes,
                     merge: false,
                 };
                 (id, node)
@@ -158,13 +183,15 @@ impl<'t> Reader<'t> {
             Event::Alias(id) => {
                 // An alias to what it is itself part of has no value to stand for.
                 let node = self.anchors.get(&id).ok_or_else(|| at(line))?;
-                let weight = node.weight;
+                let (weight, bytes) = (node.weight, node.bytes);
                 self.count(weight, line)?;
+                self.copy(bytes, line)?;
                 return Ok(self.anchors[&id].clone());
             }
             _ => return Err(at(line)),
         };
         if id > 0 {
+            self.copy(node.bytes, line)?;
             self.anchors.insert(id, node.clone());
         }
         Ok(node)
@@ -567,6 +594,7 @@ fn documents(text: &str, one: bool) -> Result<Vec<Value>, Error> {
         parser: Parser::new_from_str(text.strip_prefix('\u{feff}').unwrap_or(text)),
         anchors: HashMap::new(),
         values: 0,
+        copied: 0,
     };
     let mut found = Vec::new();
     loop {

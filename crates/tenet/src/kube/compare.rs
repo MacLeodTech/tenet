@@ -146,7 +146,11 @@ pub fn compare(
             ));
         }
         for workload in &mine {
-            holders.entry(label(workload)).or_default().push(id);
+            // Once for each part, however often the files name the workload.
+            let parts = holders.entry(label(workload)).or_default();
+            if !parts.last().is_some_and(|last| std::ptr::eq(*last, id)) {
+                parts.push(id);
+            }
         }
         for (property, _) in PROPERTIES {
             let Some(want) = said(node, property) else {
@@ -327,7 +331,12 @@ fn between(arch: &Value, inventory: &Inventory, holders: &Holders) -> Vec<Found>
                 policy::reaches(source, destination, policies, namespaces, &mut seen);
             let pair = (sources[0], destinations[0]);
             if !by.is_empty() {
-                extra.of(pair).extend(by);
+                let named = extra.of(pair);
+                for policy in by {
+                    if !named.contains(&policy) {
+                        named.push(policy);
+                    }
+                }
             } else if untold && !unsure.contains(&pair) {
                 unsure.push(pair);
             }
@@ -343,7 +352,7 @@ fn between(arch: &Value, inventory: &Inventory, holders: &Holders) -> Vec<Found>
             a.clone(),
             format!(
                 "'{one}' can reach '{two}' (NetworkPolicy {}), but the model has no connection {one} -> {two}",
-                once(by).join(", ")
+                by.join(", ")
             ),
         ));
     }

@@ -76,6 +76,43 @@ fn aliases_that_multiply_are_refused_and_not_expanded() {
     assert!(yaml11::load(&text).is_err());
 }
 
+/// Why a text whose aliases copy too much is not read.
+fn too_much(text: &str) -> String {
+    let Err(error) = yaml11::load(text) else {
+        panic!("the text was read");
+    };
+    error.why.unwrap_or_default()
+}
+
+#[test]
+fn a_long_text_named_by_many_aliases_is_not_copied_without_end() {
+    let aliases = vec!["*a"; 3_000].join(", ");
+    let text = format!("a: &a {}\nb: [{aliases}]\n", "x".repeat(100_000));
+    assert!(too_much(&text).contains("200 MB"), "{}", too_much(&text));
+}
+
+#[test]
+fn nested_anchors_are_charged_for_the_copies_they_keep() {
+    let opened: String = (0..100).map(|i| format!("&a{i} [")).collect();
+    let text = format!("a: {opened}{}{}\n", "x".repeat(3_000_000), "]".repeat(100));
+    assert!(too_much(&text).contains("200 MB"), "{}", too_much(&text));
+}
+
+#[test]
+fn a_long_key_is_charged_too() {
+    let aliases = vec!["*a"; 3_000].join(", ");
+    let text = format!("a: &a {{? {} : 1}}\nb: [{aliases}]\n", "k".repeat(100_000));
+    assert!(too_much(&text).contains("200 MB"), "{}", too_much(&text));
+}
+
+#[test]
+fn aliases_within_the_limit_are_read() {
+    let aliases = vec!["*a"; 100].join(", ");
+    let text = format!("a: &a {}\nb: [{aliases}]\n", "x".repeat(100_000));
+    let read = yaml11::load(&text).unwrap();
+    assert_eq!(read["b"].as_array().unwrap().len(), 100);
+}
+
 /// A new folder holding each file named.
 fn project(files: &[(&str, &str)]) -> PathBuf {
     let dir = common::scratch();

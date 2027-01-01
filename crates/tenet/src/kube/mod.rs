@@ -9,9 +9,10 @@ use crate::compose::{self, InputError, yaml_refused};
 use crate::py::{self, files, truthy};
 use crate::yaml11;
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::ffi::OsStr;
 use std::fmt;
+use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 
 const WORKLOADS: [&str; 8] = [
@@ -210,6 +211,9 @@ fn parsed(name: &str, text: &str) -> Result<Vec<Value>, InputError> {
 fn objects(name: &str, text: &str) -> Result<Vec<Value>, InputError> {
     let mut pending: VecDeque<Value> = parsed(name, text)?.into();
     let mut found = Vec::new();
+    // An alias can name one list many times. Python knows it is the same one; here a copy is
+    // known by what it says, so a list written out twice is opened once too.
+    let (mut opened, hasher) = (HashSet::new(), RandomState::new());
     while let Some(mut one) = pending.pop_front() {
         if !one.is_object() || !truthy(&one["apiVersion"]) {
             continue;
@@ -218,7 +222,9 @@ fn objects(name: &str, text: &str) -> Result<Vec<Value>, InputError> {
             continue;
         };
         if kind.ends_with("List") && one.get("items").is_some() {
-            if let Value::Array(items) = one["items"].take() {
+            if opened.insert(hasher.hash_one(&one))
+                && let Value::Array(items) = one["items"].take()
+            {
                 pending.extend(items);
             }
         } else {
