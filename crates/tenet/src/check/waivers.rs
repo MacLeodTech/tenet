@@ -1,5 +1,4 @@
-//! Waivers (`waivers.mjs`), and what is said about `accepted` entries, which only a repository check applies
-//! (`unusable` and `acceptedProblems` of `accepted.mjs`).
+//! Waivers (`waivers.mjs`).
 
 use std::collections::HashSet;
 
@@ -18,14 +17,6 @@ const FIELDS: [&str; 8] = [
     "expires",
     "only",
     "rule",
-];
-const ACCEPTED: [&str; 6] = [
-    "file",
-    "control",
-    "quote",
-    "reason",
-    "approved-by",
-    "expires",
 ];
 
 fn is_date(text: &str) -> bool {
@@ -48,13 +39,13 @@ fn is_date(text: &str) -> bool {
 }
 
 /// Text with something in it.
-fn filled(map: &Map<String, Value>, key: &str) -> bool {
+pub(super) fn filled(map: &Map<String, Value>, key: &str) -> bool {
     map.get(key)
         .and_then(Value::as_str)
         .is_some_and(|text| !text.trim_matches(is_space).is_empty())
 }
 
-fn dated(map: &Map<String, Value>) -> Option<String> {
+pub(super) fn dated(map: &Map<String, Value>) -> Option<String> {
     let expires = map["expires"].as_str().unwrap_or_default();
     (!is_date(expires))
         .then(|| format!("\"expires\" must be a date written YYYY-MM-DD, not '{expires}'"))
@@ -100,7 +91,13 @@ pub fn problem(waiver: &Value) -> Option<String> {
     dated(map)
 }
 
-fn finding(severity: &str, source: &str, element: Value, control: Value, message: String) -> Value {
+pub(super) fn finding(
+    severity: &str,
+    source: &str,
+    element: Value,
+    control: Value,
+    message: String,
+) -> Value {
     json!({"severity": severity, "source": source, "element": element, "control": control, "message": message,
         "file": null, "line": null})
 }
@@ -212,36 +209,4 @@ pub fn apply_waivers(findings: Vec<Value>, waivers: &Value, today: &str) -> Vec<
             }),
     );
     result
-}
-
-/// Why an accepted entry cannot be used, or nothing.
-fn unusable(entry: &Value) -> Option<String> {
-    let Some(map) = entry.as_object() else {
-        return Some("an accepted entry is a map".into());
-    };
-    if let Some(extra) = map.keys().find(|key| !ACCEPTED.contains(&key.as_str())) {
-        return Some(format!("an accepted entry has no key called '{extra}'"));
-    }
-    if let Some(missing) = ACCEPTED.iter().find(|key| !filled(map, key)) {
-        return Some(format!("an accepted entry needs \"{missing}\""));
-    }
-    dated(map)
-}
-
-/// What is said about a list that is not applied here, so a bad entry is seen before a scan.
-pub fn accepted_problems(list: &Value) -> Vec<Value> {
-    let entries = list.as_array().into_iter().flatten().enumerate();
-    entries
-        .filter_map(|(i, entry)| {
-            let why = unusable(entry)?;
-            let message = format!("acceptance ignored (entry {}): {why}", i + 1);
-            Some(finding(
-                "warning",
-                "scan",
-                Value::Null,
-                Value::Null,
-                message,
-            ))
-        })
-        .collect()
 }

@@ -5,6 +5,7 @@ pub mod access;
 pub mod follow;
 pub mod hcl;
 pub mod refs;
+mod skeleton;
 pub mod tied;
 
 use crate::compose::{self, InputError};
@@ -203,6 +204,12 @@ impl Plan {
         }
     }
 
+    /// Whether what holds the resources and the configuration is of the kinds Terraform writes. Whoever is about to
+    /// check a plan asks: what is of another kind is found to hold nothing, and nothing found is no fault.
+    pub fn shape(&self) -> Result<(), String> {
+        skeleton::check(&self.json)
+    }
+
     /// The values of a state ("values") or of a plan file ("planned_values").
     pub fn values(&self) -> &Value {
         let state = &self.json["values"];
@@ -244,6 +251,8 @@ impl Plan {
             if truthy(&change["deposed"]) {
                 continue;
             }
+            // Read as nothing, a change that is none would say that all is known.
+            object(&change["change"], "a resource change")?;
             let marks = &change["change"]["after_unknown"];
             if truthy(marks) {
                 object(marks, "\"after_unknown\"")?;

@@ -19,7 +19,8 @@ fn run(file: &Path) -> check::Outcome {
         offline: false,
         ..Options::default()
     };
-    let Ok(outcome) = check::run(file, &options, &mut |_, _| Ok(())) else {
+    let Ok(outcome) = check::run(file, &options, &check::Against::Design, &mut |_, _| Ok(()))
+    else {
         panic!("{} was not checked", file.display());
     };
     outcome
@@ -75,10 +76,15 @@ fn the_draft_comes_first_and_the_architecture_is_named() {
     let file = design(SMALL);
     let mut drafts = Vec::new();
     let options = Options::default();
-    let Ok(outcome) = check::run(&file, &options, &mut |arch, svg| {
-        drafts.push((arch.clone(), svg.to_string()));
-        Ok(())
-    }) else {
+    let Ok(outcome) = check::run(
+        &file,
+        &options,
+        &check::Against::Design,
+        &mut |arch, svg| {
+            drafts.push((arch.clone(), svg.to_string()));
+            Ok(())
+        },
+    ) else {
         panic!("not checked");
     };
     assert_eq!(drafts.len(), 1);

@@ -773,6 +773,7 @@ pub fn terraform(
         terraform::Unlisted::Refused(error) => Failed::Input(error),
         terraform::Unlisted::Shape(why) => Failed::Design(why),
     })?;
+    plan.shape().map_err(Failed::Design)?;
     let types: Vec<String> = match types {
         Some(types) => types.to_vec(),
         None => TF_TYPES.iter().map(|t| t.to_string()).collect(),

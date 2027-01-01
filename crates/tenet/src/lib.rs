@@ -3,6 +3,7 @@ pub mod add_control;
 pub mod args;
 pub mod check;
 pub mod cli;
+mod commands;
 pub mod compose;
 pub mod design;
 pub mod draw;

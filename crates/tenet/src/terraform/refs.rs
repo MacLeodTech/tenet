@@ -3,6 +3,7 @@
 
 use super::follow::{self, Modules, Target};
 use super::{Plan, items, map, modules, text};
+use crate::design::truthy;
 use fancy_regex::Regex;
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -198,9 +199,32 @@ pub struct Block {
 
 pub type Configuration = IndexMap<String, Block>;
 
+/// Python stops at a reference that is no name. Left out here, what it should have named would go unjudged.
+fn names_only(value: &Value) -> Result<(), String> {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map {
+                let wrong = match inner {
+                    Value::Array(found) => !found.iter().all(Value::is_string),
+                    Value::Number(_) | Value::Bool(_) => truthy(inner),
+                    _ => false,
+                };
+                if key == "references" && wrong {
+                    return Err("\"references\" of the plan are not a list of names".into());
+                }
+                names_only(inner)?;
+            }
+        }
+        Value::Array(items) => items.iter().try_for_each(names_only)?,
+        _ => {}
+    }
+    Ok(())
+}
+
 /// For each resource block, the references of each argument. Data sources are left out, but for
 /// the types named.
 pub fn arguments(plan: &Plan, data: &[&str], drop: &[&str]) -> Result<Configuration, String> {
+    names_only(plan.configuration())?;
     let mut found = Configuration::new();
     for (prefix, module) in modules(plan.configuration())? {
         for r in items(&module["resources"], "\"resources\"")? {

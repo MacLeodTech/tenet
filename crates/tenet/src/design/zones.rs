@@ -41,6 +41,85 @@ pub fn zones_of(arch: &Value) -> Option<&Value> {
     meta_of(arch, PLACES)
 }
 
+/// The design as one environment sees it: without the parts, firewalls and connections of the others.
+pub fn only_environment(arch: &Value, id: &str) -> Result<Value, String> {
+    let Some(model) = zones_of(arch).filter(|m| truthy(m)) else {
+        return Err("--environment needs a design with environments and zones".into());
+    };
+    let names: Vec<String> = listed(model.get("environments"))
+        .into_iter()
+        .map(|e| js::text(&e["id"]))
+        .collect();
+    if !names.iter().any(|name| name == id) {
+        return Err(format!(
+            "there is no environment called '{id}'; the design has {}",
+            names.join(", ")
+        ));
+    }
+    let nodes = listed(arch.get("nodes"));
+    let mut gone: HashSet<&Value> = nodes
+        .iter()
+        .filter(|n| n.get("environment").is_some_and(|e| e != id))
+        .map(|n| &n["unique-id"])
+        .collect();
+
+    // The members of a group, and the group.
+    fn held(relationship: &Value) -> Option<(&str, &Value)> {
+        let kind = &relationship["relationship-type"];
+        ["composed-of", "deployed-in"]
+            .into_iter()
+            .find_map(|name| Some((name, kind.get(name).filter(|held| truthy(held))?)))
+    }
+    let mut relationships = Vec::new();
+    for relationship in listed(arch.get("relationships")) {
+        if let Some((kind, group)) = held(relationship) {
+            let left: Vec<Value> = listed(group.get("nodes"))
+                .into_iter()
+                .filter(|n| !gone.contains(*n))
+                .cloned()
+                .collect();
+            if !left.is_empty() && !gone.contains(&group["container"]) {
+                let mut kept = relationship.clone();
+                kept["relationship-type"][kind]["nodes"] = left.into();
+                relationships.push(kept);
+            }
+            continue;
+        }
+        let kind = &relationship["relationship-type"];
+        let ends: Vec<&Value> = if let Some(c) = kind.get("connects") {
+            vec![&c["source"]["node"], &c["destination"]["node"]]
+        } else if let Some(i) = kind.get("interacts") {
+            std::iter::once(&i["actor"])
+                .chain(listed(i.get("nodes")))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if !ends.iter().any(|end| gone.contains(*end)) {
+            relationships.push(relationship.clone());
+        }
+    }
+    // A group of the other environments' parts only has nothing left to stand for.
+    let holders = |list: &[&Value]| -> HashSet<Value> {
+        list.iter()
+            .filter_map(|r| held(r)?.1.get("container").cloned())
+            .collect()
+    };
+    let before = holders(&listed(arch.get("relationships")));
+    let after = holders(&relationships.iter().collect::<Vec<_>>());
+    gone.extend(before.difference(&after));
+
+    let nodes: Vec<Value> = nodes
+        .iter()
+        .filter(|n| !gone.contains(&n["unique-id"]))
+        .map(|n| (*n).clone())
+        .collect();
+    let mut one = arch.clone();
+    one["nodes"] = nodes.into();
+    one["relationships"] = relationships.into();
+    Ok(one)
+}
+
 /// The ids of the parts that sit on a border.
 pub(crate) fn firewalls(arch: &Value) -> HashSet<String> {
     zones_of(arch)

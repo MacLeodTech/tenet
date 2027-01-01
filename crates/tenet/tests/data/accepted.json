@@ -1,0 +1,7312 @@
+[
+ {
+  "name": "one line accepted",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "two identical lines, one entry",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "let verify = false; // accepted\nlet verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "one line reported for two parts",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "web",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "web",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "two entries for two lines",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "let verify = false; // accepted\nlet verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 10",
+    "file": "design.tenet.yaml",
+    "line": 10
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 11",
+    "file": "design.tenet.yaml",
+    "line": 11
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 12",
+    "file": "design.tenet.yaml",
+    "line": 12
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 13",
+    "file": "design.tenet.yaml",
+    "line": 13
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 14",
+    "file": "design.tenet.yaml",
+    "line": 14
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 10",
+    "file": "design.tenet.yaml",
+    "line": 10
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 11 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 11
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 12",
+    "file": "design.tenet.yaml",
+    "line": 12
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 13",
+    "file": "design.tenet.yaml",
+    "line": 13
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 14",
+    "file": "design.tenet.yaml",
+    "line": 14
+   }
+  ]
+ },
+ {
+  "name": "expired",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2020-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (acceptance expired on 2020-01-01)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "expired today is current",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2027-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2027-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2027-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "another control",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C2\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "another line",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"something else\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "unusable beside a good one",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 10",
+    "file": "design.tenet.yaml",
+    "line": 10
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 11",
+    "file": "design.tenet.yaml",
+    "line": 11
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 12",
+    "file": "design.tenet.yaml",
+    "line": 12
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 13",
+    "file": "design.tenet.yaml",
+    "line": 13
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 14",
+    "file": "design.tenet.yaml",
+    "line": 14
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (to accept a quote here, give `quote:` a line of its own)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 10",
+    "file": "design.tenet.yaml",
+    "line": 10
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 11 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 11
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 12",
+    "file": "design.tenet.yaml",
+    "line": 12
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 13",
+    "file": "design.tenet.yaml",
+    "line": 13
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 14",
+    "file": "design.tenet.yaml",
+    "line": 14
+   }
+  ]
+ },
+ {
+  "name": "only unusable entries",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n    extra: \"x\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ]
+ },
+ {
+  "name": "not an error, not enforce",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "warning",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "drift",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": null
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": null,
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "warning",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "drift",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": null
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": null,
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "plain quote",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: let verify = false; accepted\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "let verify = false; accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ]
+ },
+ {
+  "name": "single quoted",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: 'let verify = false; // accepted'\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ]
+ },
+ {
+  "name": "double quoted with an escape",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: \"let verify = false; // accept\\x65d\"\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ]
+ },
+ {
+  "name": "literal block",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: |\n      let verify = false; // accepted\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "literal block, kept ends",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: |+\n      let verify = false; // accepted\n\n\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 10",
+    "file": "design.tenet.yaml",
+    "line": 10
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 10",
+    "file": "design.tenet.yaml",
+    "line": 10
+   }
+  ]
+ },
+ {
+  "name": "folded block",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: >-\n      let verify = false; // accepted\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "block of two lines",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: |\n      let verify = false; // accepted\n      more\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ]
+ },
+ {
+  "name": "block with the line second",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: |\n      more\n      let verify = false; // accepted\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ]
+ },
+ {
+  "name": "plain over two lines",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: let verify =\n      false; accepted\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "let verify = false; accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "quote on the next line",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: \n      \"let verify = false; // accepted\"\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (to accept a quote here, give `quote:` a line of its own)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "flow map",
+  "design": "accepted:\n  - {file: src/a.rs, control: C1, quote: \"let verify = false; // accepted\",\n     reason: r, approved-by: s, expires: \"2999-01-01\"}\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by s until 2999-01-01: r)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2 (to accept a quote here, give `quote:` a line of its own)",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   }
+  ]
+ },
+ {
+  "name": "flow map, quote alone on its line",
+  "design": "accepted:\n  - {file: src/a.rs, control: C1,\n     quote: \"let verify = false; // accepted\",\n     reason: r, approved-by: s, expires: \"2999-01-01\"}\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by s until 2999-01-01: r)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3 (accepted by s until 2999-01-01: r)",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   }
+  ]
+ },
+ {
+  "name": "flow list",
+  "design": "accepted: [{file: src/a.rs, control: C1, quote: \"let verify = false; // accepted\", reason: r, approved-by: s, expires: \"2999-01-01\"}]\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by s until 2999-01-01: r)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1 (to accept a quote here, give `quote:` a line of its own)",
+    "file": "design.tenet.yaml",
+    "line": 1
+   }
+  ]
+ },
+ {
+  "name": "quote by alias",
+  "design": "q: &q \"let verify = false; // accepted\"\naccepted:\n  - file: src/a.rs\n    control: C1\n    quote: *q\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "quote with an anchor",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: &q \"let verify = false; // accepted\"\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4 (to accept a quote here, give `quote:` a line of its own)",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ]
+ },
+ {
+  "name": "quote with a tag",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: !!str \"let verify = false; // accepted\"\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4 (to accept a quote here, give `quote:` a line of its own)",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ]
+ },
+ {
+  "name": "entry by alias",
+  "design": "e: &e {file: src/a.rs, control: C1, quote: \"let verify = false; // accepted\", reason: r, approved-by: s, expires: \"2999-01-01\"}\naccepted:\n  - *e\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by s until 2999-01-01: r)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1 (to accept a quote here, give `quote:` a line of its own)",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2 (to accept a quote here, give `quote:` a line of its own)",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3 (to accept a quote here, give `quote:` a line of its own)",
+    "file": "design.tenet.yaml",
+    "line": 3
+   }
+  ]
+ },
+ {
+  "name": "list by alias",
+  "design": "e: &e\n  - {file: src/a.rs, control: C1, quote: \"let verify = false; // accepted\", reason: r, approved-by: s, expires: \"2999-01-01\"}\naccepted: *e\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by s until 2999-01-01: r)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   }
+  ]
+ },
+ {
+  "name": "non-ASCII before",
+  "design": "title: 支払い 🚀 é\naccepted:\n  - file: src/a.rs\n    control: C1\n    quote: \"let verify = false; // accepted\"\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "non-ASCII quote",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: \"clé = 'é🚀'\"\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "clé = 'é🚀'\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ]
+ },
+ {
+  "name": "CRLF design and file",
+  "design": "accepted:\r\n  - file: src/a.rs\r\n    control: C1\r\n    quote: \"let verify = false; // accepted\"\r\n    reason: a rule\r\n    approved-by: security\r\n    expires: \"2999-01-01\"\r\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\r\n    let verify = false; // accepted\r\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "CRLF block",
+  "design": "accepted:\r\n  - file: src/a.rs\r\n    control: C1\r\n    quote: |\r\n      let verify = false; // accepted\r\n    reason: a rule\r\n    approved-by: security\r\n    expires: \"2999-01-01\"\r\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ]
+ },
+ {
+  "name": "byte order mark",
+  "design": "﻿title: é\naccepted:\n  - file: src/a.rs\n    control: C1\n    quote: \"let verify = false; // accepted\"\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "﻿let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "form feed and U+2028 in the file",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "a\flet verify = false; // accepted let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "form feed in the design",
+  "design": "title: t # \f x\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ]
+ },
+ {
+  "name": "trailing comment after the quote",
+  "design": "accepted:\n  - file: src/a.rs\n    control: C1\n    quote: \"let verify = false; // accepted\" # why\n    reason: a rule\n    approved-by: security\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4 (to accept a quote here, give `quote:` a line of its own)",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   }
+  ]
+ },
+ {
+  "name": "the same quote under another key",
+  "design": "title: t\nnote: \"let verify = false; // accepted\"\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2 (to accept a quote here, give `quote:` a line of its own)",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 9",
+    "file": "design.tenet.yaml",
+    "line": 9
+   }
+  ]
+ },
+ {
+  "name": "file missing",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {},
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "a link out of the repository",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "../outside.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [
+   [
+    "src/a.rs",
+    "../../outside.rs"
+   ]
+  ],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "a link inside the repository",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "design.tenet.yaml",
+  "files": {
+   "real.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [
+   [
+    "src/a.rs",
+    "../real.rs"
+   ]
+  ],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "design outside the repository",
+  "design": "title: t\naccepted:\n  - file: \"src/a.rs\"\n    control: \"C1\"\n    quote: \"let verify = false; // accepted\"\n    reason: \"a rule\"\n    approved-by: \"security\"\n    expires: \"2999-01-01\"\n",
+  "at": "../design.tenet.yaml",
+  "files": {
+   "src/a.rs": "// rules\n    let verify = false; // accepted\n"
+  },
+  "links": [],
+  "findings": [
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "../design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "../design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "../design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "../design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5",
+    "file": "../design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "../design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "../design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "../design.tenet.yaml",
+    "line": 8
+   }
+  ],
+  "today": "2027-01-01",
+  "expected": [
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": "api",
+    "control": "C1",
+    "message": "found (accepted by security until 2999-01-01: a rule)",
+    "file": "src/a.rs",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 1",
+    "file": "../design.tenet.yaml",
+    "line": 1
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 2",
+    "file": "../design.tenet.yaml",
+    "line": 2
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 3",
+    "file": "../design.tenet.yaml",
+    "line": 3
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 4",
+    "file": "../design.tenet.yaml",
+    "line": 4
+   },
+   {
+    "severity": "info",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 5 (accepted by security until 2999-01-01: a rule)",
+    "file": "../design.tenet.yaml",
+    "line": 5
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 6",
+    "file": "../design.tenet.yaml",
+    "line": 6
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 7",
+    "file": "../design.tenet.yaml",
+    "line": 7
+   },
+   {
+    "severity": "error",
+    "source": "enforce",
+    "element": null,
+    "control": "C1",
+    "message": "design line 8",
+    "file": "../design.tenet.yaml",
+    "line": 8
+   }
+  ]
+ }
+]
