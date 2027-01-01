@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage:
   tenet validate --arch <file> [--pattern <file>] [--url-map <file>] [--strict] [--format text|json]
-  tenet enforce --arch <file> --repo <dir> [--compose <file>] [--tfshow <plan.json>] [--tf-dir <dir>] [--only compose|terraform|kubernetes] [--strict] [--json]
+  tenet enforce --arch <file> --repo <dir> [--compose <file>] [--tfshow <plan.json>] [--tf-dir <dir>] [--kubernetes <path>] [--only compose|terraform|kubernetes] [--strict] [--json]
   tenet enforce --arch <file> --model-only [--strict] [--json]
   tenet drift --arch <file> --compose <file> [--json]
   tenet paths --arch <file> --from <id> --to <id> [--must-pass-type <type>]... [--must-pass-id <id>]...
@@ -186,9 +186,6 @@ fn enforce_command(args: &[String]) -> u8 {
         Ok(args) => args,
         Err(why) => return refused(&why),
     };
-    if args.has("--kubernetes") {
-        return refused("--kubernetes is not ported yet");
-    }
     let Some(arch) = args.get("--arch") else {
         return refused("--arch is required");
     };
@@ -214,6 +211,10 @@ fn enforce_command(args: &[String]) -> u8 {
             .filter(|p| !p.is_empty())
             .map(Into::into),
         tf_dir: args.get("--tf-dir").map(Into::into),
+        kubernetes: args
+            .get("--kubernetes")
+            .filter(|p| !p.is_empty())
+            .map(Into::into),
     };
     let report = read(Path::new(arch)).and_then(|arch| enforce::run(&arch, &options));
     let report = match report {

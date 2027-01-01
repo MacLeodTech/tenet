@@ -70,6 +70,13 @@ pub struct Port {
     truth: bool,
 }
 
+/// `True == 1` in Python.
+impl PartialEq for Port {
+    fn eq(&self, other: &Port) -> bool {
+        self.number == other.number
+    }
+}
+
 impl fmt::Display for Port {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match (self.truth, self.number) {
@@ -80,7 +87,7 @@ impl fmt::Display for Port {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Workload {
     pub kind: String,
     pub name: String,
