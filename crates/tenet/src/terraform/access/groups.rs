@@ -82,7 +82,11 @@ impl<'a> Groups<'a> {
                 .entry(unindexed(address))
                 .or_default()
                 .push(address);
-            if let Some(id) = resource.values["id"].as_str()
+            let id = &resource.values["id"];
+            if truthy(id) && (id.is_array() || id.is_object()) {
+                return Err("a security group's id is a list or a map".into());
+            }
+            if let Some(id) = id.as_str()
                 && !id.is_empty()
             {
                 groups.by_id.insert(id, address);

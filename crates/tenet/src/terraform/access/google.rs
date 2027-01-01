@@ -1,7 +1,7 @@
 //! The Google Cloud half of `tools/netrules.py`: firewall rules by tag or service account (a VPC
 //! Access connector's tags among them).
 
-use super::network::{NETWORK, NOTHING, Pair, Reader, Written, blocks, short};
+use super::network::{NETWORK, NOTHING, Pair, Reader, Written, blocks, iterated, short, single};
 use super::{Allowed, Holders};
 use crate::py::{self, truthy};
 use crate::terraform::refs::{self, in_module};
@@ -87,8 +87,11 @@ struct Member {
 fn strings((values, written): Pair, name: &str) -> Result<(BTreeSet<String>, bool), String> {
     let value = &values[name];
     if truthy(value) {
-        let items = value.as_array().ok_or("tags of the plan are not a list")?;
-        let known = items.iter().filter(|v| truthy(v)).map(py::string).collect();
+        let items = iterated(value)?;
+        let mut known = BTreeSet::new();
+        for item in items.iter().filter(|v| truthy(v)) {
+            known.insert(py::string(single(item)?));
+        }
         return Ok((known, items.iter().all(truthy)));
     }
     Ok((
@@ -322,7 +325,7 @@ impl<'r, 'a> Google<'r, 'a> {
                 continue;
             }
             if truthy(value) {
-                let own = self.plan.ids.get(&py::hashed(value));
+                let own = self.plan.ids.get(&py::hashed(single(value)?));
                 found.insert(own.map_or_else(|| self.outside(value), |a| a.to_string()));
             } else {
                 let got = self

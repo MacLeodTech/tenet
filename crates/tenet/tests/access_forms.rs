@@ -14,7 +14,9 @@ fn grants_in_other_forms_with_instances() {
 
 #[test]
 fn values_of_other_types() {
-    common::replay("focus_terraform", |t| t.starts_with("Shapes."));
+    common::replay("focus_terraform", |t| {
+        t.starts_with("Shapes.") || t.starts_with("NullBlocks.")
+    });
 }
 
 #[test]

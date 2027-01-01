@@ -160,3 +160,100 @@ class Secrets(unittest.TestCase):
         text = {"Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*",
                                "Condition": {"StringEquals": {"aws:Referer": "hunter2"}}}]}
         holds(document(text), {"policy": refs(f"{BUCKET}.b.arn", f"{BUCKET}.b")})
+
+
+def firewalled(tags=("web",), source_tags=("web",), target_id="i2", written=None):
+    """Two instances and a firewall rule letting the one tag into the other."""
+    vm, wall, net = "google_compute_instance", "google_compute_firewall", "google_compute_network"
+    resources = [
+        instance(f"{net}.n", net, {"name": "n", "id": "net"}),
+        instance(f"{vm}.a", vm, {"tags": tags if isinstance(tags, str) else list(tags), "id": "i1",
+                                 "network_interface": [{"network": "n"}]}),
+        instance(f"{vm}.b", vm, {"tags": ["db"], "id": target_id, "network_interface": [{"network": "n"}]}),
+        instance(f"{wall}.f", wall, {"network": "n", "allow": [{"protocol": "tcp"}],
+                                     "source_tags": list(source_tags), "target_tags": ["db"]})]
+    config = [block(f"{net}.n", net, {}), block(f"{vm}.a", vm, {}), block(f"{vm}.b", vm, {}),
+              block(f"{wall}.f", wall, written or {})]
+    run(resources, config, {"a": f"{vm}.a", "b": f"{vm}.b"})
+
+
+class Network(unittest.TestCase):
+    def test_tags_that_are_text(self):
+        firewalled(tags="web", source_tags=("w",))
+
+    def test_an_id_that_is_a_map(self):
+        firewalled(target_id={"a": 1})
+
+    def test_a_tag_that_is_a_list(self):
+        firewalled(tags=(["web"],))
+
+    def test_a_block_written_as_null(self):
+        run_v2 = "google_cloud_run_v2_service"
+        run([instance(f"{run_v2}.a", run_v2, {"template": [{"vpc_access": [{}]}]})],
+            [block(f"{run_v2}.a", run_v2, {"template": [None]})], {"a": f"{run_v2}.a"})
+
+    def restricted(self, expression):
+        app = "azurerm_linux_web_app"
+        values = {"site_config": [{"ip_restriction": [{"ip_address": "1.2.3.4/32"}]}]}
+        run([instance(f"{app}.a", app, values)],
+            [block(f"{app}.a", app, {"site_config": [{"ip_restriction": expression}]})], {"a": f"{app}.a"})
+
+    def test_a_restriction_written_as_null(self):
+        self.restricted([None])
+
+    def test_a_group_id_that_is_a_list(self):
+        group = "aws_security_group"
+        run([instance(f"{group}.g", group, {"id": ["sg-1"]})], [block(f"{group}.g", group, {})],
+            {"g": f"{group}.g"})
+
+
+def written_as(resources, document=None, effect=None):
+    """A function, its role and a bucket, with these blocks beside them: (address, type, expressions, values)."""
+    fn, role, bucket = "aws_lambda_function.fn", "aws_iam_role.r", "aws_s3_bucket.files"
+    held = [instance(fn, "aws_lambda_function"), instance(role, "aws_iam_role"), instance(bucket, "aws_s3_bucket")]
+    config = [block(fn, "aws_lambda_function", {"role": refs(f"{role}.arn", role)}),
+              block(role, "aws_iam_role", {}), block(bucket, "aws_s3_bucket", {})]
+    for address, kind, expressions in resources:
+        held = [r for r in held if r["address"] != address] + [instance(address, kind)]
+        config = [c for c in config if c["address"] != address] + [block(address, kind, expressions)]
+    if document is not None:
+        config.append(block("data.aws_iam_policy_document.d", "aws_iam_policy_document",
+                            {"statement": document}, mode="data"))
+    run(held, config, {"fn": fn, "files": bucket})
+
+
+BUCKET_POLICY = ("aws_s3_bucket_policy.p", "aws_s3_bucket_policy",
+                 {"bucket": refs("aws_s3_bucket.files.id", "aws_s3_bucket.files"),
+                  "policy": refs("data.aws_iam_policy_document.d.json", "data.aws_iam_policy_document.d")})
+
+
+class NullBlocks(unittest.TestCase):
+    """A block written as null in a list of blocks."""
+
+    def test_a_statement(self):
+        written_as([BUCKET_POLICY], document=[None])
+
+    def test_a_principal(self):
+        written_as([BUCKET_POLICY], document=[{"principals": [None]}])
+
+    def test_an_inline_policy(self):
+        written_as([("aws_iam_role.r", "aws_iam_role", {"inline_policy": [None]})])
+
+    def test_an_access_policy(self):
+        written_as([("azurerm_key_vault.v", "azurerm_key_vault", {"access_policy": [None]})])
+
+    def test_an_access(self):
+        written_as([("google_bigquery_dataset.d", "google_bigquery_dataset", {"access": [None]})])
+
+    def test_a_binding(self):
+        resources = [instance("google_project_iam_policy.p", "google_project_iam_policy")]
+        config = [block("google_project_iam_policy.p", "google_project_iam_policy",
+                        {"policy_data": refs("data.google_iam_policy.d.policy_data", "data.google_iam_policy.d")}),
+                  block("data.google_iam_policy.d", "google_iam_policy", {"binding": [None]}, mode="data")]
+        run(resources, config, {"p": "google_project_iam_policy.p"})
+
+    def test_a_statement_of_a_grant_on_everything(self):
+        written_as([("aws_iam_role_policy.p", "aws_iam_role_policy",
+                     {"role": refs("aws_iam_role.r.id", "aws_iam_role.r"),
+                      "policy": refs("data.aws_iam_policy_document.d.json", "data.aws_iam_policy_document.d")})],
+                   document=[None])

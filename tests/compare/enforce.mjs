@@ -34,7 +34,11 @@ const run = (command, args, env) => new Promise(done => {
 function argumentsFor(found, arch, repo, json) {
   const {tool, options: o} = found;
   const args = [tool, '--arch', arch];
-  if (tool === 'drift') args.push(...o.kubernetes ? ['--kubernetes', join(repo, o.kubernetes)] : ['--compose', join(repo, o.compose)]);
+  if (tool === 'drift' && o.terraform) {
+    args.push('--terraform', join(repo, o.terraform));
+    if (o.tf_types) args.push('--tf-types', o.tf_types.join(','));
+    if (o.tf_dir !== undefined && o.tf_dir !== null) args.push('--tf-dir', resolve(repo, o.tf_dir));
+  } else if (tool === 'drift') args.push(...o.kubernetes ? ['--kubernetes', join(repo, o.kubernetes)] : ['--compose', join(repo, o.compose)]);
   else {
     if (o.model_only) args.push('--model-only');
     args.push('--repo', repo);
@@ -79,7 +83,7 @@ async function compare(found) {
     // A name that is not text is printed otherwise; what is found, and where, must agree.
     else if (!same && found.names && old.code === now.code && old.out.split('\n').length === now.out.split('\n').length) counts.names++;
     // Meant: a damaged plan with a block of the wrong kind stops the run, where Python got past it.
-    else if (!same && name.startsWith('plan-') && now.code === 1 && /^tenet: control .* of the plan is not a (list|map)$/m.test(now.err)) counts.shapes++;
+    else if (!same && name.startsWith('plan-') && now.code === 1 && /^tenet: .* of the plan is not (a list|a map|text)$/m.test(now.err)) counts.shapes++;
     else if (!same) differences.push({name, json, old, now, args});
     else if (values.record) kept.push({found, json, old});
   }
@@ -102,6 +106,9 @@ function examples() {
         const repo = dirname(path);
         found.push({name, tool: 'enforce', options: {}, arch, repo});
         found.push({name: `${name}-model`, tool: 'enforce', options: {model_only: true}, arch, repo});
+        for (const plan of readdirSync(repo).filter(f => /^plan.*\.json$/.test(f))) {
+          found.push({name: `${name}-${plan.replaceAll('.', '-')}`, tool: 'enforce', options: {tfshow: plan}, arch, repo});
+        }
         if (existsSync(join(repo, 'k8s'))) {
           found.push({name: `${name}-manifests`, tool: 'enforce', options: {kubernetes: 'k8s'}, arch, repo});
           found.push({name: `${name}-drift`, tool: 'drift', options: {kubernetes: 'k8s'}, arch, repo});
@@ -256,12 +263,20 @@ function generated(count) {
   return found;
 }
 
+const planOf = options => options.tfshow ?? options.terraform;
+
+/** Recorded checks of a plan, and the examples' plans, compared by `drift --terraform` too. */
+function drifted(cases) {
+  return cases.flatMap(c => c.tool === 'enforce' && c.options.tfshow ? [{...c, name: `${c.name}-tfdrift`, tool: 'drift',
+    options: {terraform: c.options.tfshow, ...c.options.tf_dir ? {tf_dir: c.options.tf_dir} : {}}}] : []);
+}
+
 /** Recorded calls that take a plan, each with its plan changed at random: values gone, not known
  *  until apply or of another kind, addresses and ports rewritten, references dropped. */
 function mutated(from, count) {
   const usable = from.flatMap(c => {
-    if (!c.options.tfshow) return [];
-    try { return [{...c, plan: JSON.parse(readFileSync(resolve(c.repo, c.options.tfshow), 'utf8'))}]; } catch { return []; }
+    if (!planOf(c.options)) return [];
+    try { return [{...c, plan: JSON.parse(readFileSync(resolve(c.repo, planOf(c.options)), 'utf8'))}]; } catch { return []; }
   });
   const next = random(Number(values.seed));
   const pick = list => list[Math.floor(next() * list.length)];
@@ -337,14 +352,16 @@ function mutated(from, count) {
     }
     const repo = join(work, `plan-${i}`);
     cpSync(base.repo, repo, {recursive: true, verbatimSymlinks: true});
-    writeFileSync(resolve(repo, base.options.tfshow), JSON.stringify(plan));
+    writeFileSync(resolve(repo, planOf(base.options)), JSON.stringify(plan));
     found.push({name: `plan-${i}`, repo, arch, tool: base.tool, options: base.options, env: base.env});
   }
   return found;
 }
 
 const given = positionals[0] ? recorded(positionals[0]) : [];
-const all = [...given, ...examples(), ...hard(), ...generated(Number(values.random)), ...mutated(given, Number(values.plans)),
+const checked = [...given, ...examples()];
+const changed = mutated(given, Number(values.plans));
+const all = [...checked, ...drifted(checked), ...hard(), ...generated(Number(values.random)), ...changed, ...drifted(changed),
   ...manifests(Number(values.manifests), work, ROOT, Number(values.seed))]
   .filter(c => !values.only || c.name.includes(values.only));
 let at = 0;
@@ -358,15 +375,15 @@ if (values.record) {
   rmSync(out, {recursive: true, force: true});
   const said = new Set();
   const chosen = [];
-  const most = {plan: 150, manifests: 150, other: 160};
-  const taken = {plan: 0, manifests: 0, other: 0};
+  const most = {plan: 150, manifests: 150, terraform: 100, other: 160};
+  const taken = {plan: 0, manifests: 0, terraform: 0, other: 0};
   const size = ({repo}) => readdirSync(repo, {recursive: true, withFileTypes: true}).reduce((sum, e) =>
     sum + (e.isFile() ? statSync(join(e.parentPath, e.name)).size : e.isSymbolicLink() || e.name === '.git' ? 1e9 : 0), 0);
   for (const {found, json, old} of kept.sort((a, b) => a.found.name.localeCompare(b.found.name) || a.json - b.json)) {
     if (json || Object.keys(found.env ?? {}).length || /^(example|hard|plan)-/.test(found.name) || old.out.includes(work) || positionals[0] && old.out.includes(positionals[0])) continue;
-    const planned = found.options.tfshow !== undefined && found.options.tfshow !== null;
+    const planned = planOf(found.options) !== undefined && planOf(found.options) !== null;
     // What a plan's findings say is inside the brackets, so those cases are told apart by all of it.
-    const group = found.options.kubernetes ? 'manifests' : planned ? 'plan' : 'other';
+    const group = found.options.kubernetes ? 'manifests' : found.options.terraform ? 'terraform' : planned ? 'plan' : 'other';
     const plain = group === 'manifests' ? /\d+/g : /'[^']*'|\[[^\]]*\]|\/\S*|\S*\.\S+|\d+/g;
     const shape = `${found.tool} ${old.code} ${planned ? old.out : old.out.replaceAll(plain, '~')}`;
     if (said.has(shape) || taken[group] >= most[group] || size(found) > (group === 'other' ? 4000 : 12000)) continue;

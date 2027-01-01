@@ -1,7 +1,7 @@
 //! The Azure half of `tools/netrules.py`: security rules by application security group, and app
 //! access restrictions by subnet.
 
-use super::network::{Found, Pair, Reader, Written, blocks};
+use super::network::{Found, Pair, Reader, Written, blocks, iterated, single};
 use super::{Allowed, Holders};
 use crate::py::{self, truthy};
 use crate::terraform::refs::{self, every_reference};
@@ -319,14 +319,11 @@ fn rules(plan: &Reader) -> Result<(Vec<Rule>, Vec<String>), String> {
             let mut ends = Vec::new();
             for end in ENDS {
                 let name = format!("{end}_application_security_group_ids");
-                let ids = terraform::items(&rule[name.as_str()], "a rule's groups")?;
-                let found: BTreeSet<String> = ids
-                    .iter()
-                    .map(|v| {
-                        let own = plan.ids.get(&py::hashed(v));
-                        own.map_or_else(|| py::string(v), |a| a.to_string())
-                    })
-                    .collect();
+                let mut found = BTreeSet::new();
+                for v in iterated(&rule[name.as_str()])? {
+                    let own = plan.ids.get(&py::hashed(single(&v)?));
+                    found.insert(own.map_or_else(|| py::string(&v), |a| a.to_string()));
+                }
                 ends.push(found);
             }
             known.extend(ends.iter().flatten().cloned());
@@ -412,6 +409,9 @@ fn restrictions(plan: &Reader, address: &str) -> Result<(BTreeSet<String>, bool)
     let mut complete = true;
     for (mine, said) in blocks(plan.pair(address), "site_config")? {
         for (rule, expressions) in blocks((mine, said), "ip_restriction")? {
+            if matches!(expressions, Written::Absent) {
+                return Err("an access restriction of the plan is written as null".into());
+            }
             let action = &rule["action"];
             let said_action = &expressions.said()["action"]["constant_value"];
             let action = [action, said_action]

@@ -14,6 +14,26 @@ const DEEPEST: usize = 32;
 
 pub(super) static NOTHING: Value = Value::Null;
 
+/// What Python goes through when it loops over a value: a list's items, a text's characters or
+/// a map's keys. It stops at a number or `true`.
+pub(super) fn iterated(value: &Value) -> Result<Vec<Value>, String> {
+    Ok(match value {
+        value if !truthy(value) => Vec::new(),
+        Value::Array(items) => items.clone(),
+        Value::String(text) => text.chars().map(|c| c.to_string().into()).collect(),
+        Value::Object(map) => map.keys().map(|k| k.as_str().into()).collect(),
+        _ => return Err("a list of the plan is not a list".into()),
+    })
+}
+
+/// A value Python keeps in a set or looks up by: it stops at a map or a list.
+pub(super) fn single(value: &Value) -> Result<&Value, String> {
+    if truthy(value) && (value.is_array() || value.is_object()) {
+        return Err("a name or an id of the plan is a list or a map".into());
+    }
+    Ok(value)
+}
+
 /// The expressions of a block.
 #[derive(Clone, Copy)]
 pub(super) enum Written<'v> {
@@ -64,10 +84,11 @@ pub(super) fn blocks<'v>((values, written): Pair<'v>, name: &str) -> Result<Vec<
             if truthy(values) {
                 terraform::object(values, "a nested block")?;
             }
-            let written = if unseen {
-                Written::Unseen
-            } else {
-                Written::Said(said.get(i).unwrap_or(&NOTHING))
+            let written = match said.get(i) {
+                _ if unseen => Written::Unseen,
+                // Written as nothing, which is not the same as a block with no argument.
+                Some(Value::Null) => Written::Absent,
+                said => Written::Said(said.unwrap_or(&NOTHING)),
             };
             Ok((values, written))
         })
@@ -128,7 +149,7 @@ impl<'a> Reader<'a> {
                 &["id", "email"]
             };
             for name in names {
-                let value = &resource.values[*name];
+                let value = single(&resource.values[*name])?;
                 if truthy(value) {
                     reader.ids.insert(py::hashed(value), address);
                 }

@@ -87,6 +87,12 @@ fn listed(value: &Value) -> &[Value] {
     value.as_array().map_or(&[], Vec::as_slice)
 }
 
+/// An entry of a list of blocks. Python stops at one that is not a map, null included.
+fn entry(block: &Value) -> Result<&Value, String> {
+    terraform::object(block, "a block")?;
+    Ok(block)
+}
+
 type Named = IndexMap<String, Vec<String>>;
 
 fn named<const N: usize>(all: [(&str, Vec<String>); N]) -> Named {
@@ -224,12 +230,13 @@ impl<'a> Forms<'a> {
                 continue;
             }
             for statement in listed(get(&document["expressions"], "statement")?) {
+                let statement = entry(statement)?;
                 if get(get(statement, "effect")?, "constant_value")? == "Deny" {
                     continue;
                 }
                 let mut found = Vec::new();
                 for principal in listed(get(statement, "principals")?) {
-                    found.extend(refs_of(get(principal, "identifiers")?));
+                    found.extend(refs_of(get(entry(principal)?, "identifiers")?));
                 }
                 // An each. there is the document's, which says nothing about this resource's
                 // instances.
@@ -267,7 +274,7 @@ impl<'a> Forms<'a> {
                 block,
                 [
                     ("role", self.itself(block)),
-                    ("policy", refs_of(get(policy, "policy")?)),
+                    ("policy", refs_of(get(entry(policy)?, "policy")?)),
                 ],
             );
             self.grant(
@@ -389,7 +396,7 @@ impl<'a> Forms<'a> {
         for (i, one) in listed(held).iter().enumerate() {
             let mut who = Vec::new();
             for name in principal {
-                who.extend(refs_of(get(one, name)?));
+                who.extend(refs_of(get(entry(one)?, name)?));
             }
             if !who.is_empty() {
                 let arguments =
@@ -430,6 +437,7 @@ impl<'a> Forms<'a> {
             bindings.extend(listed(binding));
         }
         for (i, binding) in bindings.into_iter().enumerate() {
+            let binding = entry(binding)?;
             let members = refs_of(get(binding, "members")?);
             let role = get(get(binding, "role")?, "constant_value")?;
             if members.iter().any(|r| by_instance(r)) {
@@ -535,7 +543,7 @@ impl<'a> Forms<'a> {
                 // reads.
                 let mut used = Vec::new();
                 for policy in listed(get(expressions, "inline_policy")?) {
-                    used.extend(refs_of(get(policy, "policy")?));
+                    used.extend(refs_of(get(entry(policy)?, "policy")?));
                 }
                 used
             } else if OWN_POLICY.contains(&kind) {
