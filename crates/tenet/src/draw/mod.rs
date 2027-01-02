@@ -98,6 +98,10 @@ pub fn wrap_row(line: &str) -> Vec<String> {
     rows
 }
 
+pub(crate) fn svg_text(x: f64, y: f64, content: &str, attrs: &str, size: f64) -> String {
+    text(x, y, content, attrs, size)
+}
+
 fn text(x: f64, y: f64, content: &str, attrs: &str, size: f64) -> String {
     format!(
         r#"<text x="{}" y="{}" font-family="sans-serif" font-size="{}" {attrs}>{}</text>"#,

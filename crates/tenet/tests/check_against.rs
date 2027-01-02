@@ -228,7 +228,7 @@ fn one_environment_is_compared() {
     // Nothing of a comparison is left unwritten, zones or not.
     assert!(one.not_yet.is_empty());
     let checked = project.run(&Against::Design).unwrap();
-    assert!(!checked.not_yet.is_empty());
+    assert!(checked.not_yet.is_empty(), "{:?}", checked.not_yet);
 }
 
 #[test]

@@ -132,7 +132,6 @@ pub(super) fn findings_of<'a>(
 }
 
 /// One row for each crossing.
-#[allow(dead_code)] // the grid reads `id` and `ends`
 pub(super) struct Row {
     pub id: String,
     pub ends: [String; 2],

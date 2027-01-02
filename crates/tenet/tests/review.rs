@@ -8,7 +8,9 @@ use serde_json::Value;
 use tenet::review::{self, Checked};
 
 /// The kinds this build writes, by the end of the file's name.
-const PORTED: [&str; 1] = [".crossings.md"];
+const PORTED: [&str; 2] = [".crossings.md", ".svg"];
+/// Of the pictures, those written so far: the grid.
+const PICTURES: [&str; 1] = [".zones"];
 
 #[test]
 fn recorded_files_are_the_same() {
@@ -34,7 +36,10 @@ fn recorded_files_are_the_same() {
         };
         let design = temp.path().join("design.tenet.yaml");
         review::write_review(&design, &checked).unwrap();
-        let ours = |name: &str| PORTED.iter().any(|end| name.ends_with(end));
+        let ours = |name: &str| {
+            PORTED.iter().any(|end| name.ends_with(end))
+                && (!name.ends_with(".svg") || PICTURES.iter().any(|kind| name.contains(kind)))
+        };
         let expected: Vec<(&String, &str)> = case["files"]
             .as_object()
             .unwrap()
@@ -155,4 +160,37 @@ fn a_failed_run_marks_the_list_out_of_date() {
             "{args:?}: {text}"
         );
     }
+}
+
+#[test]
+fn another_persons_picture_is_left_alone_and_a_failed_run_marks_ours() {
+    let temp = project(ZONED);
+    let picture = temp.path().join("design.zones.svg");
+    std::fs::write(&picture, "<svg>mine</svg>\n").unwrap();
+    let out = tenet(temp.path(), &["render", "design.tenet.yaml"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(
+        std::fs::read_to_string(&picture).unwrap(),
+        "<svg>mine</svg>\n"
+    );
+    // The list is written even so.
+    assert!(list(temp.path()).starts_with("<!--tenet-crossings design-->"));
+
+    std::fs::remove_file(&picture).unwrap();
+    tenet(temp.path(), &["render", "design.tenet.yaml"]);
+    // Another design's picture in the same folder is its own.
+    let other = temp.path().join("design.zones-other.svg");
+    std::fs::write(&other, "<svg>other</svg>\n").unwrap();
+    std::fs::write(temp.path().join("design.tenet.yaml"), "nodes: [\n").unwrap();
+    tenet(temp.path(), &["render", "design.tenet.yaml"]);
+    let text = std::fs::read_to_string(&picture).unwrap();
+    assert!(text.contains("tenet-banner"), "{text}");
+    assert!(
+        text.ends_with("<!--tenet-grid design -->\n</svg>\n"),
+        "{text}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&other).unwrap(),
+        "<svg>other</svg>\n"
+    );
 }

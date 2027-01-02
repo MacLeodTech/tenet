@@ -255,7 +255,6 @@ fn unwritten(arch: &Value) -> Vec<String> {
             .and_then(Value::as_array)
             .is_some_and(|f| !f.is_empty());
     let asked = [
-        ("zone", zones::zones_of(arch).is_some()),
         ("context", arch.get("context").is_some_and(truthy)),
         ("flow", journeys),
     ];

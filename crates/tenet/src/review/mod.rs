@@ -1,7 +1,10 @@
 //! The lists and pictures written beside a design, apart from its picture (`writeReview` of `grid-draw.mjs`).
 
 pub mod crossings;
+mod grid;
+mod grid_draw;
 mod owned;
+mod route;
 
 use std::path::Path;
 
@@ -21,10 +24,15 @@ pub struct Checked<'a> {
 /// Writes what the design asks for, and removes what it no longer does. One that cannot be written does not hold
 /// the others back.
 pub fn write_review(file: &Path, checked: &Checked) -> Result<(), String> {
-    crossings::write(file, checked)
+    let written = [
+        crossings::write(file, checked),
+        grid_draw::write(file, checked),
+    ];
+    written.into_iter().collect()
 }
 
 /// Says on what an earlier run left that it is out of date: a run that failed must not leave it read as its own.
 pub fn stale(file: &Path, message: &str) -> Result<(), String> {
-    crossings::stale(file, message)
+    crossings::stale(file, message)?;
+    grid_draw::stale(file, message)
 }

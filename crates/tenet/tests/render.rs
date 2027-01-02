@@ -140,7 +140,7 @@ fn copy(from: &Path, to: &Path) {
 }
 
 #[test]
-fn a_zoned_design_exits_2_and_keeps_old_files() {
+fn a_zoned_design_gets_its_grids_and_keeps_another_persons() {
     let (folder, file) = project("");
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/landing-zones");
     copy(&example, &folder);
@@ -150,11 +150,13 @@ fn a_zoned_design_exits_2_and_keeps_old_files() {
     assert_eq!(run.code, 2, "{}{}", run.out, run.err);
     assert!(
         run.err
-            .contains("tenet: this build does not yet write the zone pictures and lists\n"),
+            .contains("orders.zones.svg was not written by tenet, so it was left alone; rename it"),
         "{}",
         run.err
     );
     assert_eq!(read(folder.join("orders.zones.svg")), "old");
+    assert!(read(folder.join("orders.zones-shop.svg")).starts_with("<svg"));
+    assert!(folder.join("orders.crossings.md").exists());
     assert!(read(folder.join("orders.svg")).starts_with("<svg"));
     assert!(folder.join("orders.architecture.json").exists());
 }
