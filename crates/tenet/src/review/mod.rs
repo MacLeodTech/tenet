@@ -3,8 +3,10 @@
 mod context;
 mod context_draw;
 pub mod crossings;
+mod flow_steps;
 mod grid;
 mod grid_draw;
+mod journeys;
 mod owned;
 mod route;
 
@@ -30,6 +32,7 @@ pub fn write_review(file: &Path, checked: &Checked) -> Result<(), String> {
         crossings::write(file, checked),
         grid_draw::write(file, checked),
         context_draw::write(file, checked),
+        journeys::write(file, checked),
     ];
     written.into_iter().collect()
 }
@@ -38,5 +41,6 @@ pub fn write_review(file: &Path, checked: &Checked) -> Result<(), String> {
 pub fn stale(file: &Path, message: &str) -> Result<(), String> {
     crossings::stale(file, message)?;
     grid_draw::stale(file, message)?;
-    context_draw::stale(file, message)
+    context_draw::stale(file, message)?;
+    journeys::stale(file, message)
 }

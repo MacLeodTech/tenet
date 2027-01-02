@@ -3,11 +3,16 @@
 
 use std::collections::{HashMap, HashSet};
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
 
+use super::context::status_of;
+use super::context_draw::{
+    Rect, badge, circle, label_of as label_of_numbers, lines_of, place_labels,
+};
 use super::crossings;
 use super::grid::{Bar, Model, Placed};
+use super::journeys::{self, Flows};
 use super::route::layout_grid;
 use super::{Checked, owned};
 use crate::design::{js, listed, truthy, zones};
@@ -643,6 +648,211 @@ fn whole(arch: &Value, findings: &[Value], blocks: &[(String, String)], ran: boo
         used,
         blocks,
     })
+}
+
+/// A journey on the zone grid: its own parts, one line for each pair a step joins, numbered, and the steps said
+/// below.
+pub(super) fn flow_zones(
+    arch: &Value,
+    flows: &Flows,
+    journey: &journeys::Journey,
+) -> Option<String> {
+    let all = whole(arch, &[], &[], flows.ran)?;
+    let named: HashSet<&String> = journey
+        .steps
+        .iter()
+        .flat_map(|s| [&s.from, &s.to])
+        .flatten()
+        .collect();
+    let status: HashMap<String, &'static str> = listed(arch.get("nodes"))
+        .into_iter()
+        .filter_map(|n| Some((id_of(n), status_of(n.get("status"))?)))
+        .collect();
+    let parts: Vec<Value> = all
+        .parts
+        .iter()
+        .filter(|p| named.contains(&id_of(p)))
+        .map(|p| {
+            let mut part = p.clone();
+            if let Some(status) = status.get(&id_of(p)) {
+                let name = p.get("name").map_or_else(|| "undefined".into(), js::text);
+                part["name"] = format!("{name} ({})", status.replace('-', " ")).into();
+            }
+            part
+        })
+        .collect();
+    let shown: HashSet<String> = parts.iter().map(id_of).collect();
+    let relationships: HashMap<String, &Value> = listed(arch.get("relationships"))
+        .into_iter()
+        .filter_map(|r| Some((js::text(r.get("unique-id")?), r)))
+        .collect();
+
+    type Pair<'a> = (Connection, Vec<&'a journeys::Step>, IndexSet<String>);
+    let mut pairs: IndexMap<[&String; 2], Pair> = IndexMap::new();
+    for step in &journey.steps {
+        let (Some(from), Some(to), Some(id)) = (&step.from, &step.to, &step.id) else {
+            continue;
+        };
+        if from == to || !shown.contains(from) || !shown.contains(to) {
+            continue;
+        }
+        let mut pair = [from, to];
+        pair.sort();
+        let (line, steps, walls) = pairs.entry(pair).or_insert_with(|| {
+            let line = Connection {
+                id: id.clone(),
+                from: from.clone(),
+                to: to.clone(),
+                firewalls: Vec::new(),
+                protocol: String::new(),
+                result: "plain",
+                back: false,
+            };
+            (line, Vec::new(), IndexSet::new())
+        });
+        line.back |= *from != line.from;
+        steps.push(step);
+        for hop in relationships.get(id).map_or(&[][..], |r| zones::hops_of(r)) {
+            let mut ends = [js::text(&hop["from"]["id"]), js::text(&hop["to"]["id"])];
+            if !shown.contains(&ends[0]) {
+                continue;
+            }
+            ends.sort();
+            if ends[0] == *pair[0] && ends[1] == *pair[1] {
+                walls.extend(listed(hop.get("firewalls")).into_iter().map(js::text));
+            }
+        }
+    }
+    let mut connections = Vec::new();
+    let mut numbers = Vec::new();
+    for (mut line, steps, walls) in pairs.into_values() {
+        line.firewalls = walls.into_iter().collect();
+        line.result = match journeys::worst(steps.iter().copied()) {
+            Some("failed") => "failed",
+            Some(_) => "to validate",
+            None => "plain",
+        };
+        numbers.push(journeys::ranges(steps.iter().map(|s| s.n)));
+        connections.push(line);
+    }
+
+    let mut marks = journeys::marks_of(flows, journey, &shown);
+    let own = journey
+        .steps
+        .iter()
+        .filter(|s| s.from.as_ref().is_some_and(|f| shown.contains(f)) && s.from == s.to)
+        .count();
+    if own > 0 {
+        let (s, have) = if own > 1 { ("s", "have") } else { ("", "has") };
+        let said = format!("? {own} step{s} from a part to itself {have} no number on the grid");
+        let last = marks.warnings.len().saturating_sub(1);
+        marks.warnings.insert(last, (said, AMBER));
+    }
+    // Parts side by side stand far enough apart for the numbers between them and their arrowheads.
+    let sizes: Vec<_> = numbers
+        .iter()
+        .map(|label| label_of_numbers(label))
+        .collect();
+    let widest = sizes.iter().map(|s| s.width).fold(0.0, f64::max);
+    let tallest = sizes.iter().map(|s| s.height).fold(0.0, f64::max);
+
+    let mut under = |placed: &Placed, width: f64, from: f64| {
+        let dots = placed.lines.iter().zip(&connections).flat_map(|(line, c)| {
+            passes(&line.points, &placed.bars, &c.firewalls)
+                .into_iter()
+                .map(|(_, x, y)| Rect {
+                    x: x - 4.0,
+                    y: y - 4.0,
+                    width: 8.0,
+                    height: 8.0,
+                })
+        });
+        let parts = placed.boxes.iter().map(|b| Rect {
+            x: b.x,
+            y: b.y,
+            width: b.width,
+            height: b.height,
+        });
+        let walls = placed.bars.iter().map(|b| Rect {
+            x: b.x,
+            y: b.y,
+            width: b.width,
+            height: b.height,
+        });
+        let taken: Vec<Rect> = parts.chain(walls).chain(dots).collect();
+        let lines: Vec<(&[(f64, f64)], String)> = placed
+            .lines
+            .iter()
+            .zip(&numbers)
+            .map(|(line, label)| (line.points.as_slice(), label.clone()))
+            .collect();
+        let badges = place_labels(&lines, &taken)
+            .iter()
+            .zip(&connections)
+            .map(|(label, c)| {
+                let colour = match c.result {
+                    "plain" => INK,
+                    result => style_of(result).colour,
+                };
+                badge(label, colour)
+            })
+            .collect();
+        let mut said = Vec::new();
+        let mut y = from + 4.0;
+        let put = |said: &mut Vec<String>, y: &mut f64, content: &str, x, attrs: &str, size| {
+            for row in lines_of(content, size, width - x - MARGIN) {
+                said.push(svg_text(x, *y, &row, attrs, size));
+                *y += 16.0;
+            }
+        };
+        for (content, colour) in &marks.warnings {
+            let attrs = format!(r#"font-weight="bold" fill="{colour}""#);
+            put(&mut said, &mut y, content, MARGIN, &attrs, 12.0);
+        }
+        y += 8.0;
+        for item in journeys::key_of(flows, journey) {
+            let colour = item.colour.unwrap_or("#1C1C1C");
+            said.push(circle(MARGIN + 9.0, y - 4.0, &item.n, colour));
+            for (row, colour) in &item.rows {
+                let attrs = format!(r#"fill="{}""#, colour.unwrap_or(INK));
+                put(&mut said, &mut y, row, MARGIN + 26.0, &attrs, 11.5);
+            }
+            y += 4.0;
+        }
+        Under {
+            height: (y + 12.0).ceil(),
+            badges,
+            text: said,
+        }
+    };
+
+    let mut legend = vec![(
+        "A dot is where a step passes a firewall. A line without one only crosses that firewall on the page.".to_string(),
+        GREY,
+    )];
+    if all.model.firewalls.iter().any(|f| f.environment.is_some()) {
+        legend.push((OWN_WALL.to_string(), GREY));
+    }
+    let grid = Grid {
+        parts,
+        connections: connections.clone(),
+        title: journey.name.clone(),
+        subtitle: "Environments and zones: this journey".into(),
+        findings: Vec::new(),
+        legend: Some(legend),
+        ..all
+    };
+    let failed = |id: &str| marks.failed.contains(id);
+    let drawn = picture(
+        &grid,
+        Some(Journey {
+            failed: &failed,
+            gap: (widest > 18.0).then(|| (widest + 28.0).max(48.0)),
+            rise: (tallest > 18.0).then_some(tallest + 8.0),
+            under: &mut under,
+        }),
+    );
+    Some(format!("{drawn}\n"))
 }
 
 /// One block's parts, what they connect to, and every firewall.

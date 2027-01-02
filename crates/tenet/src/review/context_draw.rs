@@ -26,7 +26,7 @@ pub(super) const INK: &str = "#1C1C1C";
 pub(super) const GREY: &str = "#555555";
 const LINE: &str = "#6B7280";
 pub(super) const RED: &str = "#C0392B";
-const AMBER: &str = "#8A6D00";
+pub(super) const AMBER: &str = "#8A6D00";
 
 /// Told apart by dashes and by the word, so that none depends on colour. Red is for what is broken.
 pub(super) struct Look {
@@ -423,6 +423,12 @@ pub(super) struct Placed {
     rows: Vec<Row>,
 }
 
+impl Placed {
+    pub(super) fn new(rect: Rect, rows: Vec<Row>) -> Placed {
+        Placed { rect, rows }
+    }
+}
+
 pub(super) struct Layout {
     pub width: f64,
     pub height: f64,
@@ -772,6 +778,7 @@ fn marker(name: &str, colour: &str) -> String {
 }
 
 /// What the picture is told of the run it draws.
+#[derive(Default)]
 pub(super) struct Options {
     pub checked: bool,
     pub repo: bool,
@@ -963,7 +970,7 @@ pub(super) fn draw(model: &Model, options: &Options) -> String {
                 .lines
                 .iter()
                 .map(|l| Item {
-                    n: l.n,
+                    n: l.n.to_string(),
                     colour: None,
                     rows: l
                         .entries
@@ -986,7 +993,7 @@ pub(super) fn draw(model: &Model, options: &Options) -> String {
     }
     for item in key {
         let colour = item.colour.unwrap_or(INK);
-        parts.push(circle(MARGIN + 9.0, y - 4.0, &item.n.to_string(), colour));
+        parts.push(circle(MARGIN + 9.0, y - 4.0, &item.n, colour));
         for (row, colour) in &item.rows {
             let attrs = format!(r#"fill="{}""#, colour.unwrap_or(INK));
             put(&mut parts, &mut y, row, MARGIN + 26.0, 11.5, &attrs, 16.0);

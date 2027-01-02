@@ -61,9 +61,13 @@ const MARKED: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'(')
     .remove(b')');
 
+/// A name as a marker writes it.
+pub(super) fn encoded(text: &str) -> String {
+    utf8_percent_encode(text, MARKED).to_string()
+}
+
 /// Written into each picture: whose it is, so a copy or another design's is never taken for it.
 fn marker(file: &Path, key: &str, kind: &Kind) -> String {
-    let encoded = |text: &str| utf8_percent_encode(text, MARKED).to_string();
     format!(
         "<!--{} {} {}-->",
         kind.tag,

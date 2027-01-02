@@ -50,7 +50,7 @@ pub(super) struct Line {
 
 /// One item of the key under a picture.
 pub(super) struct Item {
-    pub n: usize,
+    pub n: String,
     pub colour: Option<&'static str>,
     pub rows: Vec<(String, Option<&'static str>)>,
 }

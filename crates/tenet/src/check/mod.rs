@@ -247,23 +247,6 @@ fn unique(findings: Vec<Value>) -> Vec<Value> {
     kept.into_values().collect()
 }
 
-/// What a design asks `render` and `check` for that this build does not write yet.
-fn unwritten(arch: &Value) -> Vec<String> {
-    let journeys = arch.get("flow-style").is_some()
-        && arch
-            .get("flows")
-            .and_then(Value::as_array)
-            .is_some_and(|f| !f.is_empty());
-    let asked = [("flow", journeys)];
-    asked
-        .into_iter()
-        .filter(|(_, asked)| *asked)
-        .map(|(kind, _)| {
-            format!("tenet: this build does not yet write the {kind} pictures and lists")
-        })
-        .collect()
-}
-
 /// Today's date where the check runs, as YYYY-MM-DD.
 pub fn today() -> String {
     chrono::Local::now().format("%Y-%m-%d").to_string()
@@ -372,11 +355,7 @@ pub fn run(
                 .as_str()
                 .is_some_and(|m| m.contains("is not referenced by any relationships")))
     });
-    let mut not_yet = match against {
-        // A comparison writes none of the pictures and lists that are missing.
-        Against::Deployment(_) => Vec::new(),
-        _ => unwritten(&arch),
-    };
+    let mut not_yet = Vec::new();
     let mut unrun = false;
     if let Against::Repo(repo) = against {
         found = accepted::apply(

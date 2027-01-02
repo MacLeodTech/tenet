@@ -128,3 +128,41 @@ CASES.push(
     findings: [finding('one.api', 'SEC-LOG-01', 'missing'), finding(null, null, 'unsure', {severity: 'warning', unverified: true})], repoChecks: true},
   {name: 'a long title, unchecked', design: context(['a: {type: service}'], ['a -> a: x']).replace('"Orders"', JSON.stringify('A very long title '.repeat(8))), ran: false, findings: []},
 );
+
+// ---- journeys ---------------------------------------------------------------------------------------------------------
+
+const journeys = (style, list) => `flow-style: ${style}\nflows:\n${list.map(([id, steps, name]) =>
+  `  ${id}:\n${name ? `    name: ${name}\n` : ''}    steps:\n${steps.map(s => `      - ${s}\n`).join('')}`).join('')}`;
+const ALL_STYLES = '[context, steps, zones]';
+const STEPS = ['user -> web: Opens the shop', 'web -> api: Sends the basket', 'api -> db: Records the order', 'api -> partner: Books a delivery',
+  'partner -> api: Says it is booked', 'api -> web: Confirms', 'web -> user: Shows the receipt'];
+const shop = (style, list = [['order', STEPS, 'A shopper buys']], more = '') => design({connects: '  - api -> api: poll\n', top: more}) + journeys(style, list);
+const flowed = (id, ...steps) => [id, steps];
+
+CASES.push(
+  {name: 'a journey in each style', design: shop(ALL_STYLES), findings: []},
+  {name: 'failed, unsure and waived on the way', design: shop(ALL_STYLES, undefined, `controls: ${ALL}\n`), repoChecks: true, findings: [
+    finding(ids.web, 'SEC-ZONE-01', 'no firewall'), finding(ids.api, 'SEC-ZONE-02', 'cannot be read', {severity: 'warning', unverified: true}),
+    finding(ids.db, 'SEC-ZONE-03', 'open (waived by security until 2999-01-01)', {severity: 'warning'}),
+    finding('order', 'SEC-FLOW-01', 'the journey fails'), finding('order', null, 'and is unsure', {severity: 'warning', unverified: true}),
+    finding('edge', 'SEC-X', 'elsewhere')]},
+  {name: 'a step to itself and a long range, not checked', design: shop(ALL_STYLES, [
+    flowed('polls', 'api -> api: Polls', 'web -> api: one', 'web -> api: two', 'web -> api: three', 'web -> api: four', 'api -> web: five',
+      'web -> api: six', 'api -> db: seven', 'web -> api: eight', 'web -> api: nine', 'web -> api: ten', 'web -> api: eleven', 'web -> api: twelve')]),
+  ran: false, findings: []},
+  {name: 'journeys on a design without zones', design: 'nodes:\n  a: {type: actor, name: Same}\n  b: {type: service, name: Same}\n  c: {type: database}\n  d: {type: system, runtime: {external: true}}\n' +
+    'connects:\n  - a -> b: HTTPS\n  - b -> c: SQL\n  - d -> b: SFTP\n' +
+    journeys('[context, steps]', [flowed('one', 'a -> b: Starts | <here>', 'b -> c: Stores', 'd -> b: Sends a long description of what this step does, long enough to be wrapped more than once on the page it is drawn on')])},
+  {name: 'journey names that make awkward file names', design: shop('steps', [flowed('a.b', 'user -> web: x'), flowed('A-1', 'user -> web: x'),
+    flowed(`${'long'.repeat(25)}`, 'user -> web: x'), flowed('ünïcode', 'user -> web: x')])},
+  {name: 'journeys written as CALM writes them', design: shop('[steps, context]', [flowed('order', 'user -> web: x')]).replace(/flows:\n[\s\S]*$/, '') +
+    `flows:\n  - unique-id: "../../etc"\n    name: Hostile\n    transitions:\n      - {relationship-unique-id: ${ids.api}, sequence-number: 2, description: second}\n` +
+    `      - {relationship-unique-id: ${ids.web}, sequence-number: 1.5, description: first, direction: destination-to-source}\n` +
+    '      - {relationship-unique-id: nothing, description: lost}\n      - {relationship-unique-id: nothing, sequence-number: 2}\n' +
+    '  - {unique-id: "...", name: Dots, transitions: []}\n  - {unique-id: DOTS, transitions: []}\n  - {unique-id: dots, transitions: []}\n'},
+  {name: 'the same connection in another environment', files: BLOCKS, design: used('  one: {use: shop, environment: prod}\n  two: {use: shop, environment: test}\n',
+    '  - user -> one: HTTPS\n  - user -> two: HTTP\n') + journeys('[steps]', [flowed('order', 'user -> one: x', 'one.web -> one.api: y')])},
+  {name: 'an actor step with several ends', design: design().replace('  - user -> web: HTTPS\n', '') +
+    'relationships:\n  - {unique-id: uses, protocol: HTTPS, relationship-type: {interacts: {actor: user, nodes: [web, api]}}}\n' +
+    'flow-style: [context, zones]\nflows:\n  - {unique-id: a, transitions: [{relationship-unique-id: uses, description: x}]}\n'},
+);

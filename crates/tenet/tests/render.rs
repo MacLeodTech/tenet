@@ -162,19 +162,21 @@ fn a_zoned_design_gets_its_grids_and_keeps_another_persons() {
 }
 
 #[test]
-fn context_and_journeys_are_said_too() {
+fn the_context_view_and_journeys_are_written() {
     let text = format!(
-        "context: {{}}\nflow-style: steps\n{GOOD}flows:\n  f:\n    steps:\n      - a -> b: Sends the order\n"
+        "context: {{}}\nflow-style: [context, steps]\n{GOOD}flows:\n  f:\n    steps:\n      - a -> b: Sends the order\n"
     );
-    let (_, file) = project(&text);
+    let (folder, file) = project(&text);
     let run = render(&file, &[]);
-    assert_eq!(run.code, 2, "{}{}", run.out, run.err);
-    assert!(!run.err.contains("context"), "{}", run.err);
-    assert!(
-        run.err.contains("write the flow pictures and lists\n"),
-        "{}",
-        run.err
-    );
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    for name in [
+        "orders.context.svg",
+        "orders.flow.f.svg",
+        "orders.flow-steps.f.svg",
+        "orders.flows.md",
+    ] {
+        assert!(folder.join(name).exists(), "{name}");
+    }
 }
 
 #[test]
