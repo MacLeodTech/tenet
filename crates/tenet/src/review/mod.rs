@@ -1,5 +1,7 @@
 //! The lists and pictures written beside a design, apart from its picture (`writeReview` of `grid-draw.mjs`).
 
+mod context;
+mod context_draw;
 pub mod crossings;
 mod grid;
 mod grid_draw;
@@ -27,6 +29,7 @@ pub fn write_review(file: &Path, checked: &Checked) -> Result<(), String> {
     let written = [
         crossings::write(file, checked),
         grid_draw::write(file, checked),
+        context_draw::write(file, checked),
     ];
     written.into_iter().collect()
 }
@@ -34,5 +37,6 @@ pub fn write_review(file: &Path, checked: &Checked) -> Result<(), String> {
 /// Says on what an earlier run left that it is out of date: a run that failed must not leave it read as its own.
 pub fn stale(file: &Path, message: &str) -> Result<(), String> {
     crossings::stale(file, message)?;
-    grid_draw::stale(file, message)
+    grid_draw::stale(file, message)?;
+    context_draw::stale(file, message)
 }

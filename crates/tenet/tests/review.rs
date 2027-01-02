@@ -9,8 +9,8 @@ use tenet::review::{self, Checked};
 
 /// The kinds this build writes, by the end of the file's name.
 const PORTED: [&str; 2] = [".crossings.md", ".svg"];
-/// Of the pictures, those written so far: the grid.
-const PICTURES: [&str; 1] = [".zones"];
+/// Of the pictures, those written so far: the grid and the context view.
+const PICTURES: [&str; 2] = [".zones", ".context"];
 
 #[test]
 fn recorded_files_are_the_same() {

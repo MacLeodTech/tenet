@@ -169,11 +169,7 @@ fn context_and_journeys_are_said_too() {
     let (_, file) = project(&text);
     let run = render(&file, &[]);
     assert_eq!(run.code, 2, "{}{}", run.out, run.err);
-    assert!(
-        run.err.contains("write the context pictures and lists\n"),
-        "{}",
-        run.err
-    );
+    assert!(!run.err.contains("context"), "{}", run.err);
     assert!(
         run.err.contains("write the flow pictures and lists\n"),
         "{}",

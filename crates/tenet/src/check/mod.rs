@@ -254,10 +254,7 @@ fn unwritten(arch: &Value) -> Vec<String> {
             .get("flows")
             .and_then(Value::as_array)
             .is_some_and(|f| !f.is_empty());
-    let asked = [
-        ("context", arch.get("context").is_some_and(truthy)),
-        ("flow", journeys),
-    ];
+    let asked = [("flow", journeys)];
     asked
         .into_iter()
         .filter(|(_, asked)| *asked)

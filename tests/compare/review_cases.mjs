@@ -92,3 +92,39 @@ connects: [a -> b: x, b -> a: y, c -> d: z, a -> c: w, d -> a: v]
 connects: [a -> b: one, b -> a: two, a -> c: three, c -> d: four, d -> a: five, a -> f: six, f -> a: seven, e -> d: eight, b -> f: nine, e -> e: self, d -> d: ""]
 `, '{z1: {}, z2: {}, z3: {}, z4: {}}')},
 );
+
+// ---- the context view -------------------------------------------------------------------------------------------------
+
+const context = (nodes, connects, more = '') => `title: "Orders"\ncontext: {}\n${more}nodes:\n${nodes.map(n => `  ${n}\n`).join('')}` +
+  `connects:\n${connects.map(c => `  - ${c}\n`).join('')}`;
+const many = (count, prefix, spec) => Array.from({length: count}, (_, i) => `${prefix}${i}: ${spec}`);
+
+CASES.push(
+  {name: 'every area and status', design: context([
+    'user: {type: actor, name: Customer}',
+    'web: {type: service, status: new, notes: ["A first note that is long enough to be wrapped onto a second row of the box", Second]}',
+    'api: {type: service, status: retiring}', 'db: {type: database, status: retained}', 'legacy: {type: system, status: out-of-scope}',
+    'bank: {type: system, runtime: {external: true}, status: planned}', 'feed: {type: system, runtime: {external: true}}',
+    'logs: {type: service, area: supporting, status: transitional}',
+  ], ['user -> web: HTTPS', 'web -> api: {protocol: HTTPS, says: "Sends the order, with everything it needs to be priced and held"}',
+    'api -> db: SQL', 'api -> bank: {protocol: HTTPS, status: new}', 'feed -> api: SFTP', 'web -> logs: x', 'legacy -> db: y'])},
+  {name: 'many outside parts and many lines on one box', design: context([
+    'hub: {type: service}', ...many(8, 'in', '{type: system, runtime: {external: true}}'), ...many(14, 'out', '{type: system, runtime: {external: true}}'),
+    ...many(3, 'people', '{type: actor}'),
+  ], [...Array.from({length: 8}, (_, i) => `in${i} -> hub: x`), ...Array.from({length: 14}, (_, i) => `hub -> out${i}: y`),
+    ...Array.from({length: 3}, (_, i) => `people${i} -> hub: z`)])},
+  {name: 'a part connected to itself, and several uses of one line', design: context(['a: {type: service}', 'b: {type: service}', 'c: {type: service}', 'd: {type: service}', 'e: {type: service}'],
+    ['a -> a: poll', 'a -> b: one', 'b -> a: two', 'a -> e: three', 'e -> c: four', 'c -> a: five', 'd -> b: six'])},
+  {name: 'groups, with other statuses inside', design: context([
+    'user: {type: actor}', 'app: {type: system, name: App, contains: [web, api]}', 'web: {type: service, status: new}', 'api: {type: service, status: retiring}',
+    'other: {type: system, name: Other, contains: [store]}', 'store: {type: database}',
+  ], ['user -> web: HTTPS', 'web -> api: {protocol: HTTPS, status: planned}', 'api -> store: SQL'])},
+  {name: 'two uses of a block in two environments', files: BLOCKS, design:
+    `title: Blocks\ncontext: {}\nblocks: {source: ./blocks}\n${ZONED}nodes:\n  user: {type: actor, zone: internet}\n` +
+    '  one: {use: shop, environment: prod}\n  two: {use: shop, environment: test}\nconnects:\n  - user -> one: HTTPS\n  - user -> two: HTTP\n'},
+  {name: 'two uses of a block in one environment', files: BLOCKS, design:
+    `title: Blocks\ncontext: {banner: "A banner that is long enough to take more than one row at the top right of the page, which it does"}\nblocks: {source: ./blocks}\n${ZONED}nodes:\n  user: {type: actor, zone: internet}\n` +
+    '  one: {use: shop, environment: prod}\n  two: {use: shop, environment: prod}\nconnects:\n  - user -> one: HTTPS\n  - user -> two: HTTP\n',
+    findings: [finding('one.api', 'SEC-LOG-01', 'missing'), finding(null, null, 'unsure', {severity: 'warning', unverified: true})], repoChecks: true},
+  {name: 'a long title, unchecked', design: context(['a: {type: service}'], ['a -> a: x']).replace('"Orders"', JSON.stringify('A very long title '.repeat(8))), ran: false, findings: []},
+);
