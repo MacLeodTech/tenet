@@ -180,16 +180,17 @@ fn the_context_view_and_journeys_are_written() {
 }
 
 #[test]
-fn views_is_refused() {
+fn a_design_without_groups_says_so() {
     let (folder, file) = project(GOOD);
     let run = render(&file, &["--views"]);
     assert_eq!(
         (run.code, run.err.as_str()),
-        (2, "tenet: this build does not yet draw --views\n")
+        (
+            0,
+            "--views: the design has no groups (no \"contains\"), so there are no views\n"
+        )
     );
-    assert!(
-        !folder.join("orders.svg").exists() && !folder.join("orders.architecture.json").exists()
-    );
+    assert!(!folder.join("orders.overview.svg").exists());
 }
 
 #[test]

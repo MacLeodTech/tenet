@@ -305,6 +305,7 @@ pub fn run(
             checked,
             passed: passed.filter(|_| checked),
             subtitle,
+            ..Picture::default()
         };
         picture(&arch, findings, &options).map_err(|why| {
             let name = file.file_name().unwrap_or_default().to_string_lossy();

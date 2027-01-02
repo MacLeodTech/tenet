@@ -5,6 +5,7 @@ pub mod containment;
 pub mod icons;
 pub mod kinds;
 pub mod layout;
+pub mod rows;
 pub mod shapes;
 
 use std::collections::{HashMap, HashSet};
@@ -28,13 +29,23 @@ const WRAP: usize = 110;
 /// The rough width of an 11px sans-serif character.
 const CHAR: f64 = 6.6;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Picture<'a> {
     /// Whether the checks ran.
     pub checked: bool,
     /// What the picture says when they found no error. `Some("")` says nothing.
     pub passed: Option<&'a str>,
     pub subtitle: Option<&'a str>,
+    /// Parts outlined as failing besides those a finding names.
+    pub failed: Option<&'a HashSet<String>>,
+    /// The design that says what a finding's connection is called, where it is not the one drawn.
+    pub labels: Option<&'a Value>,
+    /// The design whose connections the list of controls counts.
+    pub counted: Option<&'a Value>,
+    /// Said where the pass would be.
+    pub note: Option<&'a str>,
+    /// Rows to place the parts in, in place of the layout engine. Such a picture has no groups.
+    pub bands: Option<&'a [rows::Band]>,
 }
 
 fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
@@ -349,10 +360,11 @@ pub fn picture(arch: &Value, findings: &[Value], options: &Picture) -> Result<St
         .iter()
         .filter(|f| f["severity"] == "error")
         .collect();
-    let failing: HashSet<&str> = errors
+    let mut failing: HashSet<&str> = errors
         .iter()
         .filter_map(|f| f["element"].as_str())
         .collect();
+    failing.extend(options.failed.into_iter().flatten().map(String::as_str));
     let size = |node: &Value, is_group: bool| {
         let ids = control_ids(node);
         if is_group {
@@ -367,7 +379,10 @@ pub fn picture(arch: &Value, findings: &[Value], options: &Picture) -> Result<St
             .unwrap_or_default()
             .to_string()
     };
-    let placed = layout(arch, &size, &protocol)?;
+    let placed = match options.bands {
+        Some(bands) => rows::place(arch, &|node| size(node, false), bands),
+        None => layout(arch, &size, &protocol)?,
+    };
 
     let (mut frames, mut titles, mut parts, mut outlines) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -403,14 +418,22 @@ pub fn picture(arch: &Value, findings: &[Value], options: &Picture) -> Result<St
     }
     let lines: Vec<String> = placed.lines.iter().map(line).collect();
 
-    let mut rows: Vec<(String, &str, Option<&str>)> = control_lines(arch)
-        .into_iter()
-        .map(|row| (row, "#222222", None))
-        .collect();
-    let relationships: HashMap<String, &Value> = list(arch, "relationships")
-        .iter()
-        .map(|r| (id_of(r), r))
-        .collect();
+    let captions = placed.captions.iter().map(|(words, x, y)| {
+        let attrs = r##"class="tenet-caption" font-weight="bold" fill="#555555" stroke="#fff" stroke-width="3" paint-order="stroke""##;
+        text(*x, *y, words, attrs, 12.0)
+    });
+    let captions: Vec<String> = captions.collect();
+
+    let mut rows: Vec<(String, &str, Option<&str>)> =
+        control_lines(options.counted.unwrap_or(arch))
+            .into_iter()
+            .map(|row| (row, "#222222", None))
+            .collect();
+    let relationships: HashMap<String, &Value> =
+        list(options.labels.unwrap_or(arch), "relationships")
+            .iter()
+            .map(|r| (id_of(r), r))
+            .collect();
     for f in findings {
         let error = f["severity"] == "error";
         let element = said(f.get("element"));
@@ -433,6 +456,8 @@ pub fn picture(arch: &Value, findings: &[Value], options: &Picture) -> Result<St
     let passed = options.passed.unwrap_or("All design checks pass");
     if !options.checked {
         rows.push(("Design not checked".into(), AMBER, None));
+    } else if let Some(note) = options.note.filter(|note| !note.is_empty()) {
+        rows.push((note.into(), RED, None));
     } else if errors.is_empty() && !passed.is_empty() {
         rows.push((format!("✔ {passed}"), GREEN, Some("tenet-pass")));
     }
@@ -503,7 +528,7 @@ pub fn picture(arch: &Value, findings: &[Value], options: &Picture) -> Result<St
         n(top)
     ));
     // Frames under the lines, titles over them, so no line crosses a title.
-    for layer in [frames, lines, parts, titles, outlines] {
+    for layer in [frames, lines, parts, titles, outlines, captions] {
         out.extend(layer);
     }
     out.push("</g>".into());

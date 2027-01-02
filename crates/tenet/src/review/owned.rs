@@ -125,7 +125,7 @@ fn owned(file: &Path, kind: &Kind) -> Result<Vec<(PathBuf, String, String)>, Str
 }
 
 /// The marker goes last in the picture.
-fn marked(svg: &str, marker: &str) -> String {
+pub(super) fn marked(svg: &str, marker: &str) -> String {
     let body = svg.trim_end_matches(crate::draw::shapes::is_space);
     match body.strip_suffix("</svg>") {
         Some(body) => format!("{body}{marker}\n</svg>\n"),

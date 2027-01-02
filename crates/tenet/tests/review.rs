@@ -10,7 +10,7 @@ use tenet::review::{self, Checked};
 /// The kinds this build writes, by the end of the file's name.
 const PORTED: [&str; 3] = [".crossings.md", ".flows.md", ".svg"];
 /// Of the pictures, those written so far: the grid, the context view and journeys.
-const PICTURES: [&str; 3] = [".zones", ".context", ".flow"];
+const PICTURES: [&str; 4] = [".zones", ".context", ".flow", ".overview"];
 
 #[test]
 fn recorded_files_are_the_same() {
@@ -36,9 +36,22 @@ fn recorded_files_are_the_same() {
         };
         let design = temp.path().join("design.tenet.yaml");
         review::write_review(&design, &checked).unwrap();
+        if let Some(views) = case.get("views") {
+            let said = review::write_views(&design, &checked)
+                .err()
+                .map(|why| format!("design.tenet.yaml: views: {why}"));
+            if said.as_deref() != views["error"].as_str() {
+                wrong.push(format!(
+                    "{}: {said:?}, today {}",
+                    case["name"], views["error"]
+                ));
+            }
+        }
         let ours = |name: &str| {
             PORTED.iter().any(|end| name.ends_with(end))
-                && (!name.ends_with(".svg") || PICTURES.iter().any(|kind| name.contains(kind)))
+                && (!name.ends_with(".svg")
+                    || PICTURES.iter().any(|kind| name.contains(kind))
+                    || name.contains(".view-"))
         };
         let expected: Vec<(&String, &str)> = case["files"]
             .as_object()
@@ -64,6 +77,17 @@ fn recorded_files_are_the_same() {
                 assert!(!ours.contains("NaN"), "{name}");
                 continue;
             }
+            // A group's view is placed by the layout engine, which puts boxes elsewhere: what it shows is compared.
+            if name.contains(".view-") {
+                let (ours, today) = (shown(&ours), shown(text));
+                if ours != today {
+                    wrong.push(format!(
+                        "{}: {name}\n  rust:  {ours:?}\n  today: {today:?}",
+                        case["name"]
+                    ));
+                }
+                continue;
+            }
             if ours != text {
                 let line = ours
                     .lines()
@@ -76,6 +100,18 @@ fn recorded_files_are_the_same() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// What a picture shows, wherever it puts it: its words, what it outlines, and how many lines it has.
+fn shown(svg: &str) -> (Vec<String>, usize, usize) {
+    let mut words: Vec<String> = svg
+        .split("<text ")
+        .skip(1)
+        .filter_map(|rest| Some(rest.split_once('>')?.1.split_once("</text>")?.0.to_string()))
+        .collect();
+    words.sort();
+    let outlined = svg.matches(r#"class="tenet-fail""#).count();
+    (words, outlined, svg.matches("<polyline").count())
 }
 
 const ZONED: &str = "environments: {prod: {}}
@@ -198,4 +234,54 @@ fn another_persons_picture_is_left_alone_and_a_failed_run_marks_ours() {
         std::fs::read_to_string(&other).unwrap(),
         "<svg>other</svg>\n"
     );
+}
+
+const GROUPS: &str = "nodes:
+  one: {type: system, contains: [a]}
+  two: {type: system, contains: [b]}
+  a: {type: service}
+  b: {type: service}
+connects: [a -> b: HTTPS]
+";
+
+#[test]
+fn views_follow_the_groups_and_a_failed_run_marks_them() {
+    let temp = project(GROUPS);
+    let at = |name: &str| temp.path().join(name);
+    let render = || tenet(temp.path(), &["render", "--views", "design.tenet.yaml"]);
+    assert_eq!(render().status.code(), Some(0));
+    assert!(at("design.view-one.svg").exists() && at("design.view-two.svg").exists());
+
+    // A group that went takes its view with it.
+    let one = GROUPS.replace("  two: {type: system, contains: [b]}\n", "");
+    std::fs::write(at("design.tenet.yaml"), &one).unwrap();
+    assert_eq!(render().status.code(), Some(0));
+    assert!(at("design.view-one.svg").exists() && !at("design.view-two.svg").exists());
+
+    std::fs::write(at("design.tenet.yaml"), "nodes: [").unwrap();
+    assert_eq!(render().status.code(), Some(1));
+    for name in ["design.overview.svg", "design.view-one.svg"] {
+        let svg = std::fs::read_to_string(at(name)).unwrap();
+        assert!(svg.contains("tenet-banner"), "{name}");
+        assert!(svg.ends_with("-->\n</svg>\n"), "{name}");
+    }
+}
+
+#[test]
+fn another_persons_view_is_left_alone_and_the_others_are_written() {
+    let temp = project(GROUPS);
+    let at = |name: &str| temp.path().join(name);
+    std::fs::write(at("design.view-one.svg"), "<svg>mine</svg>\n").unwrap();
+    let out = tenet(temp.path(), &["render", "--views", "design.tenet.yaml"]);
+    assert_eq!(out.status.code(), Some(2));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains("design.tenet.yaml: views: design.view-one.svg was not written by tenet"),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(at("design.view-one.svg")).unwrap(),
+        "<svg>mine</svg>\n"
+    );
+    assert!(at("design.overview.svg").exists() && at("design.view-two.svg").exists());
 }

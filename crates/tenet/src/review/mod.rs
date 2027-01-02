@@ -9,6 +9,7 @@ mod grid_draw;
 mod journeys;
 mod owned;
 mod route;
+mod views;
 
 use std::path::Path;
 
@@ -43,4 +44,14 @@ pub fn stale(file: &Path, message: &str) -> Result<(), String> {
     grid_draw::stale(file, message)?;
     context_draw::stale(file, message)?;
     journeys::stale(file, message)
+}
+
+/// Draws the views of a design's groups, and says how many. A failure leaves none of them read as this run's.
+pub fn write_views(file: &Path, checked: &Checked) -> Result<usize, String> {
+    views::write(file, checked)
+}
+
+/// Says on the views an earlier run left that they are out of date.
+pub fn stale_views(file: &Path, message: &str) -> Result<(), String> {
+    views::stale(file, message)
 }

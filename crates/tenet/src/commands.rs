@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::args::Args;
 use crate::check::{self, Against, Deployed, Deployment, Repo};
-use crate::cli::{USAGE, refused, usage};
+use crate::cli::{USAGE, usage};
 use crate::design::{self, load, resolve, truthy};
 use crate::{draw, report, review, watch, write};
 
@@ -147,12 +147,8 @@ fn asked(command: Command, args: &[String]) -> Result<Asked, u8> {
         return Err(2);
     }
     // `check` and `compare` take no `--views` in today's tool either.
-    if args.has("--views") {
-        return Err(if drawing {
-            refused("this build does not yet draw --views")
-        } else {
-            usage()
-        });
+    if args.has("--views") && !drawing {
+        return Err(usage());
     }
     let options = load::Options {
         library: args.all("--library").iter().map(PathBuf::from).collect(),
@@ -211,6 +207,10 @@ fn run(asked: &Asked, command: Command, against: &Against) -> u8 {
             let banner =
                 draw::with_banner(write::last(&svg).as_deref(), std::slice::from_ref(&message));
             let marked = write::named(&svg, banner.as_bytes())
+                .and_then(|()| match asked.args.has("--views") {
+                    true => review::stale_views(&asked.file, &message),
+                    false => Ok(()),
+                })
                 .and_then(|()| review::stale(&asked.file, &message));
             return match marked {
                 Ok(()) if design => 1,
@@ -235,6 +235,19 @@ fn run(asked: &Asked, command: Command, against: &Against) -> u8 {
         eprintln!("{}", report::lines(&why));
         return 2;
     }
+    // After the findings: a view that cannot be made must not hide them.
+    if asked.args.has("--views") {
+        match views(&asked.file, &outcome) {
+            Ok(0) => eprintln!(
+                r#"--views: the design has no groups (no "contains"), so there are no views"#
+            ),
+            Ok(_) => {}
+            Err(why) => {
+                eprintln!("{why}");
+                return 2;
+            }
+        }
+    }
     if !outcome.ran {
         return 2;
     }
@@ -253,6 +266,11 @@ fn run(asked: &Asked, command: Command, against: &Against) -> u8 {
     }
     let failed = |f: &Value| f["severity"] == "error";
     u8::from(unverified > 0 || outcome.findings.iter().any(failed))
+}
+
+/// Draws the views, marking those there are out of date where one cannot be made.
+fn views(file: &Path, outcome: &check::Outcome) -> Result<usize, String> {
+    crate::watch::views(file, &outcome.checked())
 }
 
 pub(crate) fn render(args: &[String]) -> u8 {
@@ -331,6 +349,13 @@ pub(crate) fn watch(args: &[String]) -> u8 {
             }
         }
     };
-    watch::watch(&asked.file, &asked.options, done, &AtomicBool::new(false));
+    let views = asked.args.has("--views");
+    watch::watch(
+        &asked.file,
+        &asked.options,
+        views,
+        done,
+        &AtomicBool::new(false),
+    );
     0
 }

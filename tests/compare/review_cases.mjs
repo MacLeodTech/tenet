@@ -166,3 +166,33 @@ CASES.push(
     'relationships:\n  - {unique-id: uses, protocol: HTTPS, relationship-type: {interacts: {actor: user, nodes: [web, api]}}}\n' +
     'flow-style: [context, zones]\nflows:\n  - {unique-id: a, transitions: [{relationship-unique-id: uses, description: x}]}\n'},
 );
+
+// ---- views ------------------------------------------------------------------------------------------------------------
+
+const grouped = (nodes, connects) => `title: "Estate"\nnodes:\n${nodes.map(n => `  ${n}\n`).join('')}connects:\n${connects.map(c => `  - ${c}\n`).join('')}`;
+const ESTATE = [
+  'user: {type: actor, name: Customer}', 'shop: {type: system, name: Shop, contains: [web, api, jobs]}', 'web: {type: service}', 'api: {type: service}',
+  'jobs: {type: system, name: Jobs, contains: [mailer]}', 'mailer: {type: service}', 'data: {type: system, name: Data, contains: [db, store]}',
+  'db: {type: database}', 'store: {type: database}', 'gate: {type: service}', 'partner: {type: system, runtime: {external: true}}',
+];
+const LINKS = ['user -> gate: HTTPS', 'gate -> web: {protocol: HTTPS, controls: [SEC-ZONE-01]}', 'gate -> api: {protocol: gRPC}',
+  'gate -> db: SQL', 'gate -> partner: HTTPS', 'web -> api: HTTPS', 'api -> db: {protocol: SQL, controls: [SEC-ZONE-02]}',
+  'web -> store: {protocol: SQL, controls: [SEC-ZONE-02]}', 'mailer -> partner: SMTP', 'db -> api: {protocol: TLS}'];
+
+CASES.push(
+  {name: 'views with a front door', design: grouped(ESTATE, LINKS), views: true, findings: [
+    finding('mailer', 'SEC-LOG-01', 'no logs'), finding('r-web-store', 'SEC-ZONE-02', 'in the clear'), finding('store', 'X', 'a warning', {severity: 'warning'})]},
+  {name: 'views with no front door, failing between boxes', design: grouped(ESTATE.filter(n => !n.startsWith('gate') && !n.startsWith('user')),
+    LINKS.filter(l => !l.includes('gate') && !l.includes('user'))), views: true, findings: [finding('r-api-db', 'SEC-ZONE-02', 'in the clear'),
+    finding(null, null, 'about the whole design')]},
+  {name: 'views of many groups in rows', design: grouped(
+    [...Array.from({length: 14}, (_, i) => `g${i}: {type: system, name: "A group with quite a long name ${i}", contains: [p${i}]}`),
+      ...Array.from({length: 14}, (_, i) => `p${i}: {type: service}`)],
+    [...Array.from({length: 13}, (_, i) => `p0 -> p${i + 1}: HTTPS`), 'p13 -> p0: back', 'p12 -> p1: "a protocol with a long name"', 'p5 -> p6: x', 'p9 -> p2: y']),
+  views: true, ran: false, findings: []},
+  {name: 'no views without groups', design: grouped(['a: {type: service}', 'b: {type: service}'], ['a -> b: x']), views: true},
+  {name: 'groups that contain each other', design: grouped(['a: {type: system, contains: [b]}', 'b: {type: system, contains: [a]}', 'c: {type: service}'], ['c -> a: x']), views: true},
+  {name: 'two groups with one view name', design: grouped(['Data: {type: system, contains: [a]}', 'data: {type: system, contains: [b]}', 'a: {type: service}', 'b: {type: service}'], ['a -> b: x']), views: true},
+  {name: 'views of the context example', example: 'context-view', views: true},
+  {name: 'views of the landing zones', example: 'landing-zones', views: true},
+);

@@ -8,6 +8,7 @@ import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {run} from '../../tenet/src/pipeline.mjs';
 import {writeReview} from '../../tenet/src/grid-draw.mjs';
+import {tryViews} from '../../tenet/src/views.mjs';
 import {CASES} from './review_cases.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -30,9 +31,10 @@ for (const c of CASES) {
     repoChecks: c.repoChecks ?? false, blocks: [...result.blocks]};
   const before = new Set(readdirSync(dir));
   writeReview(design, {...checked, blocks: result.blocks});
+  const views = c.views ? await tryViews(design, {...checked, passed: result.passed}) : null;
   const files = Object.fromEntries(readdirSync(dir).filter(name => !before.has(name)).sort()
     .map(name => [name, readFileSync(join(dir, name), 'utf8')]));
-  recorded.push({name: c.name, ...checked, files});
+  recorded.push({name: c.name, ...checked, files, ...views && {views: {error: views.error ?? null}}});
   rmSync(temp, {recursive: true});
 }
 writeFileSync(join(ROOT, 'crates/tenet/tests/data/review.json'), `${JSON.stringify(recorded, null, 1)}\n`);

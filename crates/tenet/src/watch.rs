@@ -39,7 +39,17 @@ fn stamp(file: &Path) -> Stamp {
     ))
 }
 
-fn pass(file: &Path, options: &Options, on_done: &mut impl FnMut(Pass)) {
+/// Draws the views of a checked design. A failure marks those there are out of date, and is said with its name.
+pub(crate) fn views(file: &Path, checked: &review::Checked) -> Result<usize, String> {
+    review::write_views(file, checked).or_else(|why| {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let why = format!("{name}: views: {}", report::lines(&why));
+        review::stale_views(file, &why)?;
+        Err(why)
+    })
+}
+
+fn pass(file: &Path, options: &Options, with_views: bool, on_done: &mut impl FnMut(Pass)) {
     let svg = write::beside(file, ".svg");
     let done = check::run(file, options, &Against::Design, &mut |arch, draft| {
         let text = format!("{}\n", crate::design::js::pretty(arch));
@@ -52,6 +62,10 @@ fn pass(file: &Path, options: &Options, on_done: &mut impl FnMut(Pass)) {
     });
     match done {
         Ok(outcome) => {
+            let viewed = match with_views {
+                true => views(file, &outcome.checked()).map(|_| ()),
+                false => Ok(()),
+            };
             // A list of someone else's in the way must not spoil the picture that was just drawn.
             let listed = review::write_review(file, &outcome.checked());
             on_done(Pass::Checked {
@@ -59,7 +73,7 @@ fn pass(file: &Path, options: &Options, on_done: &mut impl FnMut(Pass)) {
                 findings: outcome.findings,
                 ran: outcome.ran,
             });
-            if let Err(why) = listed {
+            if let Err(why) = listed.and(viewed) {
                 on_done(Pass::Failed(report::lines(&why)));
             }
         }
@@ -74,8 +88,12 @@ fn pass(file: &Path, options: &Options, on_done: &mut impl FnMut(Pass)) {
             let message = format!("{name}{at}: {}", report::lines(&message));
             on_done(Pass::Failed(message.clone()));
             let banner = with_banner(write::last(&svg).as_deref(), std::slice::from_ref(&message));
-            let marked =
-                write::named(&svg, banner.as_bytes()).and_then(|()| review::stale(file, &message));
+            let marked = write::named(&svg, banner.as_bytes())
+                .and_then(|()| match with_views {
+                    true => review::stale_views(file, &message),
+                    false => Ok(()),
+                })
+                .and_then(|()| review::stale(file, &message));
             if let Err(why) = marked {
                 on_done(Pass::Failed(report::lines(&why)));
             }
@@ -99,11 +117,17 @@ fn stopped(wait: Duration, stop: &AtomicBool) -> bool {
 }
 
 /// Draws the design now and again on each save, until `stop` is set.
-pub fn watch(file: &Path, options: &Options, mut on_done: impl FnMut(Pass), stop: &AtomicBool) {
+pub fn watch(
+    file: &Path,
+    options: &Options,
+    views: bool,
+    mut on_done: impl FnMut(Pass),
+    stop: &AtomicBool,
+) {
     // Looked at before each pass, so that a save during one gets another.
     let mut seen = stamp(file);
     if seen.is_some() {
-        pass(file, options, &mut on_done);
+        pass(file, options, views, &mut on_done);
     }
     while !stopped(LOOK, stop) {
         let mut now = stamp(file);
@@ -122,7 +146,7 @@ pub fn watch(file: &Path, options: &Options, mut on_done: impl FnMut(Pass), stop
         }
         seen = now;
         if seen.is_some() {
-            pass(file, options, &mut on_done);
+            pass(file, options, views, &mut on_done);
         }
     }
 }
