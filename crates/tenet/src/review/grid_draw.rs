@@ -7,9 +7,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
 
 use super::context::status_of;
-use super::context_draw::{
-    Rect, badge, circle, label_of as label_of_numbers, lines_of, place_labels,
-};
+use super::context_draw::{Rect, badge, circle, label_of as label_of_numbers, place_labels};
 use super::crossings;
 use super::grid::{Bar, Model, Placed};
 use super::journeys::{self, Flows};
@@ -224,7 +222,7 @@ fn path_of(points: &[(f64, f64)], uprights: &[(f64, f64, f64)]) -> String {
                 })
                 .map(|u| u.0)
                 .collect();
-            crossed.sort_by(|a, b| (way * (a - b)).total_cmp(&0.0));
+            crossed.sort_by(|a, b| (way * a).total_cmp(&(way * b)));
             let mut last: Option<f64> = None;
             for x in crossed {
                 if last.is_some_and(|l| (x - l).abs() < 2.0 * HOP) {
@@ -284,7 +282,7 @@ fn draw_lines(
         *turn += 1;
         let name = style.name.replacen(' ', "-", 1);
         let words = format!("{}{}", style.sign, c.protocol);
-        let words = words.trim();
+        let words = words.trim_matches(crate::draw::shapes::is_space);
         let others: Vec<(f64, f64, f64)> = uprights
             .iter()
             .enumerate()
@@ -756,7 +754,7 @@ pub(super) fn flow_zones(
     let widest = sizes.iter().map(|s| s.width).fold(0.0, f64::max);
     let tallest = sizes.iter().map(|s| s.height).fold(0.0, f64::max);
 
-    let mut under = |placed: &Placed, width: f64, from: f64| {
+    let mut under = |placed: &Placed, _: f64, from: f64| {
         let dots = placed.lines.iter().zip(&connections).flat_map(|(line, c)| {
             passes(&line.points, &placed.bars, &c.firewalls)
                 .into_iter()
@@ -800,7 +798,7 @@ pub(super) fn flow_zones(
         let mut said = Vec::new();
         let mut y = from + 4.0;
         let put = |said: &mut Vec<String>, y: &mut f64, content: &str, x, attrs: &str, size| {
-            for row in lines_of(content, size, width - x - MARGIN) {
+            for row in wrap_row(content) {
                 said.push(svg_text(x, *y, &row, attrs, size));
                 *y += 16.0;
             }

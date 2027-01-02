@@ -206,12 +206,13 @@ fn run(asked: &Asked, command: Command, against: &Against) -> u8 {
             }
             let banner =
                 draw::with_banner(write::last(&svg).as_deref(), std::slice::from_ref(&message));
-            let marked = write::named(&svg, banner.as_bytes())
-                .and_then(|()| match asked.args.has("--views") {
-                    true => review::stale_views(&asked.file, &message),
-                    false => Ok(()),
-                })
-                .and_then(|()| review::stale(&asked.file, &message));
+            // The lists and pictures are marked even where the main picture cannot be.
+            let drawn = write::named(&svg, banner.as_bytes());
+            let viewed = match asked.args.has("--views") {
+                true => review::stale_views(&asked.file, &message),
+                false => Ok(()),
+            };
+            let marked = drawn.and(viewed).and(review::stale(&asked.file, &message));
             return match marked {
                 Ok(()) if design => 1,
                 Ok(()) => 2,
@@ -231,9 +232,13 @@ fn run(asked: &Asked, command: Command, against: &Against) -> u8 {
     for line in &outcome.not_yet {
         eprintln!("{line}");
     }
-    if !comparing && let Err(why) = review::write_review(&asked.file, &outcome.checked()) {
-        eprintln!("{}", report::lines(&why));
-        return 2;
+    // A list in the way must not leave the views of an earlier run looking current.
+    let listed = match comparing {
+        true => Ok(()),
+        false => review::write_review(&asked.file, &outcome.checked()),
+    };
+    if let Err(why) = &listed {
+        eprintln!("{}", report::lines(why));
     }
     // After the findings: a view that cannot be made must not hide them.
     if asked.args.has("--views") {
@@ -248,7 +253,7 @@ fn run(asked: &Asked, command: Command, against: &Against) -> u8 {
             }
         }
     }
-    if !outcome.ran {
+    if !outcome.ran || listed.is_err() {
         return 2;
     }
     let unverified = match asked.args.has("--strict") {

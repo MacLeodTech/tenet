@@ -167,6 +167,11 @@ CASES.push(
     'flow-style: [context, zones]\nflows:\n  - {unique-id: a, transitions: [{relationship-unique-id: uses, description: x}]}\n'},
 );
 
+CASES.push(
+  {name: 'a long step under the journey grid', design: shop('zones', [flowed('order', 'user -> web:   The customer opens the shop and puts several things into the basket before deciding which of them to pay for today and which to keep  ')]), findings: []},
+  {name: 'protocols that end in what only one side calls a space', design: design({connects: '  - web -> db: "odd\\u0085"\n  - user -> api: "bom\\uFEFF"\n'}), findings: []},
+);
+
 // ---- views ------------------------------------------------------------------------------------------------------------
 
 const grouped = (nodes, connects) => `title: "Estate"\nnodes:\n${nodes.map(n => `  ${n}\n`).join('')}connects:\n${connects.map(c => `  - ${c}\n`).join('')}`;

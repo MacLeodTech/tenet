@@ -17038,6 +17038,900 @@
   }
  },
  {
+  "name": "a long step under the journey grid",
+  "arch": {
+   "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+   "title": "Shop",
+   "flow-style": "zones",
+   "flows": [
+    {
+     "unique-id": "order",
+     "name": "order",
+     "description": "order",
+     "transitions": [
+      {
+       "relationship-unique-id": "r-user-web",
+       "sequence-number": 1,
+       "description": "The customer opens the shop and puts several things into the basket before deciding which of them to pay for today and which to keep",
+       "direction": "source-to-destination"
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "unique-id": "user",
+     "node-type": "actor",
+     "name": "user",
+     "description": "user",
+     "zone": "internet"
+    },
+    {
+     "unique-id": "web",
+     "node-type": "service",
+     "name": "web",
+     "description": "web",
+     "environment": "prod",
+     "zone": "dmz"
+    },
+    {
+     "unique-id": "api",
+     "node-type": "service",
+     "name": "api",
+     "description": "api",
+     "environment": "prod",
+     "zone": "app"
+    },
+    {
+     "unique-id": "db",
+     "node-type": "database",
+     "name": "db",
+     "description": "db",
+     "environment": "prod",
+     "zone": "data"
+    },
+    {
+     "unique-id": "partner",
+     "node-type": "system",
+     "name": "partner",
+     "description": "partner",
+     "zone": "external"
+    },
+    {
+     "unique-id": "edge",
+     "node-type": "network",
+     "name": "edge",
+     "description": "edge",
+     "guards": [
+      "internet",
+      "dmz"
+     ]
+    },
+    {
+     "unique-id": "inner",
+     "node-type": "network",
+     "name": "inner",
+     "description": "inner",
+     "guards": [
+      "dmz",
+      "app"
+     ]
+    }
+   ],
+   "relationships": [
+    {
+     "unique-id": "r-user-web",
+     "relationship-type": {
+      "connects": {
+       "source": {
+        "node": "user"
+       },
+       "destination": {
+        "node": "web"
+       }
+      }
+     },
+     "protocol": "HTTPS",
+     "metadata": [
+      {
+       "tenet-crossing": [
+        {
+         "from": {
+          "id": "user",
+          "zone": "internet",
+          "environment": null,
+          "cloud": null,
+          "production": false,
+          "shared": false,
+          "dmz": false
+         },
+         "to": {
+          "id": "web",
+          "zone": "dmz",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": true
+         },
+         "borders": [
+          [
+           "internet",
+           "dmz"
+          ]
+         ],
+         "firewalls": [
+          "edge"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "unique-id": "r-web-api",
+     "relationship-type": {
+      "connects": {
+       "source": {
+        "node": "web"
+       },
+       "destination": {
+        "node": "api"
+       }
+      }
+     },
+     "protocol": "HTTPS",
+     "metadata": [
+      {
+       "tenet-crossing": [
+        {
+         "from": {
+          "id": "web",
+          "zone": "dmz",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": true
+         },
+         "to": {
+          "id": "api",
+          "zone": "app",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "borders": [
+          [
+           "dmz",
+           "app"
+          ]
+         ],
+         "firewalls": [
+          "inner"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "unique-id": "r-api-db",
+     "relationship-type": {
+      "connects": {
+       "source": {
+        "node": "api"
+       },
+       "destination": {
+        "node": "db"
+       }
+      }
+     },
+     "protocol": "PostgreSQL",
+     "metadata": [
+      {
+       "tenet-crossing": [
+        {
+         "from": {
+          "id": "api",
+          "zone": "app",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "to": {
+          "id": "db",
+          "zone": "data",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "borders": [
+          [
+           "app",
+           "data"
+          ]
+         ],
+         "firewalls": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "unique-id": "r-api-partner",
+     "relationship-type": {
+      "connects": {
+       "source": {
+        "node": "api"
+       },
+       "destination": {
+        "node": "partner"
+       }
+      }
+     },
+     "protocol": "HTTPS",
+     "metadata": [
+      {
+       "tenet-crossing": [
+        {
+         "from": {
+          "id": "api",
+          "zone": "app",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "to": {
+          "id": "partner",
+          "zone": "external",
+          "environment": null,
+          "cloud": null,
+          "production": false,
+          "shared": false,
+          "dmz": false
+         },
+         "borders": [
+          [
+           "app",
+           "external"
+          ]
+         ],
+         "firewalls": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "unique-id": "r-api-api",
+     "relationship-type": {
+      "connects": {
+       "source": {
+        "node": "api"
+       },
+       "destination": {
+        "node": "api"
+       }
+      }
+     },
+     "protocol": "poll",
+     "metadata": [
+      {
+       "tenet-crossing": [
+        {
+         "from": {
+          "id": "api",
+          "zone": "app",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "to": {
+          "id": "api",
+          "zone": "app",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "borders": [],
+         "firewalls": []
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "metadata": [
+    {
+     "tenet-zones": {
+      "environments": [
+       {
+        "id": "prod",
+        "name": "Production",
+        "production": true,
+        "shared": false
+       },
+       {
+        "id": "test",
+        "name": "test",
+        "production": false,
+        "shared": false
+       }
+      ],
+      "zones": [
+       {
+        "id": "dmz",
+        "name": "DMZ",
+        "cloud": null,
+        "dmz": true
+       },
+       {
+        "id": "app",
+        "name": "App",
+        "cloud": null,
+        "dmz": false
+       },
+       {
+        "id": "data",
+        "name": "Data",
+        "cloud": null,
+        "dmz": false
+       }
+      ],
+      "places": {
+       "user": {
+        "zone": "internet",
+        "environment": null,
+        "cloud": null,
+        "production": false,
+        "shared": false,
+        "dmz": false
+       },
+       "web": {
+        "zone": "dmz",
+        "environment": "prod",
+        "cloud": null,
+        "production": true,
+        "shared": false,
+        "dmz": true
+       },
+       "api": {
+        "zone": "app",
+        "environment": "prod",
+        "cloud": null,
+        "production": true,
+        "shared": false,
+        "dmz": false
+       },
+       "db": {
+        "zone": "data",
+        "environment": "prod",
+        "cloud": null,
+        "production": true,
+        "shared": false,
+        "dmz": false
+       },
+       "partner": {
+        "zone": "external",
+        "environment": null,
+        "cloud": null,
+        "production": false,
+        "shared": false,
+        "dmz": false
+       }
+      },
+      "firewalls": [
+       {
+        "id": "edge",
+        "guards": [
+         "internet",
+         "dmz"
+        ],
+        "environment": null
+       },
+       {
+        "id": "inner",
+        "guards": [
+         "dmz",
+         "app"
+        ],
+        "environment": null
+       }
+      ]
+     }
+    }
+   ],
+   "$id": "https://example.invalid/design.architecture.json"
+  },
+  "findings": [],
+  "ran": true,
+  "repoChecks": false,
+  "blocks": [],
+  "files": {
+   "design.crossings.md": "<!--tenet-crossings design-->\n# Shop: border crossings\n\n\"Design rules\" is what the design satisfies. No firewall's real rules are read, so each is to validate.\n\n## Border crossings\n\n| From | To | Protocol | Firewall | Design rules | Real firewall | Why |\n|---|---|---|---|---|---|---|\n| user | web (Production) | HTTPS | edge | to validate | to validate | no zone rule checks it |\n| web (Production) | api (Production) | HTTPS | inner | to validate | to validate | no zone rule checks it |\n| api (Production) | db (Production) | PostgreSQL | none | to validate | to validate | no zone rule checks it |\n| api (Production) | partner | HTTPS | none | to validate | to validate | no zone rule checks it |\n\n## Firewall rules to validate\n\n### edge\n\n- user → web (Production) (HTTPS)\n\n### inner\n\n- web (Production) → api (Production) (HTTPS)\n\n## To validate, by control\n\nNothing was left unverified by the checks that ran.\n",
+   "design.flow-zones.order.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"654\" height=\"636\" viewBox=\"0 0 654 636\">\n<defs><marker id=\"grid-failed\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto-start-reverse\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#C0392B\"/></marker><marker id=\"grid-to-validate\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto-start-reverse\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#8A6D00\"/></marker><marker id=\"grid-waived\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto-start-reverse\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#6B7280\"/></marker><marker id=\"grid-plain\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto-start-reverse\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#6B7280\"/></marker></defs>\n<style>.tenet-line:hover .tenet-run{stroke-width:4}.tenet-line:hover text{font-weight:bold}</style>\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n<text x=\"20\" y=\"30\" font-family=\"sans-serif\" font-size=\"19\" class=\"tenet-title\" font-weight=\"bold\" fill=\"#111111\">order</text>\n<text x=\"20\" y=\"48\" font-family=\"sans-serif\" font-size=\"12\" class=\"tenet-subtitle\" fill=\"#555555\">Environments and zones: this journey</text>\n<g transform=\"translate(20 62)\">\n<rect x=\"154\" y=\"0\" width=\"212\" height=\"418\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#D1D5DB\"/><text x=\"260\" y=\"20\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" font-weight=\"bold\" fill=\"#111111\">Production</text>\n<rect x=\"390\" y=\"0\" width=\"200\" height=\"418\" rx=\"10\" fill=\"#F7F8FA\" stroke=\"#D1D5DB\"/><text x=\"490\" y=\"20\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" font-weight=\"bold\" fill=\"#111111\">test</text>\n<text x=\"0\" y=\"104\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">Internet</text>\n<text x=\"0\" y=\"238\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">DMZ</text>\n<text x=\"0\" y=\"360\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">App</text>\n\n\n<g class=\"tenet-bar\" data-for=\"edge\"><rect x=\"130\" y=\"152\" width=\"484\" height=\"14\" rx=\"3\" fill=\"#FDE8E8\" stroke=\"#B4453B\"/><text x=\"606\" y=\"163\" font-family=\"sans-serif\" font-size=\"10\" text-anchor=\"end\" fill=\"#8A2F27\" font-weight=\"bold\">edge</text></g>\n<g class=\"tenet-bar\" data-for=\"inner\"><rect x=\"130\" y=\"286\" width=\"484\" height=\"14\" rx=\"3\" fill=\"#FDE8E8\" stroke=\"#B4453B\"/><text x=\"606\" y=\"297\" font-family=\"sans-serif\" font-size=\"10\" text-anchor=\"end\" fill=\"#8A2F27\" font-weight=\"bold\">inner</text></g>\n<g class=\"tenet-line\" data-for=\"r-user-web\" data-result=\"to validate\"><title>user → web</title><path d=\"M372 134 L372 180 L260 180 L260 208\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M372 134 L372 180 L260 180 L260 208\" fill=\"none\" stroke=\"#8A6D00\" stroke-width=\"1.8\" stroke-dasharray=\"4 3\" marker-end=\"url(#grid-to-validate)\"/><circle class=\"tenet-pass\" data-for=\"edge\" cx=\"372\" cy=\"159\" r=\"4\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"1.5\"/><text x=\"264\" y=\"203\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"start\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">?</text></g>\n<g class=\"calm-node\" data-node-id=\"user\"><title>user</title><g class=\"tenet-shape\" fill=\"#EAF2FB\" stroke=\"#2A62A3\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><rect x=\"282\" y=\"74\" width=\"180\" height=\"60\" rx=\"30\"/></g><g transform=\"translate(308 92) scale(1.5)\" fill=\"none\" stroke=\"#2A62A3\" color=\"#2A62A3\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><circle cx=\"8\" cy=\"5\" r=\"2.8\"/><path d=\"M2.8 14c0-3 2.3-5 5.2-5s5.2 2 5.2 5\"/></g><text x=\"340\" y=\"101\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">user</text><text x=\"340\" y=\"115\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">Person</text></g>\n<g class=\"calm-node\" data-node-id=\"web\"><title>web</title><g class=\"tenet-shape\" fill=\"#FDF1E7\" stroke=\"#A64B0B\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><rect x=\"170\" y=\"208\" width=\"180\" height=\"60\" rx=\"6\"/></g><g transform=\"translate(182 226) scale(1.5)\" fill=\"none\" stroke=\"#A64B0B\" color=\"#A64B0B\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><circle cx=\"8\" cy=\"8\" r=\"2.2\"/><path d=\"M8 1.8v2.4M8 11.8v2.4M1.8 8h2.4M11.8 8h2.4M3.6 3.6l1.7 1.7M10.7 10.7l1.7 1.7M3.6 12.4l1.7-1.7M10.7 5.3l1.7-1.7\"/></g><text x=\"214\" y=\"235\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">web</text><text x=\"214\" y=\"249\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">Service</text></g>\n<circle cx=\"316\" cy=\"180\" r=\"9\" fill=\"#8A6D00\"/><text x=\"316\" y=\"183.5\" font-family=\"sans-serif\" font-size=\"10\" text-anchor=\"middle\" font-weight=\"bold\" fill=\"#FFFFFF\">1</text>\n</g>\n<text x=\"20\" y=\"512\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#555555\">A dot is where a step passes a firewall. A line without one only crosses that firewall on the page.</text>\n<text x=\"20\" y=\"532\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#555555\">The repository was not checked</text>\n<text x=\"20\" y=\"548\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#555555\">✖ failed, ? to validate, ✔ met. A step with no mark has nothing checking it.</text>\n<circle cx=\"29\" cy=\"568\" r=\"9\" fill=\"#8A6D00\"/><text x=\"29\" y=\"571.5\" font-family=\"sans-serif\" font-size=\"10\" text-anchor=\"middle\" font-weight=\"bold\" fill=\"#FFFFFF\">1</text>\n<text x=\"46\" y=\"572\" font-family=\"sans-serif\" font-size=\"11.5\" fill=\"#111111\">user → web (Production): The customer opens the shop and puts several things into the basket before deciding </text>\n<text x=\"46\" y=\"588\" font-family=\"sans-serif\" font-size=\"11.5\" fill=\"#111111\">which of them to pay for today and which to keep</text>\n<text x=\"46\" y=\"604\" font-family=\"sans-serif\" font-size=\"11.5\" fill=\"#555555\">HTTPS · passes edge · ? to validate</text>\n<!--tenet-flow-zones design order-->\n</svg>\n",
+   "design.flows.md": "<!-- tenet-flows design -->\n# Shop: journeys\n\nThe repository was not checked.\n\n## order\n\n| Step | From | To | What happens | Protocol | Firewall | Result | Why |\n|---|---|---|---|---|---|---|---|\n| 1 | user | web (Production) | The customer opens the shop and puts several things into the basket before deciding which of them to pay for today and which to keep | HTTPS | edge | to validate | no zone rule checks it |\n\n## Connections no journey explains\n\n- web (Production) → api (Production) (HTTPS)\n- api (Production) → db (Production) (PostgreSQL)\n- api (Production) → partner (HTTPS)\n- api (Production) → api (Production) (poll)\n",
+   "design.zones.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"654\" height=\"834\" viewBox=\"0 0 654 834\">\n<defs><marker id=\"grid-failed\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#C0392B\"/></marker><marker id=\"grid-to-validate\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#8A6D00\"/></marker><marker id=\"grid-waived\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#6B7280\"/></marker><marker id=\"grid-plain\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#6B7280\"/></marker></defs>\n<style>.tenet-line:hover .tenet-run{stroke-width:4}.tenet-line:hover text{font-weight:bold}</style>\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n<text x=\"20\" y=\"30\" font-family=\"sans-serif\" font-size=\"19\" class=\"tenet-title\" font-weight=\"bold\" fill=\"#111111\">Shop</text>\n<text x=\"20\" y=\"48\" font-family=\"sans-serif\" font-size=\"12\" class=\"tenet-subtitle\" fill=\"#555555\">Environments and zones</text>\n<g transform=\"translate(20 62)\">\n<rect x=\"154\" y=\"0\" width=\"212\" height=\"692\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#D1D5DB\"/><text x=\"260\" y=\"20\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" font-weight=\"bold\" fill=\"#111111\">Production</text>\n<rect x=\"390\" y=\"0\" width=\"200\" height=\"692\" rx=\"10\" fill=\"#F7F8FA\" stroke=\"#D1D5DB\"/><text x=\"490\" y=\"20\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" font-weight=\"bold\" fill=\"#111111\">test</text>\n<text x=\"0\" y=\"104\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">Internet</text>\n<text x=\"0\" y=\"238\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">DMZ</text>\n<text x=\"0\" y=\"372\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">App</text>\n<text x=\"0\" y=\"503\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">Data</text>\n<text x=\"0\" y=\"622\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">Third parties</text>\n\n\n<g class=\"tenet-bar\" data-for=\"edge\"><rect x=\"130\" y=\"152\" width=\"484\" height=\"14\" rx=\"3\" fill=\"#FDE8E8\" stroke=\"#B4453B\"/><text x=\"606\" y=\"163\" font-family=\"sans-serif\" font-size=\"10\" text-anchor=\"end\" fill=\"#8A2F27\" font-weight=\"bold\">edge</text></g>\n<g class=\"tenet-bar\" data-for=\"inner\"><rect x=\"130\" y=\"286\" width=\"484\" height=\"14\" rx=\"3\" fill=\"#FDE8E8\" stroke=\"#B4453B\"/><text x=\"606\" y=\"297\" font-family=\"sans-serif\" font-size=\"10\" text-anchor=\"end\" fill=\"#8A2F27\" font-weight=\"bold\">inner</text></g>\n<g class=\"tenet-line\" data-for=\"r-user-web\" data-result=\"to validate\"><title>user → web (HTTPS)</title><path d=\"M372 134 L372 180 L260 180 L260 208\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M372 134 L372 180 L260 180 L260 208\" fill=\"none\" stroke=\"#8A6D00\" stroke-width=\"1.8\" stroke-dasharray=\"4 3\" marker-end=\"url(#grid-to-validate)\"/><circle class=\"tenet-pass\" data-for=\"edge\" cx=\"372\" cy=\"159\" r=\"4\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"1.5\"/><text x=\"264\" y=\"203\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"start\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">? HTTPS</text></g>\n<g class=\"tenet-line\" data-for=\"r-web-api\" data-result=\"to validate\"><title>web → api (HTTPS)</title><path d=\"M260 268 L260 314 L263 314 L263 342\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M260 268 L260 314 L263 314 L263 342\" fill=\"none\" stroke=\"#8A6D00\" stroke-width=\"1.8\" stroke-dasharray=\"4 3\" marker-end=\"url(#grid-to-validate)\"/><circle class=\"tenet-pass\" data-for=\"inner\" cx=\"260\" cy=\"293\" r=\"4\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"1.5\"/><text x=\"267\" y=\"337\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"start\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">? HTTPS</text></g>\n<g class=\"tenet-line\" data-for=\"r-api-db\" data-result=\"to validate\"><title>api → db (PostgreSQL)</title><path d=\"M230 402 L230 430 L260 430 L260 470\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M230 402 L230 430 L260 430 L260 470\" fill=\"none\" stroke=\"#8A6D00\" stroke-width=\"1.8\" stroke-dasharray=\"4 3\" marker-end=\"url(#grid-to-validate)\"/><text x=\"264\" y=\"465\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"start\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">? PostgreSQL</text></g>\n<g class=\"tenet-line\" data-for=\"r-api-partner\" data-result=\"to validate\"><title>api → partner (HTTPS)</title><path d=\"M290 402 L290 442 L378 442 L378 564 L372 564 L372 592\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M290 402 L290 442 L378 442 L378 564 L372 564 L372 592\" fill=\"none\" stroke=\"#8A6D00\" stroke-width=\"1.8\" stroke-dasharray=\"4 3\" marker-end=\"url(#grid-to-validate)\"/><text x=\"376\" y=\"587\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"start\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">? HTTPS</text></g>\n<g class=\"tenet-line\" data-for=\"r-api-api\" data-result=\"met\"><title>api → api (poll)</title><path d=\"M170 372 L350 372\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M170 372 L350 372\" fill=\"none\" stroke=\"#6B7280\" stroke-width=\"1.4\" marker-end=\"url(#grid-plain)\"/><text x=\"260\" y=\"368\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"middle\" fill=\"#6B7280\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">poll</text></g>\n<g class=\"calm-node\" data-node-id=\"user\"><title>user</title><g class=\"tenet-shape\" fill=\"#EAF2FB\" stroke=\"#2A62A3\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><rect x=\"282\" y=\"74\" width=\"180\" height=\"60\" rx=\"30\"/></g><g transform=\"translate(308 92) scale(1.5)\" fill=\"none\" stroke=\"#2A62A3\" color=\"#2A62A3\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><circle cx=\"8\" cy=\"5\" r=\"2.8\"/><path d=\"M2.8 14c0-3 2.3-5 5.2-5s5.2 2 5.2 5\"/></g><text x=\"340\" y=\"101\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">user</text><text x=\"340\" y=\"115\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">Person</text></g>\n<g class=\"calm-node\" data-node-id=\"web\"><title>web</title><g class=\"tenet-shape\" fill=\"#FDF1E7\" stroke=\"#A64B0B\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><rect x=\"170\" y=\"208\" width=\"180\" height=\"60\" rx=\"6\"/></g><g transform=\"translate(182 226) scale(1.5)\" fill=\"none\" stroke=\"#A64B0B\" color=\"#A64B0B\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><circle cx=\"8\" cy=\"8\" r=\"2.2\"/><path d=\"M8 1.8v2.4M8 11.8v2.4M1.8 8h2.4M11.8 8h2.4M3.6 3.6l1.7 1.7M10.7 10.7l1.7 1.7M3.6 12.4l1.7-1.7M10.7 5.3l1.7-1.7\"/></g><text x=\"214\" y=\"235\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">web</text><text x=\"214\" y=\"249\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">Service</text></g>\n<g class=\"calm-node\" data-node-id=\"api\"><title>api</title><g class=\"tenet-shape\" fill=\"#FDF1E7\" stroke=\"#A64B0B\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><rect x=\"170\" y=\"342\" width=\"180\" height=\"60\" rx=\"6\"/></g><g transform=\"translate(182 360) scale(1.5)\" fill=\"none\" stroke=\"#A64B0B\" color=\"#A64B0B\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><circle cx=\"8\" cy=\"8\" r=\"2.2\"/><path d=\"M8 1.8v2.4M8 11.8v2.4M1.8 8h2.4M11.8 8h2.4M3.6 3.6l1.7 1.7M10.7 10.7l1.7 1.7M3.6 12.4l1.7-1.7M10.7 5.3l1.7-1.7\"/></g><text x=\"214\" y=\"369\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">api</text><text x=\"214\" y=\"383\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">Service</text></g>\n<g class=\"calm-node\" data-node-id=\"db\"><title>db</title><g class=\"tenet-shape\" fill=\"#F5ECF9\" stroke=\"#7D3C98\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><path d=\"M170 478v50a90 8 0 0 0 180 0v-50\"/><ellipse cx=\"260\" cy=\"478\" rx=\"90\" ry=\"8\"/></g><g transform=\"translate(182 495) scale(1.5)\" fill=\"none\" stroke=\"#7D3C98\" color=\"#7D3C98\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><ellipse cx=\"8\" cy=\"4\" rx=\"5\" ry=\"2\"/><path d=\"M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2\"/></g><text x=\"214\" y=\"504\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">db</text><text x=\"214\" y=\"518\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">Database</text></g>\n<g class=\"calm-node\" data-node-id=\"partner\"><title>partner</title><g class=\"tenet-shape\" fill=\"#F3F4F6\" stroke=\"#4B5563\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><rect x=\"282\" y=\"592\" width=\"180\" height=\"60\" rx=\"6\"/></g><g transform=\"translate(294 610) scale(1.5)\" fill=\"none\" stroke=\"#4B5563\" color=\"#4B5563\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><rect x=\"2\" y=\"2\" width=\"12\" height=\"12\" rx=\"2\"/><rect x=\"5\" y=\"5\" width=\"6\" height=\"6\"/></g><text x=\"326\" y=\"619\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">partner</text><text x=\"326\" y=\"633\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">System</text></g>\n</g>\n<text x=\"20\" y=\"786\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#555555\">Red ✖ breaks a rule. Amber dashed ? is for a person to validate. A firewall&apos;s own rules are not read.</text>\n<text x=\"20\" y=\"802\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#555555\">A dot is where a connection passes a firewall. A line without one only crosses that firewall on the page.</text>\n<text x=\"20\" y=\"818\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#555555\">A firewall of one environment is solid there and dashed beyond, where connections from outside pass it.</text>\n<!--tenet-grid design -->\n</svg>\n"
+  }
+ },
+ {
+  "name": "protocols that end in what only one side calls a space",
+  "arch": {
+   "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+   "title": "Shop",
+   "nodes": [
+    {
+     "unique-id": "user",
+     "node-type": "actor",
+     "name": "user",
+     "description": "user",
+     "zone": "internet"
+    },
+    {
+     "unique-id": "web",
+     "node-type": "service",
+     "name": "web",
+     "description": "web",
+     "environment": "prod",
+     "zone": "dmz"
+    },
+    {
+     "unique-id": "api",
+     "node-type": "service",
+     "name": "api",
+     "description": "api",
+     "environment": "prod",
+     "zone": "app"
+    },
+    {
+     "unique-id": "db",
+     "node-type": "database",
+     "name": "db",
+     "description": "db",
+     "environment": "prod",
+     "zone": "data"
+    },
+    {
+     "unique-id": "partner",
+     "node-type": "system",
+     "name": "partner",
+     "description": "partner",
+     "zone": "external"
+    },
+    {
+     "unique-id": "edge",
+     "node-type": "network",
+     "name": "edge",
+     "description": "edge",
+     "guards": [
+      "internet",
+      "dmz"
+     ]
+    },
+    {
+     "unique-id": "inner",
+     "node-type": "network",
+     "name": "inner",
+     "description": "inner",
+     "guards": [
+      "dmz",
+      "app"
+     ]
+    }
+   ],
+   "relationships": [
+    {
+     "unique-id": "r-user-web",
+     "relationship-type": {
+      "connects": {
+       "source": {
+        "node": "user"
+       },
+       "destination": {
+        "node": "web"
+       }
+      }
+     },
+     "protocol": "HTTPS",
+     "metadata": [
+      {
+       "tenet-crossing": [
+        {
+         "from": {
+          "id": "user",
+          "zone": "internet",
+          "environment": null,
+          "cloud": null,
+          "production": false,
+          "shared": false,
+          "dmz": false
+         },
+         "to": {
+          "id": "web",
+          "zone": "dmz",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": true
+         },
+         "borders": [
+          [
+           "internet",
+           "dmz"
+          ]
+         ],
+         "firewalls": [
+          "edge"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "unique-id": "r-web-api",
+     "relationship-type": {
+      "connects": {
+       "source": {
+        "node": "web"
+       },
+       "destination": {
+        "node": "api"
+       }
+      }
+     },
+     "protocol": "HTTPS",
+     "metadata": [
+      {
+       "tenet-crossing": [
+        {
+         "from": {
+          "id": "web",
+          "zone": "dmz",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": true
+         },
+         "to": {
+          "id": "api",
+          "zone": "app",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "borders": [
+          [
+           "dmz",
+           "app"
+          ]
+         ],
+         "firewalls": [
+          "inner"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "unique-id": "r-api-db",
+     "relationship-type": {
+      "connects": {
+       "source": {
+        "node": "api"
+       },
+       "destination": {
+        "node": "db"
+       }
+      }
+     },
+     "protocol": "PostgreSQL",
+     "metadata": [
+      {
+       "tenet-crossing": [
+        {
+         "from": {
+          "id": "api",
+          "zone": "app",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "to": {
+          "id": "db",
+          "zone": "data",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "borders": [
+          [
+           "app",
+           "data"
+          ]
+         ],
+         "firewalls": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "unique-id": "r-api-partner",
+     "relationship-type": {
+      "connects": {
+       "source": {
+        "node": "api"
+       },
+       "destination": {
+        "node": "partner"
+       }
+      }
+     },
+     "protocol": "HTTPS",
+     "metadata": [
+      {
+       "tenet-crossing": [
+        {
+         "from": {
+          "id": "api",
+          "zone": "app",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "to": {
+          "id": "partner",
+          "zone": "external",
+          "environment": null,
+          "cloud": null,
+          "production": false,
+          "shared": false,
+          "dmz": false
+         },
+         "borders": [
+          [
+           "app",
+           "external"
+          ]
+         ],
+         "firewalls": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "unique-id": "r-web-db",
+     "relationship-type": {
+      "connects": {
+       "source": {
+        "node": "web"
+       },
+       "destination": {
+        "node": "db"
+       }
+      }
+     },
+     "protocol": "odd",
+     "metadata": [
+      {
+       "tenet-crossing": [
+        {
+         "from": {
+          "id": "web",
+          "zone": "dmz",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": true
+         },
+         "to": {
+          "id": "db",
+          "zone": "data",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "borders": [
+          [
+           "dmz",
+           "data"
+          ]
+         ],
+         "firewalls": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "unique-id": "r-user-api",
+     "relationship-type": {
+      "connects": {
+       "source": {
+        "node": "user"
+       },
+       "destination": {
+        "node": "api"
+       }
+      }
+     },
+     "protocol": "bom﻿",
+     "metadata": [
+      {
+       "tenet-crossing": [
+        {
+         "from": {
+          "id": "user",
+          "zone": "internet",
+          "environment": null,
+          "cloud": null,
+          "production": false,
+          "shared": false,
+          "dmz": false
+         },
+         "to": {
+          "id": "api",
+          "zone": "app",
+          "environment": "prod",
+          "cloud": null,
+          "production": true,
+          "shared": false,
+          "dmz": false
+         },
+         "borders": [
+          [
+           "internet",
+           "app"
+          ]
+         ],
+         "firewalls": []
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "metadata": [
+    {
+     "tenet-zones": {
+      "environments": [
+       {
+        "id": "prod",
+        "name": "Production",
+        "production": true,
+        "shared": false
+       },
+       {
+        "id": "test",
+        "name": "test",
+        "production": false,
+        "shared": false
+       }
+      ],
+      "zones": [
+       {
+        "id": "dmz",
+        "name": "DMZ",
+        "cloud": null,
+        "dmz": true
+       },
+       {
+        "id": "app",
+        "name": "App",
+        "cloud": null,
+        "dmz": false
+       },
+       {
+        "id": "data",
+        "name": "Data",
+        "cloud": null,
+        "dmz": false
+       }
+      ],
+      "places": {
+       "user": {
+        "zone": "internet",
+        "environment": null,
+        "cloud": null,
+        "production": false,
+        "shared": false,
+        "dmz": false
+       },
+       "web": {
+        "zone": "dmz",
+        "environment": "prod",
+        "cloud": null,
+        "production": true,
+        "shared": false,
+        "dmz": true
+       },
+       "api": {
+        "zone": "app",
+        "environment": "prod",
+        "cloud": null,
+        "production": true,
+        "shared": false,
+        "dmz": false
+       },
+       "db": {
+        "zone": "data",
+        "environment": "prod",
+        "cloud": null,
+        "production": true,
+        "shared": false,
+        "dmz": false
+       },
+       "partner": {
+        "zone": "external",
+        "environment": null,
+        "cloud": null,
+        "production": false,
+        "shared": false,
+        "dmz": false
+       }
+      },
+      "firewalls": [
+       {
+        "id": "edge",
+        "guards": [
+         "internet",
+         "dmz"
+        ],
+        "environment": null
+       },
+       {
+        "id": "inner",
+        "guards": [
+         "dmz",
+         "app"
+        ],
+        "environment": null
+       }
+      ]
+     }
+    }
+   ],
+   "$id": "https://example.invalid/design.architecture.json"
+  },
+  "findings": [],
+  "ran": true,
+  "repoChecks": false,
+  "blocks": [],
+  "files": {
+   "design.crossings.md": "<!--tenet-crossings design-->\n# Shop: border crossings\n\n\"Design rules\" is what the design satisfies. No firewall's real rules are read, so each is to validate.\n\n## Border crossings\n\n| From | To | Protocol | Firewall | Design rules | Real firewall | Why |\n|---|---|---|---|---|---|---|\n| user | web (Production) | HTTPS | edge | to validate | to validate | no zone rule checks it |\n| web (Production) | api (Production) | HTTPS | inner | to validate | to validate | no zone rule checks it |\n| api (Production) | db (Production) | PostgreSQL | none | to validate | to validate | no zone rule checks it |\n| api (Production) | partner | HTTPS | none | to validate | to validate | no zone rule checks it |\n| web (Production) | db (Production) | odd  | none | to validate | to validate | no zone rule checks it |\n| user | api (Production) | bom  | none | to validate | to validate | no zone rule checks it |\n\n## Firewall rules to validate\n\n### edge\n\n- user → web (Production) (HTTPS)\n\n### inner\n\n- web (Production) → api (Production) (HTTPS)\n\n## To validate, by control\n\nNothing was left unverified by the checks that ran.\n",
+   "design.zones.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"666\" height=\"882\" viewBox=\"0 0 666 882\">\n<defs><marker id=\"grid-failed\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#C0392B\"/></marker><marker id=\"grid-to-validate\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#8A6D00\"/></marker><marker id=\"grid-waived\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#6B7280\"/></marker><marker id=\"grid-plain\" markerWidth=\"9\" markerHeight=\"9\" refX=\"8\" refY=\"4.5\" orient=\"auto\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0L9 4.5L0 9z\" fill=\"#6B7280\"/></marker></defs>\n<style>.tenet-line:hover .tenet-run{stroke-width:4}.tenet-line:hover text{font-weight:bold}</style>\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n<text x=\"20\" y=\"30\" font-family=\"sans-serif\" font-size=\"19\" class=\"tenet-title\" font-weight=\"bold\" fill=\"#111111\">Shop</text>\n<text x=\"20\" y=\"48\" font-family=\"sans-serif\" font-size=\"12\" class=\"tenet-subtitle\" fill=\"#555555\">Environments and zones</text>\n<g transform=\"translate(20 62)\">\n<rect x=\"166\" y=\"0\" width=\"212\" height=\"740\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#D1D5DB\"/><text x=\"272\" y=\"20\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" font-weight=\"bold\" fill=\"#111111\">Production</text>\n<rect x=\"402\" y=\"0\" width=\"200\" height=\"740\" rx=\"10\" fill=\"#F7F8FA\" stroke=\"#D1D5DB\"/><text x=\"502\" y=\"20\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" font-weight=\"bold\" fill=\"#111111\">test</text>\n<text x=\"0\" y=\"104\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">Internet</text>\n<text x=\"0\" y=\"250\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">DMZ</text>\n<text x=\"0\" y=\"408\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">App</text>\n<text x=\"0\" y=\"551\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">Data</text>\n<text x=\"0\" y=\"670\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#111111\">Third parties</text>\n\n\n<g class=\"tenet-bar\" data-for=\"edge\"><rect x=\"130\" y=\"152\" width=\"496\" height=\"14\" rx=\"3\" fill=\"#FDE8E8\" stroke=\"#B4453B\"/><text x=\"618\" y=\"163\" font-family=\"sans-serif\" font-size=\"10\" text-anchor=\"end\" fill=\"#8A2F27\" font-weight=\"bold\">edge</text></g>\n<g class=\"tenet-bar\" data-for=\"inner\"><rect x=\"130\" y=\"298\" width=\"496\" height=\"14\" rx=\"3\" fill=\"#FDE8E8\" stroke=\"#B4453B\"/><text x=\"618\" y=\"309\" font-family=\"sans-serif\" font-size=\"10\" text-anchor=\"end\" fill=\"#8A2F27\" font-weight=\"bold\">inner</text></g>\n<g class=\"tenet-line\" data-for=\"r-user-web\" data-result=\"to validate\"><title>user → web (HTTPS)</title><path d=\"M354 134 L354 180 L272 180 L272 220\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M354 134 L354 180 L272 180 L272 220\" fill=\"none\" stroke=\"#8A6D00\" stroke-width=\"1.8\" stroke-dasharray=\"4 3\" marker-end=\"url(#grid-to-validate)\"/><circle class=\"tenet-pass\" data-for=\"edge\" cx=\"354\" cy=\"159\" r=\"4\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"1.5\"/><text x=\"276\" y=\"215\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"start\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">? HTTPS</text></g>\n<g class=\"tenet-line\" data-for=\"r-web-api\" data-result=\"to validate\"><title>web → api (HTTPS)</title><path d=\"M242 280 L242 326 L245 326 L245 378\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M242 280 L242 326 L245 326 L245 378\" fill=\"none\" stroke=\"#8A6D00\" stroke-width=\"1.8\" stroke-dasharray=\"4 3\" marker-end=\"url(#grid-to-validate)\"/><circle class=\"tenet-pass\" data-for=\"inner\" cx=\"242\" cy=\"305\" r=\"4\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"1.5\"/><text x=\"249\" y=\"373\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"start\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">? HTTPS</text></g>\n<g class=\"tenet-line\" data-for=\"r-api-db\" data-result=\"to validate\"><title>api → db (PostgreSQL)</title><path d=\"M242 438 L242 466 L245 466 L245 518\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M242 438 L242 466 L245 466 L245 518\" fill=\"none\" stroke=\"#8A6D00\" stroke-width=\"1.8\" stroke-dasharray=\"4 3\" marker-end=\"url(#grid-to-validate)\"/><text x=\"249\" y=\"513\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"start\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">? PostgreSQL</text></g>\n<g class=\"tenet-line\" data-for=\"r-api-partner\" data-result=\"to validate\"><title>api → partner (HTTPS)</title><path d=\"M302 438 L302 478 L390 478 L390 612 L384 612 L384 640\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M302 438 L302 478 L390 478 L390 612 L384 612 L384 640\" fill=\"none\" stroke=\"#8A6D00\" stroke-width=\"1.8\" stroke-dasharray=\"4 3\" marker-end=\"url(#grid-to-validate)\"/><text x=\"388\" y=\"635\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"start\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">? HTTPS</text></g>\n<g class=\"tenet-line\" data-for=\"r-web-db\" data-result=\"to validate\"><title>web → db (odd)</title><path d=\"M302 280 L302 338 L250 338 a5 5 0 0 0 -10 0 L159 338 a5 5 0 0 0 -10 0 L142 338 L142 490 L240 490 a5 5 0 0 1 10 0 L305 490 L305 518\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M302 280 L302 338 L250 338 a5 5 0 0 0 -10 0 L159 338 a5 5 0 0 0 -10 0 L142 338 L142 490 L240 490 a5 5 0 0 1 10 0 L305 490 L305 518\" fill=\"none\" stroke=\"#8A6D00\" stroke-width=\"1.8\" stroke-dasharray=\"4 3\" marker-end=\"url(#grid-to-validate)\"/><text x=\"309\" y=\"502\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"start\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">? odd</text></g>\n<g class=\"tenet-line\" data-for=\"r-user-api\" data-result=\"to validate\"><title>user → api (bom﻿)</title><path d=\"M414 134 L414 192 L277 192 a5 5 0 0 0 -10 0 L154 192 L154 350 L240 350 a5 5 0 0 1 10 0 L305 350 L305 378\" fill=\"none\" stroke=\"transparent\" stroke-width=\"9\"/><path class=\"tenet-run\" d=\"M414 134 L414 192 L277 192 a5 5 0 0 0 -10 0 L154 192 L154 350 L240 350 a5 5 0 0 1 10 0 L305 350 L305 378\" fill=\"none\" stroke=\"#8A6D00\" stroke-width=\"1.8\" stroke-dasharray=\"4 3\" marker-end=\"url(#grid-to-validate)\"/><text x=\"309\" y=\"362\" font-family=\"sans-serif\" font-size=\"9.5\" text-anchor=\"start\" fill=\"#8A6D00\" stroke=\"#fff\" stroke-width=\"3\" paint-order=\"stroke\">? bom</text></g>\n<g class=\"calm-node\" data-node-id=\"user\"><title>user</title><g class=\"tenet-shape\" fill=\"#EAF2FB\" stroke=\"#2A62A3\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><rect x=\"294\" y=\"74\" width=\"180\" height=\"60\" rx=\"30\"/></g><g transform=\"translate(320 92) scale(1.5)\" fill=\"none\" stroke=\"#2A62A3\" color=\"#2A62A3\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><circle cx=\"8\" cy=\"5\" r=\"2.8\"/><path d=\"M2.8 14c0-3 2.3-5 5.2-5s5.2 2 5.2 5\"/></g><text x=\"352\" y=\"101\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">user</text><text x=\"352\" y=\"115\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">Person</text></g>\n<g class=\"calm-node\" data-node-id=\"web\"><title>web</title><g class=\"tenet-shape\" fill=\"#FDF1E7\" stroke=\"#A64B0B\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><rect x=\"182\" y=\"220\" width=\"180\" height=\"60\" rx=\"6\"/></g><g transform=\"translate(194 238) scale(1.5)\" fill=\"none\" stroke=\"#A64B0B\" color=\"#A64B0B\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><circle cx=\"8\" cy=\"8\" r=\"2.2\"/><path d=\"M8 1.8v2.4M8 11.8v2.4M1.8 8h2.4M11.8 8h2.4M3.6 3.6l1.7 1.7M10.7 10.7l1.7 1.7M3.6 12.4l1.7-1.7M10.7 5.3l1.7-1.7\"/></g><text x=\"226\" y=\"247\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">web</text><text x=\"226\" y=\"261\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">Service</text></g>\n<g class=\"calm-node\" data-node-id=\"api\"><title>api</title><g class=\"tenet-shape\" fill=\"#FDF1E7\" stroke=\"#A64B0B\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><rect x=\"182\" y=\"378\" width=\"180\" height=\"60\" rx=\"6\"/></g><g transform=\"translate(194 396) scale(1.5)\" fill=\"none\" stroke=\"#A64B0B\" color=\"#A64B0B\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><circle cx=\"8\" cy=\"8\" r=\"2.2\"/><path d=\"M8 1.8v2.4M8 11.8v2.4M1.8 8h2.4M11.8 8h2.4M3.6 3.6l1.7 1.7M10.7 10.7l1.7 1.7M3.6 12.4l1.7-1.7M10.7 5.3l1.7-1.7\"/></g><text x=\"226\" y=\"405\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">api</text><text x=\"226\" y=\"419\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">Service</text></g>\n<g class=\"calm-node\" data-node-id=\"db\"><title>db</title><g class=\"tenet-shape\" fill=\"#F5ECF9\" stroke=\"#7D3C98\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><path d=\"M182 526v50a90 8 0 0 0 180 0v-50\"/><ellipse cx=\"272\" cy=\"526\" rx=\"90\" ry=\"8\"/></g><g transform=\"translate(194 543) scale(1.5)\" fill=\"none\" stroke=\"#7D3C98\" color=\"#7D3C98\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><ellipse cx=\"8\" cy=\"4\" rx=\"5\" ry=\"2\"/><path d=\"M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2\"/></g><text x=\"226\" y=\"552\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">db</text><text x=\"226\" y=\"566\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">Database</text></g>\n<g class=\"calm-node\" data-node-id=\"partner\"><title>partner</title><g class=\"tenet-shape\" fill=\"#F3F4F6\" stroke=\"#4B5563\" stroke-width=\"1.6\" stroke-linejoin=\"round\"><rect x=\"294\" y=\"640\" width=\"180\" height=\"60\" rx=\"6\"/></g><g transform=\"translate(306 658) scale(1.5)\" fill=\"none\" stroke=\"#4B5563\" color=\"#4B5563\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"tenet-icon\"><rect x=\"2\" y=\"2\" width=\"12\" height=\"12\" rx=\"2\"/><rect x=\"5\" y=\"5\" width=\"6\" height=\"6\"/></g><text x=\"338\" y=\"667\" font-family=\"sans-serif\" font-size=\"12.5\" font-weight=\"bold\" fill=\"#1C1C1C\">partner</text><text x=\"338\" y=\"681\" font-family=\"sans-serif\" font-size=\"10.5\" fill=\"#555555\">System</text></g>\n</g>\n<text x=\"20\" y=\"834\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#555555\">Red ✖ breaks a rule. Amber dashed ? is for a person to validate. A firewall&apos;s own rules are not read.</text>\n<text x=\"20\" y=\"850\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#555555\">A dot is where a connection passes a firewall. A line without one only crosses that firewall on the page.</text>\n<text x=\"20\" y=\"866\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#555555\">A firewall of one environment is solid there and dashed beyond, where connections from outside pass it.</text>\n<!--tenet-grid design -->\n</svg>\n"
+  }
+ },
+ {
   "name": "views with a front door",
   "arch": {
    "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",

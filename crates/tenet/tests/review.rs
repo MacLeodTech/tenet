@@ -38,7 +38,7 @@ fn recorded_files_are_the_same() {
         review::write_review(&design, &checked).unwrap();
         if let Some(views) = case.get("views") {
             let said = review::write_views(&design, &checked)
-                .err()
+                .map_or_else(Some, |drawn| drawn.left_alone)
                 .map(|why| format!("design.tenet.yaml: views: {why}"));
             if said.as_deref() != views["error"].as_str() {
                 wrong.push(format!(
@@ -283,5 +283,85 @@ fn another_persons_view_is_left_alone_and_the_others_are_written() {
         std::fs::read_to_string(at("design.view-one.svg")).unwrap(),
         "<svg>mine</svg>\n"
     );
-    assert!(at("design.overview.svg").exists() && at("design.view-two.svg").exists());
+    // One file in the way says nothing against the views that were just drawn.
+    for name in ["design.overview.svg", "design.view-two.svg"] {
+        let svg = std::fs::read_to_string(at(name)).unwrap();
+        assert!(!svg.contains("tenet-banner"), "{name}");
+    }
 }
+
+#[test]
+fn a_hyphen_in_the_designs_name_keeps_the_journey_list_ours() {
+    let design = "nodes:
+  a: {type: service}
+  b: {type: service}
+connects: [a -> b: HTTPS]
+flow-style: [steps]
+flows: {order: {steps: [a -> b: x]}}
+";
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("my-app.tenet.yaml");
+    let at = temp.path().join("my-app.flows.md");
+    std::fs::write(&file, design).unwrap();
+    // As today's tool writes it.
+    std::fs::write(&at, "<!-- tenet-flows my-app -->\nold\n").unwrap();
+    let out = tenet(temp.path(), &["render", "my-app.tenet.yaml"]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = std::fs::read_to_string(&at).unwrap();
+    assert!(text.starts_with("<!-- tenet-flows my-app -->\n"), "{text}");
+}
+
+#[test]
+fn a_list_in_the_way_does_not_hold_back_the_views() {
+    let temp = project(ZONED_GROUPS);
+    let at = |name: &str| temp.path().join(name);
+    std::fs::write(at("design.crossings.md"), "mine\n").unwrap();
+    let out = tenet(temp.path(), &["render", "--views", "design.tenet.yaml"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(at("design.view-one.svg").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_that_cannot_be_read_is_not_ours_and_holds_nothing_back() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = project(ZONED);
+    let closed = temp.path().join("design.zones-old.svg");
+    std::fs::write(&closed, "x\n").unwrap();
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let out = tenet(temp.path(), &["render", "design.tenet.yaml"]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(temp.path().join("design.zones.svg").exists());
+}
+
+#[test]
+fn a_picture_that_cannot_be_written_does_not_stop_the_marking() {
+    let temp = project(ZONED);
+    tenet(temp.path(), &["render", "design.tenet.yaml"]);
+    let picture = temp.path().join("design.svg");
+    std::fs::remove_file(&picture).unwrap();
+    std::fs::create_dir(&picture).unwrap();
+    std::fs::write(temp.path().join("design.tenet.yaml"), "nodes: [\n").unwrap();
+    let out = tenet(temp.path(), &["render", "design.tenet.yaml"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(list(temp.path()).contains("# Out of date"));
+}
+
+const ZONED_GROUPS: &str = "environments: {prod: {}}
+zones: {dmz: {}, app: {}}
+nodes:
+  one: {type: system, contains: [web]}
+  web: {type: service, environment: prod, zone: dmz}
+  api: {type: service, environment: prod, zone: app}
+connects: [web -> api: HTTPS]
+";

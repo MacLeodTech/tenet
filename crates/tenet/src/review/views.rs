@@ -9,7 +9,7 @@ use regress::Regex;
 use serde_json::{Value, json};
 
 use super::context::ends_of;
-use super::{Checked, owned};
+use super::{Checked, Views, owned};
 use crate::design::context::holder_of;
 use crate::design::{js, listed, truthy};
 use crate::draw::rows::Band;
@@ -395,7 +395,7 @@ fn owned_views(file: &Path) -> Result<Vec<(PathBuf, String, String)>, String> {
 }
 
 /// Draws every view beside the design, removes those of groups that have gone, and says how many there are.
-pub(super) fn write(file: &Path, checked: &Checked) -> Result<usize, String> {
+pub(super) fn write(file: &Path, checked: &Checked) -> Result<Views, String> {
     let views = views_of(checked.arch, checked.findings)?;
     let mine = owned_views(file)?;
     // Removed first: on a file system that ignores case, a renamed group's old view is the new one's file.
@@ -404,7 +404,7 @@ pub(super) fn write(file: &Path, checked: &Checked) -> Result<usize, String> {
             owned::remove(path)?;
         }
     }
-    let mut failed = Ok(());
+    let mut left_alone = None;
     for view in &views {
         let told = errors(&view.findings).next().is_some();
         let note = (view.elsewhere > 0 && !told).then(|| {
@@ -416,7 +416,7 @@ pub(super) fn write(file: &Path, checked: &Checked) -> Result<usize, String> {
             .is_ok_and(|found| !found.file_type().is_symlink())
             && !mine.iter().any(|(own, ..)| *own == path);
         if theirs {
-            failed = failed.and(Err(owned::left_alone(&path)));
+            left_alone.get_or_insert_with(|| owned::left_alone(&path));
             continue;
         }
         let options = Picture {
@@ -433,7 +433,10 @@ pub(super) fn write(file: &Path, checked: &Checked) -> Result<usize, String> {
         let svg = owned::marked(&svg, &marker(file, &view.key));
         write::named(&path, svg.as_bytes())?;
     }
-    failed.map(|()| views.len())
+    Ok(Views {
+        drawn: views.len(),
+        left_alone,
+    })
 }
 
 /// Says on the existing views that they are out of date.

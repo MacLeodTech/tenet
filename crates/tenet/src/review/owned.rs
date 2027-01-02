@@ -115,7 +115,10 @@ fn owned(file: &Path, kind: &Kind) -> Result<Vec<(PathBuf, String, String)>, Str
         letters.next();
         let key = letters.as_str().to_string();
         let path = file.with_file_name(name);
-        let text = std::fs::read(&path).map_err(|e| format!("cannot read {name}: {e}"))?;
+        // Unreadable, so not shown to be ours.
+        let Ok(text) = std::fs::read(&path) else {
+            continue;
+        };
         let text = String::from_utf8_lossy(&text).into_owned();
         if text.contains(&marker(file, &key, kind)) {
             found.push((path, key, text));

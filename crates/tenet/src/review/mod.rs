@@ -40,14 +40,25 @@ pub fn write_review(file: &Path, checked: &Checked) -> Result<(), String> {
 
 /// Says on what an earlier run left that it is out of date: a run that failed must not leave it read as its own.
 pub fn stale(file: &Path, message: &str) -> Result<(), String> {
-    crossings::stale(file, message)?;
-    grid_draw::stale(file, message)?;
-    context_draw::stale(file, message)?;
-    journeys::stale(file, message)
+    // Every kind is tried: one that cannot be marked does not leave the others looking current.
+    let marked = [
+        crossings::stale(file, message),
+        grid_draw::stale(file, message),
+        context_draw::stale(file, message),
+        journeys::stale(file, message),
+    ];
+    marked.into_iter().collect()
 }
 
-/// Draws the views of a design's groups, and says how many. A failure leaves none of them read as this run's.
-pub fn write_views(file: &Path, checked: &Checked) -> Result<usize, String> {
+/// What drawing the views came to.
+pub struct Views {
+    pub drawn: usize,
+    /// A file of somebody else's where a view goes. It was left as it is, and the others were drawn.
+    pub left_alone: Option<String>,
+}
+
+/// Draws the views of a design's groups. After an error, none of them may be read as this run's.
+pub fn write_views(file: &Path, checked: &Checked) -> Result<Views, String> {
     views::write(file, checked)
 }
 

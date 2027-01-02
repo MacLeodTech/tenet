@@ -809,7 +809,9 @@ fn file_key(id: &str) -> String {
 }
 
 fn list_marker(file: &Path) -> String {
-    format!("<!-- {LIST_TAG} {} -->", owned::encoded(&owned::stem(file)))
+    // Unlike the pictures' markers, today's writes a `-` as it is.
+    let stem = owned::encoded(&owned::stem(file)).replace("%2D", "-");
+    format!("<!-- {LIST_TAG} {stem} -->")
 }
 
 /// A picture of each journey in each style asked for, and the list of them. What is no longer asked for goes.
