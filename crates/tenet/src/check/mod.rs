@@ -18,6 +18,7 @@ use crate::design::{Finding, convert, js, resolve, standards, truthy, zones};
 use crate::draw::{Picture, picture};
 use crate::enforce;
 use crate::py;
+use crate::review;
 use crate::validate::{self, Output, Severity, documents, documents::Documents};
 use crate::write;
 
@@ -28,8 +29,25 @@ pub struct Outcome {
     pub findings: Vec<Value>,
     /// Whether every check ran.
     pub ran: bool,
+    /// Node or connection id to the block that brought it in.
+    pub blocks: Vec<(String, String)>,
+    /// Whether the repository was checked as well as the design.
+    pub repo_checks: bool,
     /// What was asked for that this build does not do: a line for each. With any, the run is no pass.
     pub not_yet: Vec<String>,
+}
+
+impl Outcome {
+    /// What the lists and pictures beside the design are made from.
+    pub fn checked(&self) -> review::Checked<'_> {
+        review::Checked {
+            arch: &self.arch,
+            findings: &self.findings,
+            ran: self.ran,
+            repo_checks: self.repo_checks,
+            blocks: &self.blocks,
+        }
+    }
 }
 
 fn finding(severity: &str, source: &str, element: Value, control: Value, message: String) -> Value {
@@ -229,27 +247,6 @@ fn unique(findings: Vec<Value>) -> Vec<Value> {
     kept.into_values().collect()
 }
 
-/// What a design asks `render` and `check` for that this build does not write yet.
-fn unwritten(arch: &Value) -> Vec<String> {
-    let journeys = arch.get("flow-style").is_some()
-        && arch
-            .get("flows")
-            .and_then(Value::as_array)
-            .is_some_and(|f| !f.is_empty());
-    let asked = [
-        ("zone", zones::zones_of(arch).is_some()),
-        ("context", arch.get("context").is_some_and(truthy)),
-        ("flow", journeys),
-    ];
-    asked
-        .into_iter()
-        .filter(|(_, asked)| *asked)
-        .map(|(kind, _)| {
-            format!("tenet: this build does not yet write the {kind} pictures and lists")
-        })
-        .collect()
-}
-
 /// Today's date where the check runs, as YYYY-MM-DD.
 pub fn today() -> String {
     chrono::Local::now().format("%Y-%m-%d").to_string()
@@ -308,6 +305,7 @@ pub fn run(
             checked,
             passed: passed.filter(|_| checked),
             subtitle,
+            ..Picture::default()
         };
         picture(&arch, findings, &options).map_err(|why| {
             let name = file.file_name().unwrap_or_default().to_string_lossy();
@@ -358,11 +356,7 @@ pub fn run(
                 .as_str()
                 .is_some_and(|m| m.contains("is not referenced by any relationships")))
     });
-    let mut not_yet = match against {
-        // A comparison writes none of the pictures and lists that are missing.
-        Against::Deployment(_) => Vec::new(),
-        _ => unwritten(&arch),
-    };
+    let mut not_yet = Vec::new();
     let mut unrun = false;
     if let Against::Repo(repo) = against {
         found = accepted::apply(
@@ -420,6 +414,8 @@ pub fn run(
         svg,
         findings: all,
         ran,
+        blocks: meta.blocks,
+        repo_checks: matches!(against, Against::Repo(_)),
         not_yet,
     })
 }

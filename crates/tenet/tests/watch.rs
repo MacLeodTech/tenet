@@ -53,7 +53,7 @@ impl Session {
                     };
                     passes.lock().unwrap().push(said);
                 };
-                watch(&file, &Options::default(), said, &stop);
+                watch(&file, &Options::default(), false, said, &stop);
             })
         };
         Session {

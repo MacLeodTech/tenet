@@ -14,6 +14,7 @@ pub mod kube;
 pub mod paths;
 pub mod py;
 pub mod report;
+pub mod review;
 pub mod terraform;
 pub mod validate;
 pub mod watch;

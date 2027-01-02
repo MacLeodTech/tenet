@@ -3,16 +3,16 @@
 // Development only, while tenet is being rewritten in Rust. Needs `npm ci --prefix tenet`,
 // and the Python the old tool uses (PY).
 //   cargo build --release && node tests/compare/check.mjs [--only <text>] [--show <n>] [--seed <n>] [--broken <n>] [--keep]
-// Exit code, printed text and <name>.architecture.json must be the same; pictures are compared by content.
+// Exit code, printed text and every file beside the design must be the same; laid-out pictures are compared by content.
 import {execFile, execFileSync} from 'node:child_process';
-import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {availableParallelism, tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {MISTAKES} from '../../examples/azure-claims-platform/mistakes.mjs';
-import {pictures} from './picture.mjs';
+import {filesDiffer, snapshot} from './files.mjs';
 import {random} from './random.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -21,7 +21,7 @@ const RUST = join(ROOT, 'target/release/tenet' + (process.platform === 'win32' ?
 const NODE = join(ROOT, 'tenet/bin/tenet.mjs');
 const {values} = parseArgs({options: {only: {type: 'string'}, show: {type: 'string', default: '5'}, seed: {type: 'string', default: '1'},
   broken: {type: 'string', default: '120'}, keep: {type: 'boolean'}}});
-const NOT_YET = /^tenet: this build does not yet (write the (zone|context|flow) pictures and lists|run the pipeline rules of the standards)$/;
+const NOT_YET = /^tenet: this build does not yet run the pipeline rules of the standards$/;
 const STEM = /(\.tenet)?\.ya?ml$/i;
 
 const work = mkdtempSync(join(tmpdir(), 'tenet-check-'));
@@ -200,26 +200,34 @@ for (let i = 0; i < Number(values.broken); i++) {
 
 const run = (program, args, cwd) => new Promise(done => execFile(program, args, {cwd, encoding: 'utf8', timeout: 120_000, maxBuffer: 1 << 28},
   (error, stdout, stderr) => done({code: error ? (error.killed ? 'timed out' : error.code) : 0, stdout, stderr})));
-const text = file => existsSync(file) ? readFileSync(file, 'utf8') : null;
 const BEFORE = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40" viewBox="0 0 120 40">\n<text x="1" y="1" class="tenet-pass">ok</text>\n</svg>';
 
 async function compare(name, dir, command, i) {
   const design = command.find(a => STEM.test(a) && /(^|\.)tenet\.yaml$/.test(a)) ?? 'design.tenet.yaml';
   const stem = join(dir, design).replace(STEM, '');
-  const outputs = {svg: `${stem}.svg`, compare: `${stem}.compare.svg`, json: `${stem}.architecture.json`};
+  const beside = dirname(join(dir, design));
+  const before = snapshot(beside);
+  const restore = () => {
+    for (const found of readdirSync(beside, {withFileTypes: true}))
+      if (found.isFile() && !before.has(found.name)) rmSync(join(beside, found.name));
+    for (const [found, text] of before) writeFileSync(join(beside, found), text);
+  };
   const results = [];
   for (const [program, args] of [[process.execPath, [NODE, ...command]], [RUST, command]]) {
-    for (const file of Object.values(outputs)) rmSync(file, {force: true});
+    restore();
     // A picture from before, for an error to sit its banner on.
-    if (i % 5 === 0) for (const file of [outputs.svg, outputs.compare]) writeFileSync(file, BEFORE);
+    if (i % 5 === 0) for (const file of [`${stem}.svg`, `${stem}.compare.svg`]) writeFileSync(file, BEFORE);
     const result = await run(program, args, dir);
-    results.push({...result, ...Object.fromEntries(Object.entries(outputs).map(([key, file]) => [key, text(file)]))});
+    results.push({...result, files: snapshot(beside)});
   }
+  restore();
   const [old, ours] = results;
   const said = `${name}: ${command.join(' ')}`;
   const notYet = ours.stderr.split('\n').filter(line => NOT_YET.test(line));
   const stderr = ours.stderr.split('\n').filter(line => !NOT_YET.test(line)).join('\n');
-  const passed = [ours.svg, ours.compare].some((svg, n) => svg !== [old.svg, old.compare][n] && svg?.includes('class="tenet-pass"') && svg !== BEFORE);
+  // No more passes in any file than today's show.
+  const passes = text => text?.split('class="tenet-pass"').length - 1 || 0;
+  const passed = [...ours.files].some(([found, text]) => passes(text) > passes(old.files.get(found)));
   // Where the old code crashed, this one must refuse too: say a check did not run, or why it could not, and draw no pass.
   // A Python crash shows as its last lines: "did not run: ... KeyError: 'type'".
   if (/Traceback|TypeError|RangeError|Cannot read prop|is not a function|is not iterable|did not run.*\b\w+Error\b/.test(old.stdout + old.stderr)) {
@@ -228,7 +236,7 @@ async function compare(name, dir, command, i) {
   }
   // Pipeline rules are not run yet, so what they find is missing here. The run must still not pass, nor may a picture.
   if (notYet.some(line => line.includes('pipeline'))) {
-    const differ = [...(ours.code === 2 ? [] : [`rust exit ${ours.code}`]), ...(ours.svg?.includes('class="tenet-pass"') ? ['the picture says pass'] : [])];
+    const differ = [...(ours.code === 2 ? [] : [`rust exit ${ours.code}`]), ...([...ours.files].some(([found, text]) => found.endsWith('.svg') && text !== before.get(found) && text !== BEFORE && passes(text)) ? ['a picture says pass'] : [])];
     return {said, dir, kind: differ.length ? 'differ' : 'same', differ};
   }
   // Decided in stage 3d: a plan of a shape Terraform never writes is refused, even where today's tool gets through.
@@ -245,8 +253,7 @@ async function compare(name, dir, command, i) {
     differ.push(`${stream}\n      now only:  ${x.filter(l => !y.includes(l)).slice(0, 3).join('\n                 ').slice(0, 600)}` +
       `\n      rust only: ${y.filter(l => !x.includes(l)).slice(0, 3).join('\n                 ').slice(0, 600)}`);
   }
-  if (old.json !== ours.json) differ.push('architecture.json');
-  for (const key of ['svg', 'compare']) differ.push(...pictures(old[key], ours[key]).map(d => `${key}.svg: ${d}`));
+  differ.push(...filesDiffer(old.files, ours.files));
   return {said, dir, kind: differ.length ? 'differ' : ours.code === 0 || notYet.length ? 'same' : 'refused', differ};
 }
 

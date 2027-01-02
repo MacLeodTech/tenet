@@ -149,17 +149,37 @@ pub(crate) fn holder_of(relationship: &Value) -> Option<&Value> {
         .find_map(|name| kind.get(name).filter(|v| !v.is_null()))
 }
 
-/// Refuses parts the context view could not put in boxes: `groupBoxes`, for its errors. The id
-/// of the part comes with the message. `blocks` is node id to block name.
-pub(crate) fn check_boxes(
-    arch: &Value,
+/// One holder of parts on the context view, with all it shows.
+#[derive(Clone)]
+pub(crate) struct Top<'a> {
+    pub node: &'a Value,
+    /// The parts shown by it.
+    pub members: Vec<&'a Value>,
+    /// Everything inside, however many hold it: what a box says is inside it.
+    pub within: Vec<&'a Value>,
+}
+
+/// One box of the context view.
+pub(crate) struct Group<'a> {
+    pub id: String,
+    pub name: Value,
+    pub area: Option<&'a Value>,
+    /// The uses of one block in different environments are one box: `uses` has each.
+    pub uses: Vec<Top<'a>>,
+}
+
+/// The page's boxes: one for each part no other holds, with the copies of one block in different environments as
+/// one. Firewalls are left out. `blocks` is node id to block name. What cannot be boxed comes with its part's id.
+pub(crate) fn group_boxes<'a>(
+    arch: &'a Value,
     blocks: &HashMap<String, String>,
-) -> Result<(), (String, String)> {
+) -> Result<Vec<Group<'a>>, (String, String)> {
     let id_of = |node: &Value| super::js::text(&node["unique-id"]);
     let walls: HashSet<String> = zones::firewalls(arch);
     let nodes: Vec<&Value> = listed(arch.get("nodes"));
     let by_id: HashMap<String, &Value> = nodes.iter().map(|n| (id_of(n), *n)).collect();
     let mut children: HashMap<String, Vec<&Value>> = HashMap::new();
+    let mut all: HashMap<String, Vec<String>> = HashMap::new();
     let mut held = HashSet::new();
     for relationship in listed(arch.get("relationships")) {
         let Some(holder) = holder_of(relationship) else {
@@ -172,14 +192,31 @@ pub(crate) fn check_boxes(
         }
         for member in listed(holder.get("nodes")) {
             let member = super::js::text(member);
-            // A part held twice is shown by the first to hold it.
-            if let Some(node) = by_id.get(&member)
-                && held.insert(member)
-            {
-                children.entry(container.clone()).or_default().push(node);
+            if let Some(node) = by_id.get(&member) {
+                all.entry(container.clone())
+                    .or_default()
+                    .push(member.clone());
+                // A part held twice is shown by the first to hold it.
+                if held.insert(member) {
+                    children.entry(container.clone()).or_default().push(node);
+                }
             }
         }
     }
+    let within = |id: &str| -> Vec<&'a Value> {
+        let mut found = HashSet::new();
+        let mut waiting: Vec<&String> = all.get(id).into_iter().flatten().collect();
+        while let Some(next) = waiting.pop() {
+            if found.insert(next.clone()) {
+                waiting.extend(all.get(next).into_iter().flatten());
+            }
+        }
+        nodes
+            .iter()
+            .copied()
+            .filter(|n| found.contains(&id_of(n)) && !walls.contains(&id_of(n)))
+            .collect()
+    };
     let mut seen = HashSet::new();
     let mut tops = Vec::new();
     for node in &nodes {
@@ -188,7 +225,7 @@ pub(crate) fn check_boxes(
             continue;
         }
         let mut members = Vec::new();
-        let mut waiting = vec![id];
+        let mut waiting = vec![id.clone()];
         while let Some(next) = waiting.pop() {
             for child in children.get(&next).into_iter().flatten() {
                 if seen.insert(id_of(child)) {
@@ -199,7 +236,11 @@ pub(crate) fn check_boxes(
                 }
             }
         }
-        tops.push((*node, members));
+        tops.push(Top {
+            node,
+            members,
+            within: within(&id),
+        });
     }
     if let Some(lost) = nodes
         .iter()
@@ -212,48 +253,84 @@ pub(crate) fn check_boxes(
         return Err((message, lost));
     }
 
-    // The uses of one block, each in one environment of its own, are one box.
-    let mut uses: Vec<(&String, Vec<(&Value, &Value)>)> = Vec::new();
-    for (node, members) in &tops {
-        let mut places: Vec<&Value> = members
+    // Where a use of a block runs: the one environment its parts name.
+    let mut uses: Vec<(&String, Vec<(usize, &Value)>)> = Vec::new();
+    for (i, top) in tops.iter().enumerate() {
+        let places: Vec<&Value> = top
+            .members
             .iter()
             .filter_map(|m| m.get("environment"))
             .collect();
-        places.dedup_by(|a, b| a == b);
-        let block = blocks.get(&id_of(node));
-        if let Some(block) = block
-            && !members.is_empty()
-            && places.iter().all(|p| *p == places[0])
-            && !places.is_empty()
+        if let Some(block) = blocks.get(&id_of(top.node)).filter(|b| !b.is_empty())
+            && places
+                .first()
+                .is_some_and(|first| places.iter().all(|p| p == first))
         {
             match uses.iter_mut().find(|(own, _)| *own == block) {
-                Some((_, list)) => list.push((node, places[0])),
-                None => uses.push((block, vec![(node, places[0])])),
+                Some((_, list)) => list.push((i, places[0])),
+                None => uses.push((block, vec![(i, places[0])])),
             }
         }
     }
+    let mut merged: HashMap<usize, (&String, Vec<usize>)> = HashMap::new();
     for (block, list) in uses {
+        // Two in one environment are two things, such as two databases from one block.
         let apart = list
             .iter()
             .enumerate()
             .all(|(i, (_, env))| !list[..i].iter().any(|(_, other)| other == env));
-        if !apart {
+        if apart {
+            let together: Vec<usize> = list.iter().map(|(i, _)| *i).collect();
+            for &i in &together {
+                merged.insert(i, (block, together.clone()));
+            }
+        }
+    }
+    let mut groups = Vec::new();
+    for i in 0..tops.len() {
+        let (block, together) = match merged.get(&i) {
+            Some((block, together)) => (Some(*block), together.clone()),
+            None => (None, vec![i]),
+        };
+        if together[0] != i {
             continue;
         }
-        let mut areas: Vec<&Value> = Vec::new();
-        for (node, _) in &list {
+        let holders: Vec<&'a Value> = together.iter().map(|&t| tops[t].node).collect();
+        let mut areas: Vec<&'a Value> = Vec::new();
+        for node in &holders {
             if let Some(area) = node.get("area")
                 && !areas.contains(&area)
             {
                 areas.push(area);
                 if areas.len() > 1 {
                     let message = format!(
-                        "the uses of block '{block}' are one box on the context view, so they cannot name different \"area\"s"
+                        "the uses of block '{}' are one box on the context view, so they cannot name different \"area\"s",
+                        block.map_or("", String::as_str)
                     );
                     return Err((message, id_of(node)));
                 }
             }
         }
+        let first = holders[0].get("name");
+        let same = holders.iter().all(|n| n.get("name") == first);
+        let name = match (same, block) {
+            (false, Some(block)) => Value::from(block.as_str()),
+            _ => first.cloned().unwrap_or(Value::Null),
+        };
+        groups.push(Group {
+            id: id_of(holders[0]),
+            name,
+            area: areas.first().copied(),
+            uses: together.iter().map(|&t| tops[t].clone()).collect(),
+        });
     }
-    Ok(())
+    Ok(groups)
+}
+
+/// Refuses parts the context view could not put in boxes: [`group_boxes`], for its errors.
+pub(crate) fn check_boxes(
+    arch: &Value,
+    blocks: &HashMap<String, String>,
+) -> Result<(), (String, String)> {
+    group_boxes(arch, blocks).map(|_| ())
 }

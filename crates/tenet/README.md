@@ -13,8 +13,8 @@ the documents in `docs/` describe that.
 | `paths`, `add-control` | Ported |
 | `enforce` | Repository files, Compose, `--tfshow` and `--kubernetes` |
 | `drift` | Ported: Compose, `--terraform` and `--kubernetes` |
-| `render`, `watch` | Ported, except the zone, context and flow-style pictures and lists, and `--views`: these exit 2 |
-| `check` | Ported, with accepted findings and waivers. Pipeline rules in the standards, and the zone, context and flow pictures, are not: a design that has them exits 2 |
+| `render`, `watch` | Ported, with the zone grid, context and journey pictures, the lists and `--views` |
+| `check` | Ported, with accepted findings and waivers. Pipeline rules in the standards are not: a design that has them exits 2 |
 | `compare` | Ported |
 
 Not ported yet: `diff`, `rules`, `addresses`, `pipeline`, `discover`, `draft`, the scan commands, `lsp` and `doctor`.
@@ -47,5 +47,7 @@ node tests/compare/design.mjs                     # designs, standards and block
 node tests/compare/yaml.mjs                       # YAML reading
 node tests/compare/draw.mjs                       # render: output, files and what the pictures show
 node tests/compare/check.mjs                      # check and compare, the same way
+node tests/compare/review.mjs                     # every file render, check, watch and --views leave
+node tests/compare/record_review.mjs              # today's lists and pictures, replayed by cargo test
 node tests/compare/record_accepted.mjs            # today's answers on accepted findings, replayed by cargo test
 ```

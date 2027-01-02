@@ -266,7 +266,7 @@ fn pack_type(kind: &str) -> Option<&'static str> {
     })
 }
 
-fn icon(node: &Value, kind: Option<&str>, x: f64, y: f64, colour: &str) -> String {
+pub(crate) fn icon(node: &Value, kind: Option<&str>, x: f64, y: f64, colour: &str) -> String {
     // A type from the icon packs that is not one of ours keeps its own drawing.
     let drawing = match kind {
         Some(kind) => match pack_type(kind) {

@@ -40,6 +40,11 @@ const CHECKED: Picture = Picture {
     checked: true,
     passed: None,
     subtitle: None,
+    failed: None,
+    labels: None,
+    counted: None,
+    note: None,
+    bands: None,
 };
 
 fn draw(arch: &Value, findings: &[Value]) -> String {

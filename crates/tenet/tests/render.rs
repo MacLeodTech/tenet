@@ -140,7 +140,7 @@ fn copy(from: &Path, to: &Path) {
 }
 
 #[test]
-fn a_zoned_design_exits_2_and_keeps_old_files() {
+fn a_zoned_design_gets_its_grids_and_keeps_another_persons() {
     let (folder, file) = project("");
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/landing-zones");
     copy(&example, &folder);
@@ -150,46 +150,47 @@ fn a_zoned_design_exits_2_and_keeps_old_files() {
     assert_eq!(run.code, 2, "{}{}", run.out, run.err);
     assert!(
         run.err
-            .contains("tenet: this build does not yet write the zone pictures and lists\n"),
+            .contains("orders.zones.svg was not written by tenet, so it was left alone; rename it"),
         "{}",
         run.err
     );
     assert_eq!(read(folder.join("orders.zones.svg")), "old");
+    assert!(read(folder.join("orders.zones-shop.svg")).starts_with("<svg"));
+    assert!(folder.join("orders.crossings.md").exists());
     assert!(read(folder.join("orders.svg")).starts_with("<svg"));
     assert!(folder.join("orders.architecture.json").exists());
 }
 
 #[test]
-fn context_and_journeys_are_said_too() {
+fn the_context_view_and_journeys_are_written() {
     let text = format!(
-        "context: {{}}\nflow-style: steps\n{GOOD}flows:\n  f:\n    steps:\n      - a -> b: Sends the order\n"
+        "context: {{}}\nflow-style: [context, steps]\n{GOOD}flows:\n  f:\n    steps:\n      - a -> b: Sends the order\n"
     );
-    let (_, file) = project(&text);
+    let (folder, file) = project(&text);
     let run = render(&file, &[]);
-    assert_eq!(run.code, 2, "{}{}", run.out, run.err);
-    assert!(
-        run.err.contains("write the context pictures and lists\n"),
-        "{}",
-        run.err
-    );
-    assert!(
-        run.err.contains("write the flow pictures and lists\n"),
-        "{}",
-        run.err
-    );
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    for name in [
+        "orders.context.svg",
+        "orders.flow.f.svg",
+        "orders.flow-steps.f.svg",
+        "orders.flows.md",
+    ] {
+        assert!(folder.join(name).exists(), "{name}");
+    }
 }
 
 #[test]
-fn views_is_refused() {
+fn a_design_without_groups_says_so() {
     let (folder, file) = project(GOOD);
     let run = render(&file, &["--views"]);
     assert_eq!(
         (run.code, run.err.as_str()),
-        (2, "tenet: this build does not yet draw --views\n")
+        (
+            0,
+            "--views: the design has no groups (no \"contains\"), so there are no views\n"
+        )
     );
-    assert!(
-        !folder.join("orders.svg").exists() && !folder.join("orders.architecture.json").exists()
-    );
+    assert!(!folder.join("orders.overview.svg").exists());
 }
 
 #[test]

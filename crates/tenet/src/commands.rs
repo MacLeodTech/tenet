@@ -8,9 +8,9 @@ use serde_json::Value;
 
 use crate::args::Args;
 use crate::check::{self, Against, Deployed, Deployment, Repo};
-use crate::cli::{USAGE, refused, usage};
+use crate::cli::{USAGE, usage};
 use crate::design::{self, load, resolve, truthy};
-use crate::{draw, report, watch, write};
+use crate::{draw, report, review, watch, write};
 
 /// Every option the design commands of today's tool know: one that does not apply is taken and ignored, and the
 /// ones that would read as a check that was made are refused.
@@ -147,12 +147,8 @@ fn asked(command: Command, args: &[String]) -> Result<Asked, u8> {
         return Err(2);
     }
     // `check` and `compare` take no `--views` in today's tool either.
-    if args.has("--views") {
-        return Err(if drawing {
-            refused("this build does not yet draw --views")
-        } else {
-            usage()
-        });
+    if args.has("--views") && !drawing {
+        return Err(usage());
     }
     let options = load::Options {
         library: args.all("--library").iter().map(PathBuf::from).collect(),
@@ -208,8 +204,16 @@ fn run(asked: &Asked, command: Command, against: &Against) -> u8 {
             } else {
                 eprintln!("{message}");
             }
-            let banner = draw::with_banner(write::last(&svg).as_deref(), &[message]);
-            return match write::named(&svg, banner.as_bytes()) {
+            let banner =
+                draw::with_banner(write::last(&svg).as_deref(), std::slice::from_ref(&message));
+            // The lists and pictures are marked even where the main picture cannot be.
+            let drawn = write::named(&svg, banner.as_bytes());
+            let viewed = match asked.args.has("--views") {
+                true => review::stale_views(&asked.file, &message),
+                false => Ok(()),
+            };
+            let marked = drawn.and(viewed).and(review::stale(&asked.file, &message));
+            return match marked {
                 Ok(()) if design => 1,
                 Ok(()) => 2,
                 Err(why) => {
@@ -228,7 +232,28 @@ fn run(asked: &Asked, command: Command, against: &Against) -> u8 {
     for line in &outcome.not_yet {
         eprintln!("{line}");
     }
-    if !outcome.ran {
+    // A list in the way must not leave the views of an earlier run looking current.
+    let listed = match comparing {
+        true => Ok(()),
+        false => review::write_review(&asked.file, &outcome.checked()),
+    };
+    if let Err(why) = &listed {
+        eprintln!("{}", report::lines(why));
+    }
+    // After the findings: a view that cannot be made must not hide them.
+    if asked.args.has("--views") {
+        match views(&asked.file, &outcome) {
+            Ok(0) => eprintln!(
+                r#"--views: the design has no groups (no "contains"), so there are no views"#
+            ),
+            Ok(_) => {}
+            Err(why) => {
+                eprintln!("{why}");
+                return 2;
+            }
+        }
+    }
+    if !outcome.ran || listed.is_err() {
         return 2;
     }
     let unverified = match asked.args.has("--strict") {
@@ -246,6 +271,11 @@ fn run(asked: &Asked, command: Command, against: &Against) -> u8 {
     }
     let failed = |f: &Value| f["severity"] == "error";
     u8::from(unverified > 0 || outcome.findings.iter().any(failed))
+}
+
+/// Draws the views, marking those there are out of date where one cannot be made.
+fn views(file: &Path, outcome: &check::Outcome) -> Result<usize, String> {
+    crate::watch::views(file, &outcome.checked())
 }
 
 pub(crate) fn render(args: &[String]) -> u8 {
@@ -324,6 +354,13 @@ pub(crate) fn watch(args: &[String]) -> u8 {
             }
         }
     };
-    watch::watch(&asked.file, &asked.options, done, &AtomicBool::new(false));
+    let views = asked.args.has("--views");
+    watch::watch(
+        &asked.file,
+        &asked.options,
+        views,
+        done,
+        &AtomicBool::new(false),
+    );
     0
 }

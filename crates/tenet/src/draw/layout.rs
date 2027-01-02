@@ -52,6 +52,8 @@ pub struct Placed {
     pub height: f64,
     pub boxes: Vec<PlacedBox>,
     pub lines: Vec<PlacedLine>,
+    /// Words over rows of boxes, where the parts were placed in rows: the words and where they start.
+    pub captions: Vec<(String, f64, f64)>,
     /// Too many copies were asked for, so each part is drawn in one group only.
     pub limited: bool,
 }
@@ -333,6 +335,7 @@ fn engine(
         height: number(&output, "height").ceil(),
         boxes,
         lines,
+        captions: Vec::new(),
         limited,
     })
 }
