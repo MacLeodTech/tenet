@@ -1,0 +1,158 @@
+//! The lists and pictures written beside a design, against what today's tool writes
+//! (`tests/compare/record_review.mjs`).
+
+use std::path::Path;
+use std::process::{Command, Output};
+
+use serde_json::Value;
+use tenet::review::{self, Checked};
+
+/// The kinds this build writes, by the end of the file's name.
+const PORTED: [&str; 1] = [".crossings.md"];
+
+#[test]
+fn recorded_files_are_the_same() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("data/review.json")).unwrap();
+    let mut wrong = Vec::new();
+    for case in &cases {
+        let temp = tempfile::tempdir().unwrap();
+        let blocks: Vec<(String, String)> = case["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|pair| {
+                let text = |i: usize| pair[i].as_str().unwrap().to_string();
+                (text(0), text(1))
+            })
+            .collect();
+        let checked = Checked {
+            arch: &case["arch"],
+            findings: case["findings"].as_array().unwrap(),
+            ran: case["ran"].as_bool().unwrap(),
+            repo_checks: case["repoChecks"].as_bool().unwrap(),
+            blocks: &blocks,
+        };
+        let design = temp.path().join("design.tenet.yaml");
+        review::write_review(&design, &checked).unwrap();
+        let ours = |name: &str| PORTED.iter().any(|end| name.ends_with(end));
+        let expected: Vec<(&String, &str)> = case["files"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(name, _)| ours(name))
+            .map(|(name, text)| (name, text.as_str().unwrap()))
+            .collect();
+        let mut written: Vec<String> = std::fs::read_dir(temp.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        written.sort();
+        let names: Vec<&String> = expected.iter().map(|(name, _)| *name).collect();
+        if written.iter().collect::<Vec<_>>() != names {
+            wrong.push(format!("{}: {written:?}, today {names:?}", case["name"]));
+            continue;
+        }
+        for (name, text) in expected {
+            let ours = std::fs::read_to_string(temp.path().join(name)).unwrap();
+            if ours != text {
+                let line = ours
+                    .lines()
+                    .zip(text.lines())
+                    .find(|(a, b)| a != b)
+                    .map(|(a, b)| format!("rust:  {a}\n  today: {b}"))
+                    .unwrap_or_else(|| format!("{} bytes, today {}", ours.len(), text.len()));
+                wrong.push(format!("{}: {name}\n  {line}", case["name"]));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+const ZONED: &str = "environments: {prod: {}}
+zones: {dmz: {}, app: {}}
+nodes:
+  web: {type: service, environment: prod, zone: dmz}
+  api: {type: service, environment: prod, zone: app}
+connects: [web -> api: HTTPS]
+";
+
+fn tenet(folder: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_tenet"))
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .unwrap()
+}
+
+fn project(design: &str) -> tempfile::TempDir {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(temp.path().join("design.tenet.yaml"), design).unwrap();
+    temp
+}
+
+fn list(folder: &Path) -> String {
+    std::fs::read_to_string(folder.join("design.crossings.md")).unwrap()
+}
+
+#[test]
+fn another_persons_list_is_left_alone() {
+    for command in ["render", "check"] {
+        let temp = project(ZONED);
+        std::fs::write(temp.path().join("design.crossings.md"), "mine\n").unwrap();
+        let out = tenet(temp.path(), &[command, "design.tenet.yaml"]);
+        assert_eq!(out.status.code(), Some(2), "{command}");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            said.contains(
+                "design.crossings.md was not written by tenet, so it was left alone; rename it"
+            ),
+            "{said}"
+        );
+        assert_eq!(list(temp.path()), "mine\n");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_is_replaced_not_followed() {
+    let temp = project(ZONED);
+    let elsewhere = temp.path().join("elsewhere");
+    std::fs::write(&elsewhere, "keep\n").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, temp.path().join("design.crossings.md")).unwrap();
+    tenet(temp.path(), &["render", "design.tenet.yaml"]);
+    assert_eq!(std::fs::read_to_string(&elsewhere).unwrap(), "keep\n");
+    assert!(list(temp.path()).starts_with("<!--tenet-crossings design-->\n"));
+}
+
+#[test]
+fn a_design_without_zones_removes_our_list_only() {
+    let temp = project("nodes:\n  a: {type: service}\n");
+    let file = temp.path().join("design.crossings.md");
+    std::fs::write(&file, "<!--tenet-crossings design-->\nold\n").unwrap();
+    tenet(temp.path(), &["render", "design.tenet.yaml"]);
+    assert!(!file.exists());
+    std::fs::write(&file, "mine\n").unwrap();
+    tenet(temp.path(), &["render", "design.tenet.yaml"]);
+    assert_eq!(list(temp.path()), "mine\n");
+}
+
+#[test]
+fn a_failed_run_marks_the_list_out_of_date() {
+    for args in [
+        &["render", "design.tenet.yaml"][..],
+        &["check", "design.tenet.yaml"],
+        &["compare", "design.tenet.yaml", "--compose", "compose.yaml"],
+    ] {
+        let temp = project(ZONED);
+        tenet(temp.path(), &["render", "design.tenet.yaml"]);
+        std::fs::write(temp.path().join("design.tenet.yaml"), "nodes: [\n").unwrap();
+        tenet(temp.path(), args);
+        let text = list(temp.path());
+        assert!(
+            text.starts_with(
+                "<!--tenet-crossings design-->\n# Out of date\n\nThe design could not be checked: design.tenet.yaml"
+            ),
+            "{args:?}: {text}"
+        );
+    }
+}

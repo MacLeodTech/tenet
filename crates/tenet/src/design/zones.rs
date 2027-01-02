@@ -37,6 +37,13 @@ fn set_meta(element: &mut Value, name: &str, value: Value) {
     element.insert("metadata".into(), Value::Array(list));
 }
 
+/// The hops of a connection across a zoned design: each pair it joins, and what stands between them.
+pub fn hops_of(relationship: &Value) -> &[Value] {
+    meta_of(relationship, CROSSING)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
 pub fn zones_of(arch: &Value) -> Option<&Value> {
     meta_of(arch, PLACES)
 }

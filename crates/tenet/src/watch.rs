@@ -1,7 +1,6 @@
 //! Redraw on every save (`watch.mjs`).
 //!
-//! The file is looked at twice a second, which covers an editor that saves by renaming another file onto it. The
-//! stale marks `watch.mjs` puts on the lists beside a design come with those lists.
+//! The file is looked at twice a second, which covers an editor that saves by renaming another file onto it.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +12,7 @@ use serde_json::Value;
 use crate::check::{self, Against};
 use crate::design::load::{Failed, Options};
 use crate::draw::with_banner;
-use crate::{report, write};
+use crate::{report, review, write};
 
 const LOOK: Duration = Duration::from_millis(500);
 /// A change is acted on once two looks this far apart agree.
@@ -52,11 +51,18 @@ fn pass(file: &Path, options: &Options, on_done: &mut impl FnMut(Pass)) {
         Ok(outcome)
     });
     match done {
-        Ok(outcome) => on_done(Pass::Checked {
-            not_yet: outcome.not_yet,
-            findings: outcome.findings,
-            ran: outcome.ran,
-        }),
+        Ok(outcome) => {
+            // A list of someone else's in the way must not spoil the picture that was just drawn.
+            let listed = review::write_review(file, &outcome.checked());
+            on_done(Pass::Checked {
+                not_yet: outcome.not_yet,
+                findings: outcome.findings,
+                ran: outcome.ran,
+            });
+            if let Err(why) = listed {
+                on_done(Pass::Failed(report::lines(&why)));
+            }
+        }
         Err(failed) => {
             // An editor that saves by rename may leave a moment with no file; the next look brings it.
             if matches!(failed, Failed::Other(_)) && stamp(file).is_none() {
@@ -67,8 +73,10 @@ fn pass(file: &Path, options: &Options, on_done: &mut impl FnMut(Pass)) {
             let name = file.file_name().unwrap_or_default().to_string_lossy();
             let message = format!("{name}{at}: {}", report::lines(&message));
             on_done(Pass::Failed(message.clone()));
-            let banner = with_banner(write::last(&svg).as_deref(), &[message]);
-            if let Err(why) = write::named(&svg, banner.as_bytes()) {
+            let banner = with_banner(write::last(&svg).as_deref(), std::slice::from_ref(&message));
+            let marked =
+                write::named(&svg, banner.as_bytes()).and_then(|()| review::stale(file, &message));
+            if let Err(why) = marked {
                 on_done(Pass::Failed(report::lines(&why)));
             }
         }

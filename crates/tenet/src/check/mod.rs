@@ -18,6 +18,7 @@ use crate::design::{Finding, convert, js, resolve, standards, truthy, zones};
 use crate::draw::{Picture, picture};
 use crate::enforce;
 use crate::py;
+use crate::review;
 use crate::validate::{self, Output, Severity, documents, documents::Documents};
 use crate::write;
 
@@ -28,8 +29,25 @@ pub struct Outcome {
     pub findings: Vec<Value>,
     /// Whether every check ran.
     pub ran: bool,
+    /// Node or connection id to the block that brought it in.
+    pub blocks: Vec<(String, String)>,
+    /// Whether the repository was checked as well as the design.
+    pub repo_checks: bool,
     /// What was asked for that this build does not do: a line for each. With any, the run is no pass.
     pub not_yet: Vec<String>,
+}
+
+impl Outcome {
+    /// What the lists and pictures beside the design are made from.
+    pub fn checked(&self) -> review::Checked<'_> {
+        review::Checked {
+            arch: &self.arch,
+            findings: &self.findings,
+            ran: self.ran,
+            repo_checks: self.repo_checks,
+            blocks: &self.blocks,
+        }
+    }
 }
 
 fn finding(severity: &str, source: &str, element: Value, control: Value, message: String) -> Value {
@@ -420,6 +438,8 @@ pub fn run(
         svg,
         findings: all,
         ran,
+        blocks: meta.blocks,
+        repo_checks: matches!(against, Against::Repo(_)),
         not_yet,
     })
 }

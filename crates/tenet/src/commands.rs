@@ -10,7 +10,7 @@ use crate::args::Args;
 use crate::check::{self, Against, Deployed, Deployment, Repo};
 use crate::cli::{USAGE, refused, usage};
 use crate::design::{self, load, resolve, truthy};
-use crate::{draw, report, watch, write};
+use crate::{draw, report, review, watch, write};
 
 /// Every option the design commands of today's tool know: one that does not apply is taken and ignored, and the
 /// ones that would read as a check that was made are refused.
@@ -208,8 +208,11 @@ fn run(asked: &Asked, command: Command, against: &Against) -> u8 {
             } else {
                 eprintln!("{message}");
             }
-            let banner = draw::with_banner(write::last(&svg).as_deref(), &[message]);
-            return match write::named(&svg, banner.as_bytes()) {
+            let banner =
+                draw::with_banner(write::last(&svg).as_deref(), std::slice::from_ref(&message));
+            let marked = write::named(&svg, banner.as_bytes())
+                .and_then(|()| review::stale(&asked.file, &message));
+            return match marked {
                 Ok(()) if design => 1,
                 Ok(()) => 2,
                 Err(why) => {
@@ -227,6 +230,10 @@ fn run(asked: &Asked, command: Command, against: &Against) -> u8 {
     }
     for line in &outcome.not_yet {
         eprintln!("{line}");
+    }
+    if !comparing && let Err(why) = review::write_review(&asked.file, &outcome.checked()) {
+        eprintln!("{}", report::lines(&why));
+        return 2;
     }
     if !outcome.ran {
         return 2;
