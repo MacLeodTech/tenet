@@ -20,7 +20,6 @@ const RUST = join(ROOT, 'target/release/tenet' + (process.platform === 'win32' ?
 const NODE = join(ROOT, 'tenet/bin/tenet.mjs');
 const {values} = parseArgs({options: {only: {type: 'string'}, show: {type: 'string', default: '5'}, seed: {type: 'string', default: '1'},
   broken: {type: 'string', default: '200'}, made: {type: 'string', default: '100'}, keep: {type: 'boolean'}}});
-const NOT_YET = /^tenet: this build does not yet write the (zone|context|flow) pictures and lists$/;
 
 // ---- running both ---------------------------------------------------------------------------------------------------
 
@@ -48,8 +47,6 @@ async function compare([name, file, before], i) {
     results.push({...await run(program, args), svg: text(svg), json: text(json)});
   }
   const [old, ours] = results;
-  const notYet = ours.stderr.split('\n').filter(line => NOT_YET.test(line));
-  const stderr = ours.stderr.split('\n').filter(line => !NOT_YET.test(line)).join('\n');
   // Where the old code crashed, any error will do.
   if (/TypeError|RangeError|Cannot read prop|is not a function|is not iterable/.test(old.stdout + old.stderr) && ours.code !== 0)
     return {name, file, kind: 'crashed'};
@@ -60,12 +57,12 @@ async function compare([name, file, before], i) {
     if (old.code !== 1 || ours.code !== 1 || passes(old) || passes(ours)) differ.push(`exit ${old.code}, rust ${ours.code}`);
     return {name, file, kind: differ.length ? 'differ' : 'refused', differ};
   }
-  if (old.code !== ours.code && !(notYet.length && ours.code === 2)) differ.push(`exit ${old.code}, rust ${ours.code}`);
+  if (old.code !== ours.code) differ.push(`exit ${old.code}, rust ${ours.code}`);
   if (old.stdout !== ours.stdout) differ.push(`stdout\n      now:  ${old.stdout.slice(0, 500)}\n      rust: ${ours.stdout.slice(0, 500)}`);
-  if (old.stderr !== stderr) differ.push(`stderr\n      now:  ${old.stderr.slice(0, 400)}\n      rust: ${stderr.slice(0, 400)}`);
+  if (old.stderr !== ours.stderr) differ.push(`stderr\n      now:  ${old.stderr.slice(0, 400)}\n      rust: ${ours.stderr.slice(0, 400)}`);
   if (old.json !== ours.json) differ.push('architecture.json');
   differ.push(...pictures(old.svg, ours.svg));
-  const kind = differ.length ? 'differ' : ours.code === 0 || ours.code === 2 && notYet.length ? 'same' : 'refused';
+  const kind = differ.length ? 'differ' : ours.code === 0 ? 'same' : 'refused';
   return {name, file, kind, differ};
 }
 
