@@ -1,16 +1,14 @@
 // The files a run leaves beside a design, and what differs between two tools' sets of them. Used by check.mjs and
 // review.mjs. Development only, while tenet is being rewritten in Rust.
-import {lstatSync, readdirSync, readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pictures} from './picture.mjs';
 
 /** Every file of a folder and what it holds. */
 export function snapshot(dir) {
   const files = new Map();
-  for (const name of readdirSync(dir).sort()) {
-    const path = join(dir, name);
-    if (lstatSync(path).isFile()) files.set(name, readFileSync(path, 'utf8'));
-  }
+  const names = readdirSync(dir, {withFileTypes: true}).filter(found => found.isFile()).map(found => found.name);
+  for (const name of names.sort()) files.set(name, readFileSync(join(dir, name), 'utf8'));
   return files;
 }
 
